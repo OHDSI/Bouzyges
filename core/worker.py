@@ -1,0 +1,394 @@
+import asyncio
+from typing import TYPE_CHECKING
+import datetime
+import os
+import re
+from parameters import PARAMS
+
+from file_io import FileWriter
+
+from utils.exceptions import (
+    BouzygesError,
+)
+
+from utils.types import (
+    SCTID,
+    EscapeHatch,
+    SCTDescription,
+)
+
+from models import (
+    Concept,
+    AttributeConstraints,
+    SemanticPortrait,
+    WrappedResult,
+)
+
+if TYPE_CHECKING:
+    from .bouzyges import Bouzyges
+
+
+class BouzygesWorker:
+    """\
+Worker thread for the Bouzyges system, performing the main logic. on a single
+source term.
+"""
+
+    def __init__(
+        self, idx: int, portrait: SemanticPortrait, bouzyges: "Bouzyges"
+    ):
+        self.source_term = portrait.source_term
+        self.portrait = portrait
+
+        term_abbrev = "".join(
+            map(
+                lambda w: re.sub(r"\W", "", w)[0].upper(),
+                self.source_term.split(),
+            )
+        )
+        self.logger = bouzyges.logger.getChild(f"Worker {idx}:{term_abbrev}")
+        self.snowstorm = bouzyges.snowstorm
+        self.prompter = bouzyges.prompter
+        self.__mrcm_entries = bouzyges.snowstorm.mrcm_entries
+
+        self.logger.info(f"Worker for '{self.source_term}' is ready")
+        self.writer = FileWriter(
+            os.path.join(PARAMS.out_dir, PARAMS.write.file),
+            write_parameters=PARAMS.write,
+            format=PARAMS.format,
+            append=True,
+            logger=self.logger,
+        )
+
+    async def run(self, report_progress) -> WrappedResult:
+        """\
+Run the worker thread.
+"""
+        start_time = datetime.datetime.now()
+        self.logger.info(f"Started at: {start_time}")
+        try:
+            return await self._run(report_progress)
+        except Exception as e:
+            self.logger.error(f"An error occurred: {e}", exc_info=e)
+            raise
+        finally:
+            self.logger.info(
+                f"Time taken (s): "
+                f"{(datetime.datetime.now() - start_time).total_seconds()}"
+            )
+            self.prompter.report_usage()
+
+    async def _run(self, report_progress) -> WrappedResult:
+        await self.initialize_supertypes()
+        await self.populate_attribute_candidates()
+        await self.populate_unchecked_attributes()
+        await self.update_existing_attr_values()
+
+        changes_made = updated = True
+        while changes_made:
+            cycles = 0
+            while updated:
+                updated = await self.update_anchors()
+                await asyncio.sleep(0.05)
+                cycles += updated
+            changes_made = bool(cycles)
+
+        await self.snowstorm.remove_redundant_ancestors(self.portrait)
+
+        # Log resulting supertypes
+        attr_message = []
+        attr_message += [f"'{self.source_term}' Attributes:"]
+        for attribute, value in self.portrait.attributes.items():
+            attr_message.append(f" - {attribute}={value}")
+        self.logger.info("\n".join(attr_message))
+
+        supr_message = []
+        supr_message += [f"'{self.source_term}' Supertypes:"]
+        anchors: dict[SCTID, SCTDescription] = {}
+
+        async def get_anchor_info(anchor):
+            concept = await self.snowstorm.get_concept(anchor)
+            supr_message.append(f" - {concept.sctid} {concept.pt}")
+            anchors[concept.sctid] = concept.pt
+
+        await asyncio.gather(
+            *map(get_anchor_info, self.portrait.ancestor_anchors)
+        )
+        await asyncio.sleep(0.05)
+        self.logger.info("\n".join(supr_message))
+
+        result = WrappedResult(self.portrait, anchors)
+        self.logger.info("Worker finished, writing result")
+        await self.writer.write_chosen([result], self.snowstorm)
+        report_progress(self)
+        return result
+
+    async def initialize_supertypes(self):
+        """\
+Initialize supertypes for all terms to start building portraits.
+"""
+        if self.portrait.ancestor_anchors:
+            raise BouzygesError(
+                "Should not happen: ancestor anchors are set, "
+                "and yet initialize_supertypes is called"
+            )
+
+        supertypes_decode = {
+            entry.term: entry.sctid for entry in self.__mrcm_entries
+        }
+        supertype_term = await self.prompter.prompt_supertype(
+            self.source_term,
+            supertypes_decode,
+            False,
+            "; ".join(self.portrait.context) if self.portrait.context else None,
+        )
+        match supertype_term:
+            case SCTDescription(answer_term):
+                supertype = supertypes_decode[answer_term]
+                self.logger.info(
+                    f"Assuming {self.source_term} is {answer_term}"
+                )
+                self.portrait.ancestor_anchors.add(supertype)
+            case EscapeHatch.WORD:
+                raise BouzygesError(
+                    "Should not happen: null-like response from prompter; "
+                    "did the Prompter inject the escape hatch?"
+                )
+
+    async def populate_attribute_candidates(self) -> None:
+        attributes: dict[
+            SCTID, AttributeConstraints
+        ] = await self.snowstorm.get_attribute_suggestions(
+            self.portrait.ancestor_anchors
+        )
+
+        # Remove previously rejected attributes
+        for attribute in self.portrait.rejected_attributes:
+            attributes.pop(attribute, None)
+
+        possible_message = []
+        possible_message.append("Possible attributes for: " + self.source_term)
+        for sctid, attribute in attributes.items():
+            possible_message.append(f" - {sctid} {attribute.pt}")
+        self.logger.debug("\n".join(possible_message))
+
+        # Confirm the attributes
+        for attribute in attributes.values():
+            accept: bool = await self.prompter.prompt_attr_presence(
+                self.source_term,
+                attribute.pt,
+                "; ".join(self.portrait.context)
+                if self.portrait.context
+                else None,
+            )
+            self.logger.info(
+                f"{attribute.sctid} {attribute.pt}: " + "Present"
+                if accept
+                else "Not present"
+            )
+
+            if accept:
+                self.portrait.unchecked_attributes.add(attribute.sctid)
+
+        # Remember the constraints
+        for sctid, attribute in attributes.items():
+            if sctid not in self.portrait.unchecked_attributes:
+                continue
+            self.portrait.relevant_constraints[sctid] = attribute
+
+    async def populate_unchecked_attributes(self) -> None:
+        rejected = set()
+        for attribute in self.portrait.unchecked_attributes:
+            self.logger.debug(f"Attribute: {attribute}")
+            # Get possible attribute values
+            values_options: dict[SCTID, SCTDescription] = (
+                self.snowstorm.get_attribute_values(self.portrait, attribute)
+            )
+            self.logger.debug(f"Values: {values_options}")
+
+            if not values_options:
+                # No valid values for this attribute and parent combination
+                rejected.add(attribute)
+                continue
+            else:
+                possible_message = []
+                possible_message.append(
+                    f"Possible values for {attribute} in {self.source_term}"
+                )
+                for value in values_options:
+                    possible_message.append(
+                        f" - {value} {values_options[value]}"
+                    )
+                self.logger.debug("\n".join(possible_message))
+
+            # Prompt for the value
+            value_term: (
+                SCTDescription | EscapeHatch
+            ) = await self.prompter.prompt_attr_value(
+                self.source_term,
+                self.portrait.relevant_constraints[attribute].pt,
+                values_options.values(),
+                "; ".join(self.portrait.context)
+                if self.portrait.context
+                else None,
+                allow_escape=True,
+            )
+
+            match value_term:
+                case SCTDescription(answer_term):
+                    sctid = next(
+                        SCTID(sctid)
+                        for sctid, term in values_options.items()
+                        if term == answer_term
+                    )
+                    self.portrait.attributes[attribute] = sctid
+                case EscapeHatch.WORD:
+                    # Choosing no attribute on initial prompt
+                    # means rejection
+                    rejected.add(attribute)
+
+        self.portrait.rejected_attributes |= rejected
+        # All are seen by now
+        self.portrait.unchecked_attributes = set()
+
+    async def update_existing_attr_values(self) -> None:
+        """\
+Update existing attribute values with the most precise descendant for all terms.
+"""
+        new_attributes = {}
+        for attribute, value in self.portrait.attributes.items():
+            new_attributes[attribute] = value
+            while True:
+                # Get children of the current value
+                children = await self.snowstorm.get_concept_children(
+                    new_attributes[attribute]
+                )
+                if not children:
+                    # Leaf node
+                    break
+
+                descriptions = {v: k for k, v in children.items()}
+
+                # Prompt for the most precise value
+                value_term: (
+                    SCTDescription | EscapeHatch
+                ) = await self.prompter.prompt_attr_value(
+                    self.source_term,
+                    attribute=self.portrait.relevant_constraints[attribute].pt,
+                    options=descriptions,
+                    term_context="; ".join(self.portrait.context)
+                    if self.portrait.context
+                    else None,
+                    allow_escape=True,
+                )
+
+                if isinstance(value_term, EscapeHatch):
+                    # None of the children are correct
+                    break
+
+                new_attributes[attribute] = descriptions[value_term]
+
+        self.portrait.attributes.update(new_attributes)
+
+    async def update_anchors(self) -> bool:
+        i = 0
+        ancestors_changed = True
+        while ancestors_changed:
+            ancestors_changed = await self.__update_anchor()
+            i += ancestors_changed
+        self.logger.info(
+            f"Updated {self.source_term} anchors in {i} iterations."
+        )
+        return i > 1
+
+    async def __update_anchor(self) -> bool:
+        """\
+Update the ancestor anchors for one term to more precise children. Performs a
+single iteration. Return True if the parent anchors have changed, False
+otherwise.
+"""
+        new_anchors = set()
+
+        # Gather all children of currently known descendants:
+        all_children: set[SCTID] = set()
+        for anchor in self.portrait.ancestor_anchors:
+            # Get all immediate descendants
+            children_set: set[SCTID] = set(
+                await self.snowstorm.get_concept_children(anchor)
+            )
+            all_children |= children_set
+
+        self.logger.debug(f"Filtering {len(all_children)} children")
+        # Remove verbatim known ancestors
+        all_children -= self.portrait.ancestor_anchors
+
+        # Filter previously rejected ancestors including meta-ancestors
+        remaining = await self.snowstorm.filter_bad_descendants(
+            children=all_children,
+            bad_parents=self.portrait.rejected_supertypes,
+        )
+
+        # Save the rejected children as rejected supertypes
+        self.portrait.rejected_supertypes.update(all_children - remaining)
+
+        good_children: dict[SCTID, Concept] = await self.snowstorm.get_concepts(
+            remaining
+        )
+
+        self.logger.debug(f"Filtered to {len(good_children)}")
+
+        # Iterate over descendants and ask LLM/Snowstorm if to include them
+        # to the new anchors
+        for child in good_children.values():
+            is_inferrable_supertype: bool = (
+                await self.snowstorm.check_inferred_subsumption(
+                    child, self.portrait
+                )
+            )
+
+            if not is_inferrable_supertype:
+                self.logger.debug(
+                    f"{child.sctid} {child.pt} can not be inferred as a "
+                    f"supertype of {self.source_term}"
+                )
+                self.portrait.rejected_supertypes.add(child.sctid)
+                continue
+
+            # Primitive concepts must be confirmed by the LLM
+            primitive = not child.defined
+            if primitive:
+                source_term_context = (
+                    "; ".join(self.portrait.context)
+                    if self.portrait.context
+                    else None
+                )
+
+                if not await self.prompter.prompt_subsumption(
+                    self.portrait.source_term,
+                    prospective_supertype=child.pt,
+                    term_context=source_term_context,
+                ):
+                    self.logger.debug(
+                        f"{child.sctid} {child.pt} is not a supertype of "
+                        f"{self.source_term} according to the agent"
+                    )
+                    self.portrait.rejected_supertypes.add(child.sctid)
+                    continue
+
+            # Child is confirmed by ontology inference and the agent
+            self.logger.debug(
+                f"Adding {child.sctid} {child.pt} as a new ancestor"
+            )
+            new_anchors.add(child.sctid)
+
+        if not new_anchors:
+            self.logger.debug("No new ancestors found")
+            return False
+
+        # Update the anchor set with the new one
+        self.logger.debug(f"New ancestors: {new_anchors}")
+        self.portrait.ancestor_anchors |= new_anchors
+        return True
+
+
+# https://stackoverflow.com/questions/28655198/best-way-to-display-logs-in-pyqt
