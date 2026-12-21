@@ -34,7 +34,7 @@ from utils.exceptions import (
     BouzygesError,
 )
 
-import httpx
+import httpx2
 import pandas as pd
 import webbrowser
 from frozendict import frozendict
@@ -160,52 +160,6 @@ LOGGER.info(f"Parameters loaded: {json.dumps(PARAMS.model_dump(), indent=2)}")
 LOGGER.setLevel(PARAMS.log.logging_level)
 
 
-## Hacked Httpx client
-# HACK: Somehow, for whatever reason, the connection pool of Httpx client
-# is constantly filling up with unusable connections. This is a hack to
-# flush the pool on a timeout and continue.
-class HackedAsyncClient(httpx.AsyncClient):
-    """\
-Hacked Httpx client to flush connection pool on timeout.
-"""
-
-    async def send(self, *args, **kwargs):
-        try:
-            return await super().send(*args, **kwargs)
-        except httpx.HTTPError as e:
-            transport: httpx.AsyncHTTPTransport = self._transport  # type: ignore
-            pool = transport._pool
-            conns = pool.connections
-            bad_connections = {
-                "closed": [],
-                "expired": [],
-                "idle": [],
-            }
-            for conn in conns:
-                if conn.is_closed:
-                    bad_connections["closed"].append(conn)
-                elif conn.has_expired:
-                    bad_connections["expired"].append(conn)
-                elif conn.is_idle:
-                    bad_connections["idle"].append(conn)
-            LOGGER.error(
-                f"Failed to connect: {type(e)}. Flushing connections "
-                f"from AsyncClient",
-                exc_info=e,
-            )
-            for reason, conns in bad_connections.items():
-                if not conns:
-                    continue
-                LOGGER.error(f"{len(conns)} connections to close: {reason}")
-                await pool._close_connections(conns)
-                for connection in conns:
-                    pool._connections.remove(connection)
-            raise
-        except Exception as e:
-            LOGGER.error(f"Failed to connect: {type(e)}", exc_info=e)
-            raise
-
-
 class TestFileReader(unittest.TestCase):
     def setUp(self) -> None:
         self.row = pd.Series(
@@ -255,7 +209,7 @@ Main logic host for the Bouzyges system.
     @staticmethod
     async def read_file(
         logger: logging.Logger,
-        http_client: httpx.AsyncClient,
+        http_client: httpx2.AsyncClient,
         prep_dict: dict,
         ready_callback: Callable,
     ) -> None:
@@ -280,7 +234,7 @@ Read the input file and parse it into a list of SemanticPortrait objects.
     @staticmethod
     async def get_snowstorm(
         logger: logging.Logger,
-        http_client: httpx.AsyncClient,
+        http_client: httpx2.AsyncClient,
         prep_dict: dict,
         ready_callback: Callable,
     ) -> None:
@@ -302,7 +256,7 @@ Initialize the SnowstormAPI object.
     @staticmethod
     async def get_prompter(
         logger: logging.Logger,
-        http_client: httpx.AsyncClient,
+        http_client: httpx2.AsyncClient,
         prep_dict: dict,
         ready_callback: Callable,
     ):
@@ -356,11 +310,11 @@ Initialize the SnowstormAPI object.
         def report_completion():
             progress_callback(len(prep_dict), 3)
 
-        limits = httpx.Limits(
+        limits = httpx2.Limits(
             max_connections=20, max_keepalive_connections=0, keepalive_expiry=0
         )
-        timeout = httpx.Timeout(60.0)
-        http_client = HackedAsyncClient(limits=limits, timeout=timeout)
+        timeout = httpx2.Timeout(60.0)
+        http_client = httpx2.AsyncClient(limits=limits, timeout=timeout)
         futures = []
         for task in (cls.get_snowstorm, cls.get_prompter, cls.read_file):
             futures.append(

@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterable
 from typing import Mapping
 
-import httpx
+import httpx2
 
 from models import (
     AttributeConstraints,
@@ -43,7 +43,7 @@ class SnowstormAPI:
     PAGINATION_STEP = 100
     MAX_BAD_PARENT_QUERY = 32
 
-    def __init__(self, url: Url, http_client: httpx.AsyncClient | None = None):
+    def __init__(self, url: Url, http_client: httpx2.AsyncClient | None = None):
         # Debug
         self.__start_time = datetime.datetime.now()
         self.logger = LOGGER.getChild(self.__class__.__name__)
@@ -53,7 +53,7 @@ class SnowstormAPI:
         self.logger.debug(
             f"Snowstorm API URL: {self.url}; initializing async client"
         )
-        self.async_client = http_client or httpx.AsyncClient()
+        self.async_client = http_client or httpx2.AsyncClient()
         self.logger.info("Snowstorm API client initialized")
 
         # Cache repetitive queries
@@ -62,7 +62,7 @@ class SnowstormAPI:
 
     @classmethod
     async def init(
-        cls, url: Url, http_client: httpx.AsyncClient
+        cls, url: Url, http_client: httpx2.AsyncClient
     ) -> SnowstormAPI:
         snowstorm = cls(url, http_client)
 
@@ -105,7 +105,7 @@ class SnowstormAPI:
         self.logger.info("Using branch path: " + self.branch_path)
         return True
 
-    async def _get(self, *args, **kwargs) -> httpx.Response:
+    async def _get(self, *args, **kwargs) -> httpx2.Response:
         """\
 Wrapper for requests.get that prepends known url and
 raises an exception on non-200 responses.
@@ -139,7 +139,7 @@ raises an exception on non-200 responses.
         return response
 
     @retry_fixed
-    async def _get_with_retries(self, *args, **kwargs) -> httpx.Response:
+    async def _get_with_retries(self, *args, **kwargs) -> httpx2.Response:
         response = await self.async_client.get(*args, **kwargs, timeout=120)
         self.logger.debug("Success for %s", response.url)
         return response
