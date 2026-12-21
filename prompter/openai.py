@@ -3,7 +3,7 @@ import openai
 import asyncio
 import json
 
-import httpx
+import httpx2
 from parameters import APIParameters
 from prompt import Prompt
 from utils.exceptions import PrompterError, PrompterInitError
@@ -34,7 +34,7 @@ A prompter that interfaces with the OpenAI API using.
         self,
         api_parameters: APIParameters,
         *args,
-        http_client: httpx.AsyncClient,
+        http_client: httpx2.AsyncClient,
         repeat_prompts: int | None = None,
         model: str,
         **kwargs,
@@ -63,7 +63,7 @@ A prompter that interfaces with the OpenAI API using.
             )
             self._estimation_encoding = None
 
-    def _init_client(self, *args, http_client: httpx.AsyncClient, **kwargs):
+    def _init_client(self, *args, http_client: httpx2.AsyncClient, **kwargs):
         self.logger.info("Initializing the OpenAI API client...")
         _ = args, kwargs
         # API Key will be picked up from env variables
@@ -259,7 +259,7 @@ A prompter that interfaces with the OpenAI API using Azure.
     DEFAULT_VERSION = "2024-06-01"
 
     def _init_client(
-        self, http_client: httpx.AsyncClient, api_key: str, azure_endpoint: str
+        self, http_client: httpx2.AsyncClient, api_key: str, azure_endpoint: str
     ):
         self.logger.info("Initializing the Azure API client...")
         self._client = openai.AsyncAzureOpenAI(
