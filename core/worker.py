@@ -1,31 +1,43 @@
 import asyncio
-from typing import TYPE_CHECKING
+import dataclasses
 import datetime
 import os
 import re
-from parameters import PARAMS
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 from file_io import FileWriter
-
+from models import (
+    AttributeConstraints,
+    Concept,
+    SemanticPortrait,
+    WrappedResult,
+)
+from parameters import PARAMS
 from utils.exceptions import (
     BouzygesError,
 )
-
 from utils.types import (
     SCTID,
     EscapeHatch,
     SCTDescription,
 )
 
-from models import (
-    Concept,
-    AttributeConstraints,
-    SemanticPortrait,
-    WrappedResult,
-)
-
 if TYPE_CHECKING:
     from .bouzyges import Bouzyges
+
+
+def _merge_constraints(
+    known: AttributeConstraints, refreshed: AttributeConstraints
+) -> AttributeConstraints:
+    """\
+Merge constraints obtained from deeper anchors into the known ones.
+"""
+    return dataclasses.replace(
+        known,
+        attribute_domain=known.attribute_domain | refreshed.attribute_domain,
+        attribute_range=known.attribute_range | refreshed.attribute_range,
+    )
 
 
 class BouzygesWorker:
@@ -35,10 +47,13 @@ source term.
 """
 
     def __init__(
-        self, idx: int, portrait: SemanticPortrait, bouzyges: "Bouzyges"
+        self, idx: int, portrait: SemanticPortrait, bouzyges: Bouzyges
     ):
         self.source_term = portrait.source_term
         self.portrait = portrait
+        # Supertypes the LLM turned down: never asked again, unlike those
+        # turned down by the attribute gate
+        self.__llm_rejected: set[SCTID] = set(portrait.rejected_supertypes)
 
         term_abbrev = "".join(
             map(
@@ -84,14 +99,25 @@ Run the worker thread.
         await self.populate_unchecked_attributes()
         await self.update_existing_attr_values()
 
-        changes_made = updated = True
-        while changes_made:
-            cycles = 0
-            while updated:
-                updated = await self.update_anchors()
-                await asyncio.sleep(0.05)
-                cycles += updated
-            changes_made = bool(cycles)
+        # Anchors and attributes feed each other: refined anchors can fall
+        # into a MRCM sub-domain with more attributes, and accepted attributes
+        # open the gate for more specific anchors. Repeat until the attributes
+        # stop changing; anchors only accumulate, and every attribute is asked
+        # about once, so this ends by itself.
+        round_ = 0
+        while True:
+            round_ += 1
+            await self.update_anchors()
+            await asyncio.sleep(0.05)
+            attributes_changed = await self.refresh_attributes()
+            self.logger.info(
+                f"Round {round_} for {self.source_term}: attributes "
+                + ("changed" if attributes_changed else "unchanged")
+            )
+            if not attributes_changed:
+                break
+            # The attribute gate may admit what it turned down before
+            self.portrait.rejected_supertypes = set(self.__llm_rejected)
 
         await self.snowstorm.remove_redundant_ancestors(self.portrait)
 
@@ -155,15 +181,32 @@ Initialize supertypes for all terms to start building portraits.
                     "did the Prompter inject the escape hatch?"
                 )
 
-    async def populate_attribute_candidates(self) -> None:
+    async def populate_attribute_candidates(self) -> set[SCTID]:
+        """\
+Ask about attributes not asked yet. Return the already accepted attributes
+whose range changed with the current anchors.
+"""
         attributes: dict[
             SCTID, AttributeConstraints
         ] = await self.snowstorm.get_attribute_suggestions(
             self.portrait.ancestor_anchors
         )
 
-        # Remove previously rejected attributes
-        for attribute in self.portrait.rejected_attributes:
+        # Merge the ranges of attributes we already know
+        changed_ranges: set[SCTID] = set()
+        for sctid, attribute in attributes.items():
+            known = self.portrait.relevant_constraints.get(sctid)
+            if known is None:
+                continue
+            merged = _merge_constraints(known, attribute)
+            if merged.attribute_range != known.attribute_range:
+                changed_ranges.add(sctid)
+            self.portrait.relevant_constraints[sctid] = merged
+
+        # Remove previously rejected and already asked attributes
+        for attribute in (
+            self.portrait.rejected_attributes | self.portrait.asked_attributes
+        ):
             attributes.pop(attribute, None)
 
         possible_message = []
@@ -187,6 +230,7 @@ Initialize supertypes for all terms to start building portraits.
                 else "Not present"
             )
 
+            self.portrait.asked_attributes.add(attribute.sctid)
             if accept:
                 self.portrait.unchecked_attributes.add(attribute.sctid)
 
@@ -195,6 +239,37 @@ Initialize supertypes for all terms to start building portraits.
             if sctid not in self.portrait.unchecked_attributes:
                 continue
             self.portrait.relevant_constraints[sctid] = attribute
+
+        return changed_ranges
+
+    async def refresh_attributes(self) -> bool:
+        """\
+Discover attributes that apply to the current anchors and ask about the new
+ones. Return True if the chosen attribute values changed.
+"""
+        before = dict(self.portrait.attributes)
+        changed_ranges = await self.populate_attribute_candidates()
+
+        # A chosen value must still satisfy the refreshed range
+        for attribute in changed_ranges & before.keys():
+            allowed = self.snowstorm.get_attribute_values(
+                self.portrait, attribute
+            )
+            value = self.portrait.attributes[attribute]
+            for parent in allowed:
+                if await self.snowstorm.is_concept_descendant_of(value, parent):
+                    break
+            else:
+                del self.portrait.attributes[attribute]
+                self.portrait.unchecked_attributes.add(attribute)
+
+        await self.populate_unchecked_attributes()
+        await self.update_existing_attr_values(
+            attribute
+            for attribute, value in self.portrait.attributes.items()
+            if before.get(attribute) != value
+        )
+        return self.portrait.attributes != before
 
     async def populate_unchecked_attributes(self) -> None:
         rejected = set()
@@ -251,12 +326,18 @@ Initialize supertypes for all terms to start building portraits.
         # All are seen by now
         self.portrait.unchecked_attributes = set()
 
-    async def update_existing_attr_values(self) -> None:
+    async def update_existing_attr_values(
+        self, only: Iterable[SCTID] | None = None
+    ) -> None:
         """\
 Update existing attribute values with the most precise descendant for all terms.
+Limited to the `only` attributes if given.
 """
         new_attributes = {}
+        only = None if only is None else set(only)
         for attribute, value in self.portrait.attributes.items():
+            if only is not None and attribute not in only:
+                continue
             new_attributes[attribute] = value
             while True:
                 # Get children of the current value
@@ -299,7 +380,7 @@ Update existing attribute values with the most precise descendant for all terms.
         self.logger.info(
             f"Updated {self.source_term} anchors in {i} iterations."
         )
-        return i > 1
+        return i > 0
 
     async def __update_anchor(self) -> bool:
         """\
@@ -373,6 +454,7 @@ otherwise.
                         f"{self.source_term} according to the agent"
                     )
                     self.portrait.rejected_supertypes.add(child.sctid)
+                    self.__llm_rejected.add(child.sctid)
                     continue
 
             # Child is confirmed by ontology inference and the agent
