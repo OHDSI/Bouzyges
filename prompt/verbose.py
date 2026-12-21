@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Iterable
+from collections.abc import Collection
 
 from prompt.base import Prompt, PromptFormat
 from utils.types import (
@@ -30,7 +30,7 @@ Contains no API options and only string prompts, intended for human prompters.
     def form_supertype(
         self,
         term: str,
-        options: Iterable[SCTDescription],
+        options: Collection[SCTDescription],
         allow_escape: bool = True,
         term_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
@@ -89,7 +89,7 @@ Contains no API options and only string prompts, intended for human prompters.
         self,
         term: str,
         attribute: SCTDescription,
-        options: Iterable[SCTDescription],
+        options: Collection[SCTDescription],
         term_context: str | None = None,
         attribute_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,

@@ -5,8 +5,7 @@ import asyncio
 import datetime
 import itertools
 import re
-from collections.abc import Iterable
-from typing import Mapping
+from collections.abc import Collection, Iterable, Mapping
 
 import httpx2
 
@@ -205,11 +204,19 @@ do
         # First, obtain the range constraints
         ranges = portrait.relevant_constraints[attribute].attribute_range
 
-        # Choose preferred content type
+        # Choose preferred content type; ranges are unordered, so pick the
+        # smallest range constraint to stay deterministic
         for ctype in self.CONTENT_TYPE_PREFERENCE:
-            for r in ranges:
-                if r.contentType == ctype:
-                    return self._range_constraint_to_parents(r.range_constraint)
+            matching = [r for r in ranges if r.contentType == ctype]
+            if not matching:
+                continue
+            if len(matching) > 1:
+                self.logger.warning(
+                    f"{len(matching)} {ctype} ranges for {attribute}; "
+                    "choosing the smallest range constraint"
+                )
+            chosen = min(matching, key=lambda r: r.range_constraint)
+            return self._range_constraint_to_parents(chosen.range_constraint)
 
         # No range of allowed content types found!
         self.logger.warning(f"No range constraint found for {attribute}")
@@ -238,7 +245,7 @@ Concept+Subtypes+and+Supertypes
         return self._subsumptions_cache[(child, parent)]
 
     async def filter_bad_descendants(
-        self, children: Iterable[SCTID], bad_parents: Iterable[SCTID]
+        self, children: Iterable[SCTID], bad_parents: Collection[SCTID]
     ) -> set[SCTID]:
         """\
 Filter out children that are descendants of bad parents and return the rest.

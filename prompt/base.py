@@ -1,7 +1,7 @@
 import json
 from abc import ABC, abstractmethod
+from collections.abc import Collection
 from dataclasses import dataclass
-from typing import Iterable
 
 from frozendict import frozendict
 
@@ -110,7 +110,7 @@ Abstract class for formatting prompts for the LLM agent.
     def form_supertype(
         self,
         term: str,
-        options: Iterable[SCTDescription],
+        options: Collection[SCTDescription],
         allow_escape: bool = True,
         term_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
@@ -138,7 +138,7 @@ term.
         self,
         term: str,
         attribute: SCTDescription,
-        options: Iterable[SCTDescription],
+        options: Collection[SCTDescription],
         term_context: str | None = None,
         attribute_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
