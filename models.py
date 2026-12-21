@@ -1,18 +1,18 @@
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Iterable, Mapping
 
 from frozendict import frozendict
 
 from utils.constants import IS_A, ROOT_CONCEPT
 from utils.types import (
     SCTID,
-    SCTDescription,
     ECLExpression,
-    Url,
     JsonPrimitive,
     SCGExpression,
+    SCTDescription,
+    Url,
 )
 
 
@@ -215,17 +215,17 @@ concepts.
 
     sctid: SCTID
     pt: SCTDescription
-    attribute_domain: Iterable[AttributeDomain]
+    attribute_domain: frozenset[AttributeDomain]
     # May actually not be required
     # because /mrcm/{branch}/attribute-values/ exists
-    attribute_range: Iterable[AttributeRange]
+    attribute_range: frozenset[AttributeRange]
 
     @classmethod
     def from_json(cls, json_data: dict):
         return cls(
             sctid=SCTID(json_data["conceptId"]),
             pt=SCTDescription(json_data["pt"]["term"]),
-            attribute_domain=[
+            attribute_domain=frozenset(
                 AttributeDomain(
                     sctid=SCTID(json_data["conceptId"]),
                     pt=SCTDescription(json_data["pt"]["term"]),
@@ -241,8 +241,8 @@ concepts.
                     ),
                 )
                 for ad in json_data["attributeDomain"]
-            ],
-            attribute_range=[
+            ),
+            attribute_range=frozenset(
                 AttributeRange(
                     sctid=SCTID(json_data["conceptId"]),
                     pt=SCTDescription(json_data["pt"]["term"]),
@@ -251,7 +251,7 @@ concepts.
                     contentType=ar["contentType"],
                 )
                 for ar in json_data["attributeRange"]
-            ],
+            ),
         )
 
 
@@ -268,12 +268,16 @@ Represents an interactively built semantic portrait of a source concept."""
         metadata: frozendict[str, JsonPrimitive] = frozendict(),
     ) -> None:
         self.source_term: str = term
-        self.context: Iterable[str] | None = context
+        self.context: Sequence[str] | None = (
+            tuple(context) if context is not None else None
+        )
         self.ancestor_anchors: set[SCTID] = set()
 
         self.unchecked_attributes: set[SCTID] = set()
         self.attributes: dict[SCTID, SCTID] = {}
         self.rejected_attributes: set[SCTID] = set()
+        # Attributes the LLM was already asked about, whatever the answer
+        self.asked_attributes: set[SCTID] = set()
         self.rejected_supertypes: set[SCTID] = set()
 
         self.relevant_constraints: dict[SCTID, AttributeConstraints] = {}
