@@ -53,20 +53,26 @@ Main window and start config for the Bouzyges system.
         # Async support
         self.loop = loop
 
-    def __populate_layout(self, layout):
-        self._vertical_spacer = QtWidgets.QSpacerItem(
+    @staticmethod
+    def _vertical_spacer() -> QtWidgets.QSpacerItem:
+        # A layout takes ownership of its items, so each use needs its own
+        return QtWidgets.QSpacerItem(
             20,
             40,
             QtWidgets.QSizePolicy.Policy.Minimum,
             QtWidgets.QSizePolicy.Policy.Expanding,
         )
-        self._fixed_vertical_spacer = QtWidgets.QSpacerItem(
+
+    @staticmethod
+    def _fixed_vertical_spacer() -> QtWidgets.QSpacerItem:
+        return QtWidgets.QSpacerItem(
             20,
             20,
             QtWidgets.QSizePolicy.Policy.Minimum,
             QtWidgets.QSizePolicy.Policy.Fixed,
         )
 
+    def __populate_layout(self, layout):
         # Options
         self.options_container = QtWidgets.QFrame()
         self.options_container.setFrameStyle(QtWidgets.QFrame.Shape.StyledPanel)
@@ -78,7 +84,7 @@ Main window and start config for the Bouzyges system.
         options_contents = QtWidgets.QVBoxLayout()
         self.__populate_option_contents(options_contents)
         options_layout.addLayout(options_contents)
-        options_layout.addItem(self._vertical_spacer)
+        options_layout.addItem(self._vertical_spacer())
         self.options_container.setLayout(options_layout)
 
         # Input and output
@@ -88,7 +94,7 @@ Main window and start config for the Bouzyges system.
         self.__populate_io_layout(io_layout)
         self.io_container.setLayout(io_layout)
         right_quarter_layout.addWidget(self.io_container)
-        right_quarter_layout.addItem(self._vertical_spacer)
+        right_quarter_layout.addItem(self._vertical_spacer())
 
         # Run layout
         run_layout = QtWidgets.QHBoxLayout()
@@ -169,7 +175,6 @@ Main window and start config for the Bouzyges system.
         output_select = QtWidgets.QPushButton("Select")
         output_select.clicked.connect(self.select_output)
         out_dir_contents.addWidget(output_select)
-        output_layout.addLayout(out_dir_contents)
 
         out_file_contents = QtWidgets.QHBoxLayout()
         out_file_label = QtWidgets.QLabel("File name:")
@@ -197,9 +202,9 @@ Main window and start config for the Bouzyges system.
         output_frame.setLayout(output_layout)
 
         layout.addWidget(input_frame)
-        layout.addItem(self._vertical_spacer)
+        layout.addItem(self._vertical_spacer())
         layout.addWidget(output_frame)
-        layout.addItem(self._vertical_spacer)
+        layout.addItem(self._vertical_spacer())
 
     def format_changed(self, idx: int) -> None:
         PARAMS.format = FileWriter.get_formats()[idx]
@@ -457,11 +462,11 @@ Main window and start config for the Bouzyges system.
             concurrent_layout,
         ]:
             layout.addLayout(child)
-            layout.addItem(self._fixed_vertical_spacer)
+            layout.addItem(self._fixed_vertical_spacer())
 
         layout.addWidget(prof_label)
         layout.addLayout(prof_layout)
-        layout.addItem(self._fixed_vertical_spacer)
+        layout.addItem(self._fixed_vertical_spacer())
         layout.addWidget(logging_label)
         layout.addLayout(logging_layout)
 
