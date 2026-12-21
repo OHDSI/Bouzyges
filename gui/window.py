@@ -241,7 +241,8 @@ Main window and start config for the Bouzyges system.
 
     @qasync.asyncSlot()
     async def spin_bouzyges(self) -> None:
-        # Adding a file handler to the logger
+        # The file handler lives for one run only
+        file_handler: logging.FileHandler | None = None
         if PARAMS.log.log_to_file:
             date_str = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
             file_name = f"bouzyges-{date_str}.log"
@@ -271,13 +272,18 @@ Main window and start config for the Bouzyges system.
                 self.reset_ui(fail=True)
                 return
 
-        await self.__start_job("Preparation", prepare)
-        bouzyges = bouzyges_capture["success"]
+        try:
+            await self.__start_job("Preparation", prepare)
+            bouzyges = bouzyges_capture["success"]
 
-        run_success = await self.__start_job("Run", bouzyges.run)
-        if not run_success:
-            self.reset_ui(fail=True)
-            return
+            run_success = await self.__start_job("Run", bouzyges.run)
+            if not run_success:
+                self.reset_ui(fail=True)
+                return
+        finally:
+            if file_handler is not None:
+                LOGGER.removeHandler(file_handler)
+                file_handler.close()
 
     def reset_ui(self, fail=False) -> None:
         self.input_options_widget.set_values()
