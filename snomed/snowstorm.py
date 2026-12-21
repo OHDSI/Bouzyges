@@ -1,7 +1,6 @@
 import itertools
 import json
-from collections.abc import Iterable
-from typing import Mapping
+from collections.abc import Iterable, Mapping
 
 import httpx2
 

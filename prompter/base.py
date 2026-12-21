@@ -1,26 +1,25 @@
+import math
 from abc import ABC, abstractmethod
+from collections import Counter
+from collections.abc import Callable, Collection, Coroutine
+from functools import wraps
+from typing import Any, TypeVar
 
+from parameters import APIParameters
 from prompt import Prompt, PromptFormat
-from utils.logger import LOGGER
 from utils.constants import (
     DEFAULT_REPEAT_PROMPTS,
     NULL_ANSWER,
 )
 from utils.exceptions import PrompterError, PrompterInitError
+from utils.logger import LOGGER
 from utils.types import (
-    SCTDescription,
-    EscapeHatch,
     BooleanAnswer,
+    EscapeHatch,
+    SCTDescription,
 )
-from collections.abc import Iterable
-from typing import Callable, Coroutine, TypeVar, Any
-from parameters import APIParameters
-from functools import wraps
-from collections import Counter
 
 from .cache import PromptCache
-
-import math
 
 AttemptCount = int
 PromptAnswerT = TypeVar("PromptAnswerT", bool, SCTDescription | EscapeHatch)
@@ -80,7 +79,7 @@ Interfaces prompts to the LLM agent and parses answers.
     @staticmethod
     def unwrap_class_answer(
         answer: str,
-        options: Iterable[SCTDescription] = (),
+        options: Collection[SCTDescription] = (),
         escape_hatch: SCTDescription | None = EscapeHatch.WORD,
     ) -> SCTDescription | EscapeHatch:
         """\
@@ -163,7 +162,7 @@ Check if the answer contains a yes or no option.
     async def prompt_supertype(
         self,
         term: str,
-        options: Iterable[SCTDescription],
+        options: Collection[SCTDescription],
         allow_escape: bool = True,
         term_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
@@ -223,7 +222,7 @@ Prompt the model to choose the best matching proximal ancestor for a term.
         self,
         term: str,
         attribute: SCTDescription,
-        options: Iterable[SCTDescription],
+        options: Collection[SCTDescription],
         term_context: str | None = None,
         attribute_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
@@ -317,7 +316,7 @@ Send a prompt to the counterpart agent to obtain the answer
     async def _prompt_class_answer(
         self,
         allow_escape: bool,
-        options: Iterable[SCTDescription],
+        options: Collection[SCTDescription],
         prompt: Prompt,
         record_attempt: int,
     ) -> SCTDescription | EscapeHatch:
