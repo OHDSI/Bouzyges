@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from typing import Iterable
+from collections.abc import Collection
 
 from frozendict import frozendict
 
@@ -72,7 +72,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
     def form_supertype(
         self,
         term: str,
-        options: Iterable[SCTDescription],
+        options: Collection[SCTDescription],
         allow_escape: bool = True,
         term_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
@@ -182,7 +182,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         self,
         term: str,
         attribute: SCTDescription,
-        options: Iterable[SCTDescription],
+        options: Collection[SCTDescription],
         term_context: str | None = None,
         attribute_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
