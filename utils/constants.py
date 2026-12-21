@@ -1,4 +1,10 @@
-from .types import PrompterOption, SCTID, ECLExpression, EscapeHatch
+from .types import (
+    PrompterOption,
+    SnomedProviderOption,
+    SCTID,
+    ECLExpression,
+    EscapeHatch,
+)
 import csv
 
 DEFAULT_MODEL = "gpt-4o-mini"
@@ -6,6 +12,10 @@ AVAILABLE_PROMPTERS: dict[PrompterOption, str] = {
     "openai": "OpenAI",
     "azure": "Azure OpenAI",
     "human": "Human",
+}
+AVAILABLE_SNOMED_PROVIDERS: dict[SnomedProviderOption, str] = {
+    "snowstorm": "Snowstorm",
+    "hermes": "Hermes",
 }
 CSV_SEPARATORS: dict[str, str] = {
     ",": ",",

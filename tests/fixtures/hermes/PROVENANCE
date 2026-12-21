@@ -1,0 +1,8 @@
+extended_73211009, properties_73211009, intersect_*, mrcm_domains[0]: real Hermes 1.4 responses
+(release 20261201), captured with curl; values trimmed to what was read (expand_children is the first
+4 of 43 items, item id 192253019 is invented because the capture was cut off; mrcm_domains keeps 2 of 19
+entries).
+mrcm_domains[1] (404684003): SYNTHETIC, built to the real shape; pt added to match the final route, guideURL invented.
+preferred_404684003: SYNTHETIC.
+mrcm_domain_attributes: first item (Due to) of the final route, copied from a live response; trimmed to one item.
+mrcm_domain_attributes_early: real shape of the first build of the route (contentTypeId, term), trimmed.

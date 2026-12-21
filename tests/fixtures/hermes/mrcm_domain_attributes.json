@@ -1,0 +1,31 @@
+[
+ {
+  "conceptId": 42752001,
+  "attributeDomain": [
+   {
+    "domainId": 404684003,
+    "grouped": true,
+    "attributeCardinality": {
+     "min": 0
+    },
+    "attributeInGroupCardinality": {
+     "min": 0,
+     "max": 1
+    },
+    "ruleStrength": "MANDATORY",
+    "contentType": "ALL"
+   }
+  ],
+  "attributeRange": [
+   {
+    "rangeConstraint": "<< 272379006 |Event (event)| OR << 404684003 |Clinical finding (finding)| OR << 71388002 |Procedure (procedure)|",
+    "attributeRule": "(<< 272379006 |Event (event)| OR << 404684003 |Clinical finding (finding)|): [0..*] { [0..1] 42752001 |Due to| = (<< 272379006 |Event (event)| OR << 404684003 |Clinical finding (finding)| OR << 71388002 |Procedure (procedure)|) }",
+    "ruleStrength": "MANDATORY",
+    "contentType": "ALL"
+   }
+  ],
+  "pt": {
+   "term": "Due to"
+  }
+ }
+]

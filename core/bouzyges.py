@@ -3,7 +3,7 @@ import cProfile
 import datetime
 import logging
 import pstats
-from snomed import SnowstormAPI
+from snomed import AVAILABLE_PROVIDERS, SnomedAPI
 from parameters import PARAMS
 
 from utils.logger import LOGGER
@@ -47,7 +47,7 @@ Main logic host for the Bouzyges system.
 
     def __init__(
         self,
-        snowstorm: SnowstormAPI,
+        snowstorm: SnomedAPI,
         prompter: Prompter,
         portraits: Iterable[SemanticPortrait],
     ):
@@ -96,9 +96,9 @@ Initialize the SnowstormAPI object.
 """
         logger.info("Initializing Snowstorm API...")
         try:
-            snowstorm = await SnowstormAPI.init(
-                PARAMS.api.snowstorm_url, http_client
-            )
+            snowstorm = await AVAILABLE_PROVIDERS[
+                PARAMS.api.snomed_provider
+            ].init(PARAMS.api.snowstorm_url, http_client)
         except Exception as e:
             logger.error("Could not connect to Snowstorm API", exc_info=e)
             raise

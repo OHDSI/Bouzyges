@@ -4,7 +4,7 @@ import os
 import pydantic
 
 from utils.logger import LOGGER
-from utils.types import OutFormat, PrompterOption, Url
+from utils.types import OutFormat, PrompterOption, SnomedProviderOption, Url
 
 
 class ProfilingParameters(pydantic.BaseModel):
@@ -37,6 +37,7 @@ Parameters to control the interface to Snowstorm, cache and LLMs.
     prompter: PrompterOption
     repeat_prompts: int | None
     snowstorm_url: Url
+    snomed_provider: SnomedProviderOption = "snowstorm"
     llm_model_id: str
     cache_db: str | None
     max_concurrent_workers: int
@@ -109,6 +110,7 @@ PARAMS = RunParameters.model_validate(
             "prompter": "openai",
             "repeat_prompts": None,
             "snowstorm_url": "http://localhost:8080/",
+            "snomed_provider": "snowstorm",
             "llm_model_id": "gpt-4o-mini",
             "cache_db": "prompt_cache.db",
             "max_concurrent_workers": 8,

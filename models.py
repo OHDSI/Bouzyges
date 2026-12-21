@@ -42,6 +42,8 @@ class Concept:
     groups: frozenset[AttributeGroup]
     ungrouped: frozenset[AttributeRelationship]
     defined: bool
+    # Inferred direct 'Is a' parents
+    parents: frozenset[SCTID] = frozenset()
 
     @classmethod
     def from_rela_json(cls, relationship_data: list[dict]):
@@ -60,10 +62,12 @@ class Concept:
         # Get relationships
         groups: dict[int, set[AttributeRelationship]] = {}
         ungrouped: set[AttributeRelationship] = set()
+        parents: set[SCTID] = set()
         for relationship in relationship_data:
             attribute = SCTID(relationship["type"]["conceptId"])
-            # Skip 'Is a' relationships here
+            # Collect 'Is a' relationships separately
             if attribute == IS_A:
+                parents.add(SCTID(relationship["target"]["conceptId"]))
                 continue
             value = SCTID(relationship["target"]["conceptId"])
             group = relationship["groupId"]
@@ -83,19 +87,26 @@ class Concept:
             ),
             ungrouped=frozenset(ungrouped),
             defined=defined,
+            parents=frozenset(parents),
         )
 
     @classmethod
     def from_json(cls, json_data: dict):
         groups: dict[int, set[AttributeRelationship]] = {}
         ungrouped: set[AttributeRelationship] = set()
+        parents: set[SCTID] = set()
         for relationship in json_data["relationships"]:
             if not relationship["active"]:
                 continue
 
             attribute = SCTID(relationship["type"]["conceptId"])
-            # Skip 'Is a' relationships here
+            # Collect 'Is a' relationships separately
             if attribute == IS_A:
+                if (
+                    relationship.get("characteristicType")
+                    or "INFERRED_RELATIONSHIP"
+                ) == "INFERRED_RELATIONSHIP":
+                    parents.add(SCTID(relationship["target"]["conceptId"]))
                 continue
             value = SCTID(relationship["target"]["conceptId"])
             rel = AttributeRelationship(attribute, value)
@@ -122,6 +133,7 @@ class Concept:
             ),
             ungrouped=frozenset(ungrouped),
             defined=defined,
+            parents=frozenset(parents),
         )
 
 

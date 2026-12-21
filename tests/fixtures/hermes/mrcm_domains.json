@@ -1,0 +1,35 @@
+[
+ {
+  "id": "125680f7-e0a6-48a9-9dd4-ffda34fcdcc9",
+  "effectiveTime": "2026-07-01",
+  "active": true,
+  "moduleId": 900000000000012004,
+  "refsetId": 723560006,
+  "referencedComponentId": 736478001,
+  "domainConstraint": "<< 736478001 |Basic dose form (basic dose form)|",
+  "parentDomain": "",
+  "proximalPrimitiveConstraint": "<< 736478001 |Basic dose form (basic dose form)|",
+  "proximalPrimitiveRefinement": "",
+  "domainTemplateForPrecoordination": "[[+id(<< 736478001 |Basic dose form (basic dose form)|)]]: [[1..1]] 736518005 |Has state of matter| = [[+id(< 736471007 |State of matter (state of matter)|)]]",
+  "domainTemplateForPostcoordination": "[[+scg(<< 736478001 |Basic dose form (basic dose form)|)]]: [[1..1]] 736518005 |Has state of matter| = [[+scg(< 736471007 |State of matter (state of matter)|)]]",
+  "guideURL": ""
+ },
+ {
+  "id": "synthetic-clinical-finding",
+  "effectiveTime": "2026-07-01",
+  "active": true,
+  "moduleId": 900000000000012004,
+  "refsetId": 723560006,
+  "referencedComponentId": 404684003,
+  "domainConstraint": "<< 404684003 |Clinical finding (finding)|",
+  "parentDomain": "",
+  "proximalPrimitiveConstraint": "<< 404684003 |Clinical finding (finding)|",
+  "proximalPrimitiveRefinement": "",
+  "domainTemplateForPrecoordination": "[[+id(<< 404684003 |Clinical finding (finding)|)]]",
+  "domainTemplateForPostcoordination": "[[+scg(<< 404684003 |Clinical finding (finding)|)]]",
+  "guideURL": "http://example.invalid/guide",
+  "pt": {
+   "term": "Clinical finding"
+  }
+ }
+]

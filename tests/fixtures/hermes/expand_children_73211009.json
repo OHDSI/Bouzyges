@@ -1,0 +1,26 @@
+[
+ {
+  "id": 306106018,
+  "conceptId": 199223000,
+  "term": "Diabetes mellitus during pregnancy, childbirth and the puerperium",
+  "preferredTerm": "Maternal diabetes mellitus during antenatal and/or intrapartum and/or postpartum period"
+ },
+ {
+  "id": 5488602018,
+  "conceptId": 199223000,
+  "term": "Maternal diabetes mellitus during antenatal and/or intrapartum and/or postpartum period",
+  "preferredTerm": "Maternal diabetes mellitus during antenatal and/or intrapartum and/or postpartum period"
+ },
+ {
+  "id": 192252019,
+  "conceptId": 123763000,
+  "term": "Houssay's syndrome",
+  "preferredTerm": "Houssay's syndrome"
+ },
+ {
+  "id": 192253019,
+  "conceptId": 123763000,
+  "term": "Houssay syndrome",
+  "preferredTerm": "Houssay's syndrome"
+ }
+]

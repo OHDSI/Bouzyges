@@ -1,0 +1,412 @@
+from __future__ import annotations
+
+import abc
+import asyncio
+import datetime
+import itertools
+import re
+from collections.abc import Iterable
+from typing import Mapping
+
+import httpx2
+
+from models import (
+    AttributeConstraints,
+    AttributeRelationship,
+    Concept,
+    MRCMDomainRefsetEntry,
+    SemanticPortrait,
+)
+from utils.constants import ROOT_CONCEPT
+from utils.logger import LOGGER
+from utils.types import (
+    SCTID,
+    ECLExpression,
+    JsonPrimitive,
+    SCTDescription,
+    Url,
+)
+
+
+class SnomedAPI(abc.ABC):
+    """\
+Interface to a SNOMED CT terminology server.
+
+Holds the logic that does not depend on the server (caches, PPP walk,
+subsumption checks of portraits) and declares the primitives every backend
+implements.
+"""
+
+    CONTENT_TYPE_PREFERENCE = "NEW_PRECOORDINATED", "PRECOORDINATED", "ALL"
+
+    def __init__(
+        self,
+        url: Url,
+        http_client: httpx2.AsyncClient | None = None,
+    ):
+        # Debug
+        self.__start_time = datetime.datetime.now()
+        self.logger = LOGGER.getChild(self.__class__.__name__)
+        self.url: Url = url
+        self.mrcm_entries: list[MRCMDomainRefsetEntry] = []
+
+        self.logger.debug(
+            f"{self.__class__.__name__} URL: {self.url}; "
+            "initializing async client"
+        )
+        self.async_client = http_client or httpx2.AsyncClient()
+        self.logger.info(f"{self.__class__.__name__} client initialized")
+
+        # Cache repetitive queries
+        self._concepts_cache: dict[SCTID, Concept] = {}
+        self._subsumptions_cache: dict[tuple[SCTID, SCTID], bool] = {}
+        # PPP of every concept visited, plus lookups still running
+        self.__ppp_cache: dict[SCTID, frozenset[SCTID]] = {}
+        self.__ppp_pending: dict[SCTID, asyncio.Task] = {}
+
+    @classmethod
+    async def init(
+        cls,
+        url: Url,
+        http_client: httpx2.AsyncClient,
+    ) -> SnomedAPI:
+        api = cls(url, http_client)
+
+        api.logger.info("Testing connection...")
+        await api.ping()
+        api.logger.info("Connection successful")
+
+        # Load MRCM entries
+        api.logger.info("Loading MRCM Domain Reference Set entries")
+        api.mrcm_entries = await api.get_mrcm_entries()
+        api.logger.info(f"Total entries: {len(api.mrcm_entries)}")
+
+        entries_msg = ["MRCM entries:"]
+        for entry in api.mrcm_entries:
+            entries_msg.append(" - " + entry.term + ":")
+            entries_msg.append("    - " + entry.domain_constraint)
+            entries_msg.append("    - " + entry.guide_link)
+        api.logger.debug("\n".join(entries_msg))
+
+        return api
+
+    ## Backend primitives
+    @abc.abstractmethod
+    async def ping(self) -> bool:
+        """Check the connection; raise if the server is unusable."""
+
+    @abc.abstractmethod
+    async def get_mrcm_entries(self) -> list[MRCMDomainRefsetEntry]:
+        """MRCM domain entries of the supertypes in WHITELISTED_SUPERTYPES."""
+
+    @abc.abstractmethod
+    async def _fetch_concept(self, sctid: SCTID) -> Concept:
+        """Get one concept; no caching."""
+
+    @abc.abstractmethod
+    async def _fetch_concepts(self, sctids: set[SCTID]) -> dict[SCTID, Concept]:
+        """Get many concepts; no caching."""
+
+    @abc.abstractmethod
+    async def get_concept_children(
+        self,
+        parent: SCTID,
+        require_property: Mapping[str, JsonPrimitive] | None = None,
+    ) -> dict[SCTID, SCTDescription]:
+        """Get direct children of a concept with their preferred terms."""
+
+    @abc.abstractmethod
+    async def _is_descendant_of(self, child: SCTID, parent: SCTID) -> bool:
+        """Is the child a proper descendant of the parent? Not cached."""
+
+    @abc.abstractmethod
+    async def _filter_descendants(
+        self, candidates: set[SCTID], parents: set[SCTID]
+    ) -> set[SCTID]:
+        """The candidates that descend from any of the parents."""
+
+    @abc.abstractmethod
+    async def get_attribute_suggestions(
+        self, parent_ids: Iterable[SCTID]
+    ) -> dict[SCTID, AttributeConstraints]:
+        """MRCM attributes applicable under the parents, with their ranges."""
+
+    ## Shared logic
+    async def get_concept(self, sctid: SCTID) -> Concept:
+        """\
+Get full concept information.
+"""
+        if sctid not in self._concepts_cache:
+            self._concepts_cache[sctid] = await self._fetch_concept(sctid)
+        return self._concepts_cache[sctid]
+
+    async def get_concepts(
+        self, sctids: Iterable[SCTID]
+    ) -> dict[SCTID, Concept]:
+        sctids = set(sctids)
+        missing = sctids - self._concepts_cache.keys()
+        if missing:
+            self._concepts_cache.update(await self._fetch_concepts(missing))
+
+        return {
+            sctid: self._concepts_cache[sctid]
+            for sctid in sctids
+            if sctid in self._concepts_cache
+        }
+
+    def _range_constraint_to_parents(
+        self,
+        rc: ECLExpression,
+    ) -> dict[SCTID, SCTDescription]:
+        """\
+This is an extremely naive implementation that assumes that the range constraint
+is always a disjunction of parent SCTIDs
+
+As I am not expecting to have to parse ECL anywhere else now, this will have to
+do
+"""
+        # TODO: Hook up to the ECL parser
+
+        # Check the assumption; if it fails, raise an error
+        SUBSUMPTION = "<< "
+        SCTID_ = r"(?P<sctid>\d{6,}) "  # Intentional capture group
+        TERM_ = r"\|(?P<term>.+?) \([a-z]+(?: (?:[a-z]+|\/))*\)\|"
+        subsumption_constraint = re.compile(SUBSUMPTION + SCTID_ + TERM_)
+
+        parents: dict[SCTID, SCTDescription] = {}
+        failure = False
+        for part in rc.split(" OR "):
+            if not subsumption_constraint.fullmatch(part):
+                failure = True
+
+            if matched := subsumption_constraint.match(part):
+                parents[SCTID(matched.group("sctid"))] = SCTDescription(
+                    matched.group("term")
+                )
+            else:
+                failure = True
+
+            if failure:
+                self.logger.error(
+                    f"{rc} is not a simple disjunction of SCTIDs!"
+                )
+                raise NotImplementedError
+
+        # If there is more than one available parent, remove the root
+        # Only seen in post-coordination ranges so far, but just in case
+        if len(parents) > 1:
+            parents.pop(ROOT_CONCEPT, None)
+
+        return parents
+
+    def get_attribute_values(
+        self, portrait: SemanticPortrait, attribute: SCTID
+    ) -> dict[SCTID, SCTDescription]:
+        # First, obtain the range constraints
+        ranges = portrait.relevant_constraints[attribute].attribute_range
+
+        # Choose preferred content type
+        for ctype in self.CONTENT_TYPE_PREFERENCE:
+            for r in ranges:
+                if r.contentType == ctype:
+                    return self._range_constraint_to_parents(r.range_constraint)
+
+        # No range of allowed content types found!
+        self.logger.warning(f"No range constraint found for {attribute}")
+        return {}
+
+    async def is_concept_descendant_of(
+        self,
+        child: SCTID,
+        parent: SCTID,
+        self_is_parent: bool = True,
+    ) -> bool:
+        """\
+Implements a subsumption check for concepts in the SNOMED CT hierarchy.
+Returns True if the child is a descendant of the parent, and False otherwise.
+
+See: https://confluence.ihtsdotools.org/display/DOCTSG/4.5+Get+and+Test+\
+Concept+Subtypes+and+Supertypes
+"""
+        if child == parent:
+            return self_is_parent
+
+        if (child, parent) not in self._subsumptions_cache:
+            self._subsumptions_cache[
+                (child, parent)
+            ] = await self._is_descendant_of(child, parent)
+        return self._subsumptions_cache[(child, parent)]
+
+    async def filter_bad_descendants(
+        self, children: Iterable[SCTID], bad_parents: Iterable[SCTID]
+    ) -> set[SCTID]:
+        """\
+Filter out children that are descendants of bad parents and return the rest.
+"""
+        if not bad_parents:
+            return set(children)
+
+        # First, remove the direct matches and cached hits
+        out = set(children) - set(bad_parents)
+        known_bad = set()
+        for child, bad_parent in itertools.product(out, bad_parents):
+            if self._subsumptions_cache.get((child, bad_parent)):
+                known_bad.add(child)
+        out -= known_bad
+
+        if not out:
+            return out
+
+        # This function results in modification of the bad_parents set;
+        # It also runs asynchronoously and will also read the bad_parents set;
+        # So we need to make a copy of the set now.
+        # TODO: Reconsider running this function in parallel. It may be faster
+        # because the target set will shrink each iteration.
+        return out - await self._filter_descendants(out, set(bad_parents))
+
+    async def is_attr_val_descendant_of(
+        self, child: AttributeRelationship, parent: AttributeRelationship
+    ) -> bool:
+        """\
+Check if the child attribute-value pair is a subtype of the parent.
+"""
+        # This is actually faster synchronously
+        if not await self.is_concept_descendant_of(
+            child.attribute, parent.attribute
+        ):
+            return False
+
+        return await self.is_concept_descendant_of(child.value, parent.value)
+
+    async def remove_redundant_ancestors(
+        self, portrait: SemanticPortrait
+    ) -> None:
+        """\
+Remove ancestors that are descendants of other ancestors.
+"""
+        redundant_ancestors = set()
+        ancestor_matrix = itertools.combinations(portrait.ancestor_anchors, 2)
+
+        async def check_pair(pair):
+            ancestor, other = pair
+            if await self.is_concept_descendant_of(other, ancestor):
+                redundant_ancestors.add(ancestor)
+
+        await asyncio.gather(*map(check_pair, ancestor_matrix))
+
+        portrait.ancestor_anchors -= redundant_ancestors
+
+    async def get_concept_ppp(self, concept: SCTID) -> set[SCTID]:
+        """\
+Get a concept's Proximal Primitive Parents: for each parent, the parent itself
+if primitive, otherwise the PPP of that parent. Results are cached for every
+concept visited, so descendants sharing an ancestor reuse its result.
+"""
+        if concept not in self.__ppp_cache:
+            if concept not in self.__ppp_pending:
+                self.__ppp_pending[concept] = asyncio.ensure_future(
+                    self.__discover_ppp(concept)
+                )
+            await self.__ppp_pending[concept]
+        return set(self.__ppp_cache[concept])
+
+    async def __discover_ppp(self, concept: SCTID) -> None:
+        try:
+            self.__ppp_cache[concept] = frozenset(
+                await self._ppp_direct(concept)
+            )
+        finally:
+            del self.__ppp_pending[concept]
+
+    async def _ppp_direct(self, concept: SCTID) -> set[SCTID]:
+        """Walk inferred 'Is a' parents client-side. Backends may override."""
+        parents = (await self.get_concept(concept)).parents
+        out: set[SCTID] = set()
+        defined_parents: list[SCTID] = []
+        for parent in (await self.get_concepts(parents)).values():
+            if parent.defined:
+                defined_parents.append(parent.sctid)
+            else:
+                out.add(parent.sctid)
+
+        for ppp in await asyncio.gather(
+            *(self.get_concept_ppp(parent) for parent in defined_parents)
+        ):
+            out |= ppp
+
+        return out
+
+    async def check_inferred_subsumption(
+        self, parent_predicate: Concept, portrait: SemanticPortrait
+    ) -> bool:
+        """\
+Check if the particular portrait can be a subtype of a parent concept.
+
+Note that subsumption is checked for concepts regardless of definition status;
+Primitive concepts will report subsumption as True, but it needs to be confirmed
+manually/with LLM.
+"""
+        self.logger.debug(
+            "Checking subsumption for "
+            + portrait.source_term
+            + " under "
+            + parent_predicate.pt
+        )
+
+        # To be considered eligible as a descendant, all the predicate's PPP
+        # must be ancestors of at least one anchor
+        unmatched_predicate_ppp: set[SCTID] = await self.get_concept_ppp(
+            parent_predicate.sctid
+        )
+
+        for anchor in portrait.ancestor_anchors:
+            if not unmatched_predicate_ppp:
+                # All matched, escape early
+                continue
+            anchor_matched_ppp = set()
+
+            for ppp in unmatched_predicate_ppp:
+                if await self.is_concept_descendant_of(anchor, ppp):
+                    anchor_matched_ppp.add(ppp)
+
+            unmatched_predicate_ppp -= anchor_matched_ppp
+
+        if unmatched_predicate_ppp:
+            self.logger.debug(
+                f"Does not satisfy {len(unmatched_predicate_ppp)} "
+                f"PPP constraints"
+            )
+            return False
+
+        # For now, we do not worry about the groups; we may have to once
+        # we allow multiple of a same attribute
+        unmatched_concept_relationships: set[AttributeRelationship] = set()
+        for group in parent_predicate.groups:
+            unmatched_concept_relationships |= group.relationships
+        unmatched_concept_relationships |= parent_predicate.ungrouped
+
+        # TODO: asyncify
+        for av in portrait.attributes.items():
+            p_rel = AttributeRelationship(*av)
+            matched_attr: set[AttributeRelationship] = set()
+            for c_rel in unmatched_concept_relationships:
+                if await self.is_attr_val_descendant_of(p_rel, c_rel):
+                    matched_attr.add(c_rel)
+            unmatched_concept_relationships -= matched_attr
+            if not unmatched_concept_relationships:
+                # Escape early if all relationships are matched
+                break
+
+        if unmatched := len(unmatched_concept_relationships):
+            msg = [f"Does not satisfy {unmatched} attribute constraints:"]
+            for rel in unmatched_concept_relationships:
+                msg.append(f" - {rel.attribute} = {rel.value}")
+            self.logger.debug("\n".join(msg))
+            return False
+
+        self.logger.debug("All constraints are satisfied")
+        if not parent_predicate.defined:
+            self.logger.debug(
+                "Concept is primitive: subsumption must be confirmed manually"
+            )
+        return True
