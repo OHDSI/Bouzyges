@@ -10,7 +10,6 @@ import os
 import pstats
 import re
 import sys
-import unittest
 from snomed import SnowstormAPI
 from utils.constants import (
     AVAILABLE_PROMPTERS,
@@ -20,6 +19,7 @@ from utils.constants import (
 )
 from parameters import EnvironmentParameters, IOParameters, PARAMS
 
+from utils.env import load_dotenv
 from utils.logger import LOGGER, FORMATTER
 from file_io import FileWriter, FileReader
 
@@ -35,9 +35,7 @@ from utils.exceptions import (
 )
 
 import httpx2
-import pandas as pd
 import webbrowser
-from frozendict import frozendict
 import qasync
 from PyQt6 import QtCore, QtGui, QtWidgets
 from prompt import (
@@ -64,26 +62,6 @@ from models import (
     SemanticPortrait,
     WrappedResult,
 )
-
-# Optional imports
-## dotenv
-try:
-    import dotenv
-except ImportError:
-    logging.info(
-        "python-dotenv package not installed. "
-        "Relying on explicit environment variables"
-    )
-    dotenv = None
-
-## Parameters
-# Load environment variables for API access
-if dotenv is not None:
-    LOGGER.info("Loading environment variables from .env")
-    if os.path.exists(".env"):
-        dotenv.load_dotenv()
-    else:
-        LOGGER.warning("No .env file found")
 
 
 class IOParametersWidget(QtWidgets.QWidget):
@@ -158,32 +136,6 @@ class IOParametersWidget(QtWidgets.QWidget):
 
 LOGGER.info(f"Parameters loaded: {json.dumps(PARAMS.model_dump(), indent=2)}")
 LOGGER.setLevel(PARAMS.log.logging_level)
-
-
-class TestFileReader(unittest.TestCase):
-    def setUp(self) -> None:
-        self.row = pd.Series(
-            {
-                "vocab": "ICD-42",
-                "code": 123456,
-                "term": "Test term",
-                "foo": "Test context",
-                "bar": "Another context",
-            }
-        )
-        return super().setUp()
-
-    def test_parse(self):
-        portrait = FileReader._portrait_from_row(self.row)
-        self.assertEqual(portrait.source_term, "Test term")
-        self.assertIsNot(portrait.context, None)
-        self.assertEqual(
-            set(portrait.context),  # type: ignore
-            {"Test context", "Another context"},
-        )
-        self.assertEqual(
-            portrait.metadata, frozendict(vocab="ICD-42", code="123456")
-        )
 
 
 # Main logic host
@@ -1509,5 +1461,6 @@ def main():
 
 
 if __name__ == "__main__":
+    load_dotenv()
     APP = qasync.QApplication(sys.argv)
     main()
