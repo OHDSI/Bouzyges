@@ -1,0 +1,131 @@
+{
+ "concept": {
+  "id": 73211009,
+  "effectiveTime": "2002-01-31",
+  "active": true,
+  "moduleId": 900000000000207008,
+  "definitionStatusId": 900000000000074008
+ },
+ "descriptions": [
+  {
+   "id": 121589010,
+   "effectiveTime": "2017-07-31",
+   "active": true,
+   "moduleId": 900000000000207008,
+   "conceptId": 73211009,
+   "languageCode": "en",
+   "typeId": 900000000000013009,
+   "term": "Diabetes mellitus",
+   "caseSignificanceId": 900000000000448009,
+   "refsets": [
+    900000000000509007,
+    900000000000508004
+   ],
+   "preferredIn": [
+    900000000000509007,
+    900000000000508004
+   ],
+   "acceptableIn": []
+  },
+  {
+   "id": 121590018,
+   "effectiveTime": "2017-07-31",
+   "active": false,
+   "moduleId": 900000000000207008,
+   "conceptId": 73211009,
+   "languageCode": "en",
+   "typeId": 900000000000013009,
+   "term": "Diabetes mellitus, NOS",
+   "caseSignificanceId": 900000000000448009,
+   "refsets": [],
+   "preferredIn": [],
+   "acceptableIn": []
+  },
+  {
+   "id": 502372015,
+   "effectiveTime": "2017-07-31",
+   "active": true,
+   "moduleId": 900000000000207008,
+   "conceptId": 73211009,
+   "languageCode": "en",
+   "typeId": 900000000000013009,
+   "term": "DM - Diabetes mellitus",
+   "caseSignificanceId": 900000000000448009,
+   "refsets": [
+    900000000000509007,
+    900000000000508004
+   ],
+   "preferredIn": [],
+   "acceptableIn": [
+    900000000000509007,
+    900000000000508004
+   ]
+  },
+  {
+   "id": 813575016,
+   "effectiveTime": "2017-07-31",
+   "active": true,
+   "moduleId": 900000000000207008,
+   "conceptId": 73211009,
+   "languageCode": "en",
+   "typeId": 900000000000003001,
+   "term": "Diabetes mellitus (disorder)",
+   "caseSignificanceId": 900000000000448009,
+   "refsets": [
+    900000000000509007,
+    900000000000508004
+   ],
+   "preferredIn": [
+    900000000000509007,
+    900000000000508004
+   ],
+   "acceptableIn": []
+  }
+ ],
+ "parentRelationships": {
+  "116680003": [
+   138875005,
+   404684003,
+   20957000,
+   126877002,
+   362969004,
+   64572001,
+   75934005,
+   362965005
+  ],
+  "363698007": [
+   138875005,
+   442083009,
+   123037004,
+   113331007,
+   91689009,
+   91723000
+  ]
+ },
+ "directParentRelationships": {
+  "116680003": [
+   126877002,
+   362969004
+  ],
+  "363698007": [
+   113331007
+  ]
+ },
+ "concreteValues": [],
+ "refsets": [
+  733073007,
+  900000000000497000,
+  447562003
+ ],
+ "preferredDescription": {
+  "id": 121589010,
+  "effectiveTime": "2017-07-31",
+  "active": true,
+  "moduleId": 900000000000207008,
+  "conceptId": 73211009,
+  "languageCode": "en",
+  "typeId": 900000000000013009,
+  "term": "Diabetes mellitus",
+  "caseSignificanceId": 900000000000448009
+ }
+}

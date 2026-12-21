@@ -13,7 +13,7 @@ from typing import (
 import pandas as pd
 from models import WrappedResult
 from parameters import IOParameters
-from snomed import SnowstormAPI
+from snomed import SnomedAPI
 from utils.constants import CSV_SEPARATORS
 from utils.exceptions import BouzygesError
 from utils.logger import LOGGER
@@ -44,7 +44,7 @@ A class to write resulting files.
         self.append = append
 
         self.write_chosen: Callable[
-            [Iterable[WrappedResult], SnowstormAPI], Coroutine
+            [Iterable[WrappedResult], SnomedAPI], Coroutine
         ]
         match format:
             case "SCG":
@@ -90,7 +90,7 @@ A class to write resulting files.
         self.logger.info(f"Written to {self.path}")
 
     async def to_snomed_compositional_grammar(
-        self, results: Iterable[WrappedResult], snowstorm: SnowstormAPI
+        self, results: Iterable[WrappedResult], snowstorm: SnomedAPI
     ) -> None:
         """\
 Write the results of term evaluation as a table of SNOMED CT Post-Coordinated
@@ -127,7 +127,7 @@ are not formally defined.
         self._write_csv()
 
     async def to_concept_relationship_stage(
-        self, results: Iterable[WrappedResult], snowstorm: SnowstormAPI
+        self, results: Iterable[WrappedResult], snowstorm: SnomedAPI
     ) -> None:
         """\
 Write the results of term evaluation as a table in format of of OMOP CDM
@@ -179,7 +179,7 @@ other constraints.
         self._write_csv()
 
     async def to_json(
-        self, results: Iterable[WrappedResult], snowstorm: SnowstormAPI
+        self, results: Iterable[WrappedResult], snowstorm: SnomedAPI
     ) -> None:
         """\
 Write the results of term evaluation as a JSON file.

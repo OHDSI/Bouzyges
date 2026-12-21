@@ -1,0 +1,46 @@
+[
+ {
+  "conceptId": 419066007,
+  "attributeDomain": [
+   {
+    "domainId": 404684003,
+    "grouped": true,
+    "attributeCardinality": "0..*",
+    "attributeInGroupCardinality": "0..1",
+    "contentTypeId": 723596005,
+    "ruleStrengthId": 723597001
+   }
+  ],
+  "attributeRange": [
+   {
+    "rangeConstraint": "<< 419358007 |Subject of record or other provider of history (person)| OR << 420158005 |Performer of method (person)|",
+    "attributeRule": "<< 404684003 |Clinical finding (finding)|: [0..*] { [0..1] 419066007 |Finding informer| = (...) }",
+    "contentTypeId": 723596005,
+    "ruleStrengthId": 723597001
+   }
+  ],
+  "term": "Finding informer"
+ },
+ {
+  "conceptId": 116680003,
+  "attributeDomain": [
+   {
+    "domainId": 404684003,
+    "grouped": true,
+    "attributeCardinality": "0..*",
+    "attributeInGroupCardinality": "0..1",
+    "contentTypeId": 723596005,
+    "ruleStrengthId": 723597001
+   }
+  ],
+  "attributeRange": [
+   {
+    "rangeConstraint": "<< 404684003 |Clinical finding (finding)|",
+    "attributeRule": "x",
+    "contentTypeId": 723596005,
+    "ruleStrengthId": 723597001
+   }
+  ],
+  "term": "Is a"
+ }
+]

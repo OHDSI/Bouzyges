@@ -5,6 +5,7 @@ import logging
 import os
 from utils.constants import (
     AVAILABLE_PROMPTERS,
+    AVAILABLE_SNOMED_PROVIDERS,
     DEFAULT_MODEL,
 )
 from parameters import PARAMS
@@ -372,6 +373,20 @@ Main window and start config for the Bouzyges system.
         snowstorm_url_layout.addWidget(snowstorm_url_label)
         snowstorm_url_layout.addWidget(snowstorm_url_input)
         snowstorm_contents.addLayout(snowstorm_url_layout)
+
+        provider_layout = QtWidgets.QHBoxLayout()
+        provider_label = QtWidgets.QLabel("Server:")
+        provider_options = QtWidgets.QComboBox()
+        provider_options.addItems(AVAILABLE_SNOMED_PROVIDERS.values())
+        provider_options.setCurrentIndex(
+            list(AVAILABLE_SNOMED_PROVIDERS).index(PARAMS.api.snomed_provider)
+        )
+        provider_options.currentIndexChanged.connect(
+            self.snomed_provider_changed
+        )
+        provider_layout.addWidget(provider_label)
+        provider_layout.addWidget(provider_options)
+        snowstorm_contents.addLayout(provider_layout)
         snowstorm_layout.addLayout(snowstorm_contents)
 
         # Sqlite database options
@@ -536,6 +551,11 @@ Main window and start config for the Bouzyges system.
             text = "http://localhost:8080/"
         PARAMS.api.snowstorm_url = Url(text)
         self.logger.debug(f"Snowstorm URL changed to: {text}")
+
+    def snomed_provider_changed(self, index) -> None:
+        new_provider = list(AVAILABLE_SNOMED_PROVIDERS)[index]
+        PARAMS.api.snomed_provider = new_provider
+        self.logger.debug(f"SNOMED provider changed to: {new_provider}")
 
     def model_id_changed(self, text) -> None:
         if not text:
