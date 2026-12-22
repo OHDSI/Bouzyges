@@ -14,7 +14,7 @@ from models import (
 )
 from utils.constants import IS_A, WHITELISTED_SUPERTYPES
 from utils.decorators import retry_fixed
-from utils.exceptions import SnowstormRequestError
+from utils.exceptions import SnomedRequestError
 from utils.types import SCTID, JsonPrimitive, SCTDescription, Url
 
 from .base import SnomedAPI
@@ -171,7 +171,7 @@ and raises an exception on non-200 responses.
             self.logger.error(
                 f"Request failed: {response.status_code} for {response.url}"
             )
-            raise SnowstormRequestError(
+            raise SnomedRequestError(
                 f"Hermes API returned {response.status_code} status code",
                 response,
             )
@@ -223,7 +223,7 @@ and raises an exception on non-200 responses.
         async def fetch(sctid: SCTID) -> Concept | None:
             try:
                 return await self._fetch_concept(sctid)
-            except SnowstormRequestError as e:
+            except SnomedRequestError as e:
                 if e.response.status_code == 404:
                     return None  # Unknown concepts are left out
                 raise

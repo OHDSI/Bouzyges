@@ -16,8 +16,8 @@ from utils.constants import (
 )
 from utils.decorators import retry_fixed
 from utils.exceptions import (
-    SnowstormAPIError,
-    SnowstormRequestError,
+    SnomedAPIError,
+    SnomedRequestError,
 )
 from utils.types import (
     SCTID,
@@ -86,7 +86,7 @@ raises an exception on non-200 responses.
             self.logger.error(
                 f"Response: {json.dumps(response.json(), indent=2)}"
             )
-            raise SnowstormRequestError.from_response(response)
+            raise SnomedRequestError.from_response(response)
 
         return response
 
@@ -132,7 +132,7 @@ Wrapper for requests.get that collects all items from a paginated response.
                 # TODO: double-check by module contents
                 return BranchPath(codesystem["branchPath"])
 
-        raise SnowstormAPIError(
+        raise SnomedAPIError(
             f"Target codesystem {self.TARGET_CODESYSTEM} is not present"
         )
 

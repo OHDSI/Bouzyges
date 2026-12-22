@@ -11,12 +11,12 @@ class BouzygesError(Exception):
     """Base class for Bouzyges errors."""
 
 
-class SnowstormAPIError(Exception):
-    """Raised when the Snowstorm API returns a bad response."""
+class SnomedAPIError(Exception):
+    """Raised when the SNOMED server returns a bad response."""
 
 
-class SnowstormRequestError(SnowstormAPIError):
-    """Raised when the Snowstorm API returns a non-200 response"""
+class SnomedRequestError(SnomedAPIError):
+    """Raised when the SNOMED server returns a non-200 response"""
 
     def __init__(self, text, response, *_):
         super().__init__(text)
@@ -30,7 +30,7 @@ class SnowstormRequestError(SnowstormAPIError):
         if response:
             LOGGER.error(f"Response: {json.dumps(response.json(), indent=2)}")
         return cls(
-            f"Snowstorm API returned {response.status_code} status code",
+            f"SNOMED server returned {response.status_code} status code",
             response,
         )
 
