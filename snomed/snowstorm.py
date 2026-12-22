@@ -57,6 +57,9 @@ class SnowstormAPI(SnomedAPI):
         self.logger.info("Using branch path: " + self.branch_path)
         return True
 
+    def _join_url(self, path: str) -> str:
+        return self.url.rstrip("/") + "/" + path.lstrip("/")
+
     async def _get(self, *args, **kwargs) -> httpx2.Response:
         """\
 Wrapper for requests.get that prepends known url and
@@ -64,9 +67,9 @@ raises an exception on non-200 responses.
 """
         # Include the known url
         if "url" not in kwargs:
-            args = (self.url + args[0], *args[1:])
+            args = (self._join_url(args[0]), *args[1:])
         else:
-            kwargs["url"] = self.url + kwargs["url"]
+            kwargs["url"] = self._join_url(kwargs["url"])
 
         kwargs["headers"] = kwargs.get("headers", {})
         kwargs["headers"]["Accept"] = "application/json"

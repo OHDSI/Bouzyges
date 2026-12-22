@@ -91,7 +91,6 @@ class TestRequests(SnowstormCase):
         self.assertEqual(request.headers["Accept"], "application/json")
 
     # _get glues url + path: without the trailing slash the host and path fuse
-    @unittest.expectedFailure
     async def test_url_without_trailing_slash_works(self):
         server = FakeSnowstorm({"/version": {"version": "10.1.0"}})
         api = self.make_api(server, "http://snow.test")
