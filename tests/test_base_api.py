@@ -383,15 +383,13 @@ class TestRangeParsing(unittest.TestCase):
         got = self.parse(f"<< {ROOT_CONCEPT} |Root concept (root)|")
         self.assertEqual(set(got), {ROOT_CONCEPT})
 
-    # The real root FSN carries "RT+CTV3": the term pattern refuses it, so the
-    # root can not be dropped from a real range
-    @unittest.expectedFailure
     def test_real_root_term_is_parsed(self):
         got = self.parse(
             f"<< {ROOT_CONCEPT} |SNOMED CT Concept (SNOMED RT+CTV3)|"
             " OR << 123456 |Alpha (disorder)|"
         )
         self.assertEqual(got, {123456: "Alpha"})
+        self.assertNotIn(ROOT_CONCEPT, got)
 
     # The term must not span '|', or ' AND << ...' is swallowed into one term
     def test_conjunction_is_refused(self):
