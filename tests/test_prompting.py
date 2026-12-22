@@ -1,0 +1,256 @@
+"""Prompt formats and the answer handling of Prompter; no model is called."""
+
+import unittest
+
+from parameters import PARAMS
+from prompt import OpenAIPromptFormat, VerbosePromptFormat
+from prompter import Prompter
+from utils.constants import NULL_ANSWER
+from utils.exceptions import PrompterError
+from utils.types import BooleanAnswer, EscapeHatch, SCTDescription
+
+ESCAPE = EscapeHatch.WORD
+OPTIONS = {1: SCTDescription("Beta"), 2: SCTDescription("Alpha")}
+
+
+def text_of(prompt) -> str:
+    if isinstance(prompt.prompt_message, str):
+        return prompt.prompt_message
+    return "\n".join(m["content"] for m in prompt.prompt_message)
+
+
+def option_lines(prompt) -> list[str]:
+    return [
+        line.strip()
+        for line in text_of(prompt).splitlines()
+        if line.strip().startswith("- [")
+    ]
+
+
+class OptionContainers(unittest.TestCase):
+    FORMATS = (VerbosePromptFormat, OpenAIPromptFormat)
+
+    def containers(self):
+        return {
+            "dict values view": OPTIONS.values(),
+            "tuple": tuple(OPTIONS.values()),
+            "list": list(OPTIONS.values()),
+            "set": set(OPTIONS.values()),
+            "frozenset": frozenset(OPTIONS.values()),
+        }
+
+    def test_supertype_options_are_sorted_whatever_the_container(self):
+        for fmt in self.FORMATS:
+            for name, options in self.containers().items():
+                with self.subTest(format=fmt.__name__, container=name):
+                    prompt = fmt().form_supertype("term", options)
+                    self.assertEqual(
+                        option_lines(prompt)[:2], ["- [Alpha]", "- [Beta]"]
+                    )
+                    self.assertEqual(prompt.options, {"Alpha", "Beta"})
+
+    def test_attribute_value_options_are_sorted_whatever_the_container(self):
+        for fmt in self.FORMATS:
+            for name, options in self.containers().items():
+                with self.subTest(format=fmt.__name__, container=name):
+                    prompt = fmt().form_attr_value("term", "Attr", options)
+                    self.assertEqual(
+                        option_lines(prompt)[:2], ["- [Alpha]", "- [Beta]"]
+                    )
+                    self.assertEqual(prompt.options, {"Alpha", "Beta"})
+
+    def test_equal_prompts_for_equal_options_in_any_container(self):
+        # Cache keys depend on it
+        for fmt in self.FORMATS:
+            self.assertEqual(
+                fmt().form_supertype("t", OPTIONS.values()),
+                fmt().form_supertype(
+                    "t", tuple(reversed(list(OPTIONS.values())))
+                ),
+            )
+
+    def test_option_context_is_attached_to_its_option(self):
+        prompt = VerbosePromptFormat().form_supertype(
+            "t", OPTIONS.values(), options_context={"Alpha": "first letter"}
+        )
+        self.assertIn("- [Alpha]: first letter", text_of(prompt))
+        self.assertNotIn("[Beta]:", text_of(prompt))
+
+
+class EscapeHatchInPrompts(unittest.TestCase):
+    def test_supertype_offers_escape_only_when_allowed(self):
+        for fmt in (VerbosePromptFormat, OpenAIPromptFormat):
+            with self.subTest(format=fmt.__name__):
+                allowed = fmt().form_supertype("t", OPTIONS.values(), True)
+                refused = fmt().form_supertype("t", OPTIONS.values(), False)
+                self.assertEqual(allowed.escape_hatch, ESCAPE)
+                self.assertIn(
+                    f"- {ESCAPE}: None of the above", text_of(allowed)
+                )
+                self.assertIsNone(refused.escape_hatch)
+                self.assertNotIn("None of the above", text_of(refused))
+
+    def test_openai_attribute_value_honours_allow_escape(self):
+        fmt = OpenAIPromptFormat()
+        refused = fmt.form_attr_value(
+            "t", "A", OPTIONS.values(), allow_escape=False
+        )
+        allowed = fmt.form_attr_value(
+            "t", "A", OPTIONS.values(), allow_escape=True
+        )
+        self.assertIsNone(refused.escape_hatch)
+        self.assertNotIn("None of the above", text_of(refused))
+        self.assertEqual(allowed.escape_hatch, ESCAPE)
+
+    # The verbose format words its header for "no escape" but still lists the
+    # escape option and registers it on the Prompt
+    @unittest.expectedFailure
+    def test_verbose_attribute_value_honours_allow_escape(self):
+        refused = VerbosePromptFormat().form_attr_value(
+            "t", "A", OPTIONS.values(), allow_escape=False
+        )
+        self.assertIsNone(refused.escape_hatch)
+        self.assertNotIn("None of the above", text_of(refused))
+
+    def test_openai_supertype_without_options_is_refused(self):
+        with self.assertRaises(ValueError):
+            OpenAIPromptFormat().form_supertype("t", ())
+
+
+class UnwrapClassAnswer(unittest.TestCase):
+    unwrap = staticmethod(Prompter.unwrap_class_answer)
+
+    def test_picks_the_single_option_mentioned(self):
+        for options in (OPTIONS.values(), tuple(OPTIONS.values())):
+            self.assertEqual(
+                self.unwrap("It is clearly\n[Alpha]", options), "Alpha"
+            )
+
+    def test_last_mentioned_option_wins(self):
+        self.assertEqual(
+            self.unwrap("Not [Alpha] but [Beta]", OPTIONS.values()), "Beta"
+        )
+
+    def test_escape_hatch_is_recognised(self):
+        self.assertIs(
+            self.unwrap(f"None fit: {ESCAPE}", OPTIONS.values()), NULL_ANSWER
+        )
+        self.assertIsInstance(
+            self.unwrap(f"{ESCAPE}", tuple(OPTIONS.values())), EscapeHatch
+        )
+
+    def test_escape_hatch_is_not_an_answer_when_not_allowed(self):
+        with self.assertRaises(PrompterError):
+            self.unwrap(f"{ESCAPE}", OPTIONS.values(), None)
+
+    def test_unlisted_answer_is_an_error(self):
+        with self.assertRaises(PrompterError):
+            self.unwrap("[Gamma]", OPTIONS.values())
+
+    def test_without_options_any_single_bracketed_text_is_the_answer(self):
+        self.assertEqual(self.unwrap("so [Gamma]"), "Gamma")
+        with self.assertRaises(PrompterError):
+            self.unwrap("[one] and [two]")
+
+    # Both spellings of "the agent chose nothing" must reach the worker as the
+    # same kind of object; mixing the options with the escape hatch returns
+    # the bare word instead of the sentinel
+    @unittest.expectedFailure
+    def test_escape_hatch_has_one_representation(self):
+        alone = self.unwrap(f"{ESCAPE}", OPTIONS.values())
+        after_option = self.unwrap(
+            f"[Alpha] is wrong, so {ESCAPE}", OPTIONS.values()
+        )
+        self.assertIsInstance(alone, EscapeHatch)
+        self.assertIsInstance(after_option, EscapeHatch)
+
+
+class UnwrapBoolAnswer(unittest.TestCase):
+    def test_yes_and_no(self):
+        self.assertTrue(
+            Prompter.unwrap_bool_answer(f"Sure {BooleanAnswer.YES}")
+        )
+        self.assertFalse(Prompter.unwrap_bool_answer(f"{BooleanAnswer.NO}"))
+
+    def test_both_or_neither_is_an_error(self):
+        for answer in (f"{BooleanAnswer.YES} {BooleanAnswer.NO}", "maybe"):
+            with self.assertRaises(PrompterError):
+                Prompter.unwrap_bool_answer(answer)
+
+    def test_boolean_answer_constants(self):
+        self.assertEqual(BooleanAnswer(True), BooleanAnswer.YES)
+        self.assertEqual(BooleanAnswer(False), BooleanAnswer.NO)
+
+
+class ScriptedPrompter(Prompter):
+    """Answers from a script; records what it was asked."""
+
+    _model_id = "scripted"
+    min_attempts = 3
+
+    def __init__(self, script):
+        super().__init__(
+            PARAMS.api.model_copy(update={"cache_db": None}),
+            prompt_format=VerbosePromptFormat(),
+        )
+        self.script = list(script)
+        self.asked = []
+
+    async def _prompt_bool_answer(self, prompt, record_attempt):
+        self.asked.append((prompt, record_attempt))
+        return self.script.pop(0)
+
+    async def _prompt_class_answer(
+        self, allow_escape, options, prompt, record_attempt
+    ):
+        self.asked.append((prompt, record_attempt))
+        return self.unwrap_class_answer(
+            self.script.pop(0), options, ESCAPE if allow_escape else None
+        )
+
+    def ping(self):
+        return True
+
+    def report_usage(self):
+        pass
+
+
+class TestPrompterFlow(unittest.IsolatedAsyncioTestCase):
+    async def test_majority_vote_stops_at_enough_equal_answers(self):
+        prompter = ScriptedPrompter([True, False, False, True])
+        self.assertFalse(await prompter.prompt_attr_presence("t", "A"))
+        # min_attempts=3 means two equal answers win
+        self.assertEqual([a for _, a in prompter.asked], [1, 2, 3])
+        self.assertEqual(prompter.script, [True])
+
+    async def test_agreement_needs_only_two_attempts(self):
+        prompter = ScriptedPrompter([True, True, False])
+        self.assertTrue(await prompter.prompt_subsumption("t", "Super"))
+        self.assertEqual(len(prompter.asked), 2)
+
+    async def test_supertype_from_dict_values(self):
+        prompter = ScriptedPrompter(["[Alpha]", "[Alpha]"])
+        got = await prompter.prompt_supertype("t", OPTIONS.values())
+        self.assertEqual(got, "Alpha")
+        self.assertEqual(prompter.asked[0][0].options, {"Alpha", "Beta"})
+
+    async def test_supertype_from_tuple_with_escape(self):
+        prompter = ScriptedPrompter([f"{ESCAPE}", f"{ESCAPE}"])
+        got = await prompter.prompt_supertype("t", tuple(OPTIONS.values()))
+        self.assertIsInstance(got, EscapeHatch)
+
+    async def test_attribute_value_from_dict_values_without_escape(self):
+        prompter = ScriptedPrompter(["[Beta]", "[Beta]"])
+        got = await prompter.prompt_attr_value(
+            "t", "Attr", OPTIONS.values(), allow_escape=False
+        )
+        self.assertEqual(got, "Beta")
+
+    async def test_no_cache_is_configured(self):
+        prompter = ScriptedPrompter([])
+        self.assertIsNone(prompter.cache)
+        self.assertIsNone(prompter.cache_get(None, 1))  # type: ignore[arg-type]
+
+
+if __name__ == "__main__":
+    unittest.main()
