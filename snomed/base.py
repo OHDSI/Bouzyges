@@ -169,7 +169,7 @@ do
         # Check the assumption; if it fails, raise an error
         SUBSUMPTION = "<< "
         SCTID_ = r"(?P<sctid>\d{6,}) "  # Intentional capture group
-        TERM_ = r"\|(?P<term>.+?) \([a-z]+(?: (?:[a-z]+|\/))*\)\|"
+        TERM_ = r"\|(?P<term>[^|]+?) \([a-z]+(?: (?:[a-z]+|\/))*\)\|"
         subsumption_constraint = re.compile(SUBSUMPTION + SCTID_ + TERM_)
 
         parents: dict[SCTID, SCTDescription] = {}
