@@ -1,9 +1,10 @@
 from .types import (
     PrompterOption,
-    SnomedProviderOption,
+    SnomedSchemaOption,
     SCTID,
     ECLExpression,
     EscapeHatch,
+    Url,
 )
 import csv
 
@@ -13,9 +14,13 @@ AVAILABLE_PROMPTERS: dict[PrompterOption, str] = {
     "azure": "Azure OpenAI",
     "human": "Human",
 }
-AVAILABLE_SNOMED_PROVIDERS: dict[SnomedProviderOption, str] = {
+AVAILABLE_SNOMED_SCHEMAS: dict[SnomedSchemaOption, str] = {
     "snowstorm": "Snowstorm",
     "hermes": "Hermes",
+}
+DEFAULT_SNOMED_URLS: dict[SnomedSchemaOption, Url] = {
+    "snowstorm": "http://localhost:8080/",
+    "hermes": "http://127.0.0.1:8090/",
 }
 CSV_SEPARATORS: dict[str, str] = {
     ",": ",",

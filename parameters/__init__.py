@@ -4,7 +4,7 @@ import os
 import pydantic
 
 from utils.logger import LOGGER
-from utils.types import OutFormat, PrompterOption, SnomedProviderOption, Url
+from utils.types import OutFormat, PrompterOption, SnomedSchemaOption, Url
 
 
 class ProfilingParameters(pydantic.BaseModel):
@@ -31,16 +31,37 @@ Parameters to control logging.
 
 class APIParameters(pydantic.BaseModel):
     """\
-Parameters to control the interface to Snowstorm, cache and LLMs.
+Parameters to control the interface to the SNOMED server, cache and LLMs.
+
+`snomed_api_schema` selects the SNOMED server API dialect ("snowstorm" or "hermes");
+`snomed_url` is the endpoint of the server speaking that dialect. Config files
+from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
 """
+
+    model_config = pydantic.ConfigDict(extra="forbid")
 
     prompter: PrompterOption
     repeat_prompts: int | None
-    snowstorm_url: Url
-    snomed_provider: SnomedProviderOption = "snowstorm"
+    snomed_url: Url
+    snomed_api_schema: SnomedSchemaOption
     llm_model_id: str
     cache_db: str | None
     max_concurrent_workers: int
+
+    @pydantic.model_validator(mode="before")
+    @classmethod
+    def reject_pre_1_0_keys(cls, data):
+        if isinstance(data, dict):
+            old = [k for k in ("snowstorm_url", "snomed_provider") if k in data]
+            if old:
+                raise ValueError(
+                    f"Config uses removed key(s) {', '.join(old)}: the "
+                    "configuration format changed in version 1.0.0. Replace "
+                    "`snowstorm_url` with `snomed_url` and `snomed_provider` "
+                    'with `snomed_api_schema` ("snowstorm" or "hermes"), or '
+                    "re-create the config file."
+                )
+        return data
 
 
 class EnvironmentParameters(pydantic.BaseModel):
@@ -109,8 +130,8 @@ PARAMS = RunParameters.model_validate(
         "api": {
             "prompter": "openai",
             "repeat_prompts": None,
-            "snowstorm_url": "http://localhost:8080/",
-            "snomed_provider": "snowstorm",
+            "snomed_url": "http://localhost:8080/",
+            "snomed_api_schema": "snowstorm",
             "llm_model_id": "gpt-4o-mini",
             "cache_db": "prompt_cache.db",
             "max_concurrent_workers": 8,

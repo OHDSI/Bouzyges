@@ -5,8 +5,9 @@ import logging
 import os
 from utils.constants import (
     AVAILABLE_PROMPTERS,
-    AVAILABLE_SNOMED_PROVIDERS,
+    AVAILABLE_SNOMED_SCHEMAS,
     DEFAULT_MODEL,
+    DEFAULT_SNOMED_URLS,
 )
 from parameters import PARAMS
 
@@ -21,6 +22,7 @@ from typing import (
 )
 
 import webbrowser
+import pydantic
 import qasync
 from PyQt6 import QtGui, QtWidgets
 from utils.constants import DEFAULT_REPEAT_PROMPTS
@@ -289,6 +291,15 @@ Main window and start config for the Bouzyges system.
     def reset_ui(self, fail=False) -> None:
         self.input_options_widget.set_values()
         self.out_options_widget.set_values()
+        self.snomed_schema_options.blockSignals(True)
+        self.snomed_schema_options.setCurrentIndex(
+            list(AVAILABLE_SNOMED_SCHEMAS).index(PARAMS.api.snomed_api_schema)
+        )
+        self.snomed_schema_options.blockSignals(False)
+        self.snomed_url_input.setPlaceholderText(
+            DEFAULT_SNOMED_URLS[PARAMS.api.snomed_api_schema]
+        )
+        self.snomed_url_input.setText(PARAMS.api.snomed_url)
         self.options_container.setEnabled(True)
         self.io_container.setEnabled(True)
         self.run_button.setEnabled(True)
@@ -369,36 +380,39 @@ Main window and start config for the Bouzyges system.
         prompter_layout.addLayout(model_layout)
         prompter_layout.addLayout(repeat_layout)
 
-        # Snowstorm connection options
-        snowstorm_layout = QtWidgets.QVBoxLayout()
-        snowstorm_subtitle = QtWidgets.QLabel("Snowstorm API:")
-        snowstorm_subtitle.setStyleSheet("font-weight: bold;")
-        snowstorm_layout.addWidget(snowstorm_subtitle)
-        snowstorm_contents = QtWidgets.QVBoxLayout()
-        snowstorm_url_layout = QtWidgets.QHBoxLayout()
-        snowstorm_url_label = QtWidgets.QLabel("Endpoint URL:")
-        snowstorm_url_input = QtWidgets.QLineEdit()
-        snowstorm_url_input.setPlaceholderText("http://localhost:8080/")
-        snowstorm_url_input.setText(PARAMS.api.snowstorm_url)
-        snowstorm_url_input.textChanged.connect(self.snowstorm_url_changed)
-        snowstorm_url_layout.addWidget(snowstorm_url_label)
-        snowstorm_url_layout.addWidget(snowstorm_url_input)
-        snowstorm_contents.addLayout(snowstorm_url_layout)
+        # SNOMED server connection options
+        snomed_layout = QtWidgets.QVBoxLayout()
+        snomed_subtitle = QtWidgets.QLabel("SNOMED server:")
+        snomed_subtitle.setStyleSheet("font-weight: bold;")
+        snomed_layout.addWidget(snomed_subtitle)
+        snomed_contents = QtWidgets.QVBoxLayout()
 
-        provider_layout = QtWidgets.QHBoxLayout()
-        provider_label = QtWidgets.QLabel("Server:")
-        provider_options = QtWidgets.QComboBox()
-        provider_options.addItems(AVAILABLE_SNOMED_PROVIDERS.values())
-        provider_options.setCurrentIndex(
-            list(AVAILABLE_SNOMED_PROVIDERS).index(PARAMS.api.snomed_provider)
+        snomed_schema_layout = QtWidgets.QHBoxLayout()
+        snomed_schema_label = QtWidgets.QLabel("Schema:")
+        self.snomed_schema_options = QtWidgets.QComboBox()
+        self.snomed_schema_options.addItems(AVAILABLE_SNOMED_SCHEMAS.values())
+        self.snomed_schema_options.setCurrentIndex(
+            list(AVAILABLE_SNOMED_SCHEMAS).index(PARAMS.api.snomed_api_schema)
         )
-        provider_options.currentIndexChanged.connect(
-            self.snomed_provider_changed
+        self.snomed_schema_options.currentIndexChanged.connect(
+            self.snomed_schema_changed
         )
-        provider_layout.addWidget(provider_label)
-        provider_layout.addWidget(provider_options)
-        snowstorm_contents.addLayout(provider_layout)
-        snowstorm_layout.addLayout(snowstorm_contents)
+        snomed_schema_layout.addWidget(snomed_schema_label)
+        snomed_schema_layout.addWidget(self.snomed_schema_options)
+        snomed_contents.addLayout(snomed_schema_layout)
+
+        snomed_url_layout = QtWidgets.QHBoxLayout()
+        snomed_url_label = QtWidgets.QLabel("Endpoint URL:")
+        self.snomed_url_input = QtWidgets.QLineEdit()
+        self.snomed_url_input.setPlaceholderText(
+            DEFAULT_SNOMED_URLS[PARAMS.api.snomed_api_schema]
+        )
+        self.snomed_url_input.setText(PARAMS.api.snomed_url)
+        self.snomed_url_input.textChanged.connect(self.snomed_url_changed)
+        snomed_url_layout.addWidget(snomed_url_label)
+        snomed_url_layout.addWidget(self.snomed_url_input)
+        snomed_contents.addLayout(snomed_url_layout)
+        snomed_layout.addLayout(snomed_contents)
 
         # Sqlite database options
         sqlite_layout = QtWidgets.QVBoxLayout()
@@ -478,7 +492,7 @@ Main window and start config for the Bouzyges system.
 
         for child in [
             prompter_layout,
-            snowstorm_layout,
+            snomed_layout,
             sqlite_layout,
             concurrent_layout,
         ]:
@@ -557,16 +571,27 @@ Main window and start config for the Bouzyges system.
         self.logger.debug(f"Logging level changed to: {new_level}")
         PARAMS.log.update(new_level)
 
-    def snowstorm_url_changed(self, text) -> None:
+    def snomed_url_changed(self, text) -> None:
         if not text:
-            text = "http://localhost:8080/"
-        PARAMS.api.snowstorm_url = Url(text)
-        self.logger.debug(f"Snowstorm URL changed to: {text}")
+            text = DEFAULT_SNOMED_URLS[PARAMS.api.snomed_api_schema]
+        PARAMS.api.snomed_url = Url(text)
+        self.logger.debug(f"SNOMED server URL changed to: {text}")
 
-    def snomed_provider_changed(self, index) -> None:
-        new_provider = list(AVAILABLE_SNOMED_PROVIDERS)[index]
-        PARAMS.api.snomed_provider = new_provider
-        self.logger.debug(f"SNOMED provider changed to: {new_provider}")
+    def snomed_schema_changed(self, index) -> None:
+        new_schema = list(AVAILABLE_SNOMED_SCHEMAS)[index]
+        PARAMS.api.snomed_api_schema = new_schema
+        self.logger.debug(f"SNOMED schema changed to: {new_schema}")
+        # The placeholder always follows the schema. The field is filled with
+        # the new default only if it is empty or still holds another schema's
+        # default; a user-typed URL is never overwritten.
+        self.snomed_url_input.setPlaceholderText(
+            DEFAULT_SNOMED_URLS[new_schema]
+        )
+        current = self.snomed_url_input.text()
+        if not current or current in DEFAULT_SNOMED_URLS.values():
+            self.snomed_url_input.setText(DEFAULT_SNOMED_URLS[new_schema])
+            # setText does not fire textChanged when the text is unchanged
+            self.snomed_url_changed(self.snomed_url_input.text())
 
     def model_id_changed(self, text) -> None:
         if not text:
@@ -696,8 +721,22 @@ Bouzyges logo is generated by DALL-E model by OpenAI and is not copyrightable.
         if file:
             with open(file[0], "r") as f:
                 json_config = json.load(f)
+            try:
                 PARAMS.update(json_config)
-                self.reset_ui()
+            except pydantic.ValidationError as e:
+                self.logger.error(f"Invalid configuration {file[0]}: {e}")
+                QtWidgets.QMessageBox.information(
+                    self,
+                    "Configuration not loaded",
+                    "This configuration file could not be loaded. Files "
+                    "saved before version 1.0.0 use an old format "
+                    "(`snowstorm_url`, `snomed_provider`) and must be "
+                    "re-created: use `snomed_url` and `snomed_api_schema` "
+                    '("snowstorm" or "hermes") instead.\n\n'
+                    f"Details:\n{e}",
+                )
+                return
+            self.reset_ui()
 
             self.logger.info(f"Configuration loaded from {file[0]}")
 
