@@ -69,7 +69,17 @@ pip install -r requirements.txt
 
 ## SNOMED CT
 
-Current implementation of Bouzyges relies on Snowstorm REST API to interface with SNOMED CT. To use the API, you need to provide the endpoint for the Snowstorm service in `default_config.json` file or in GUI configuraiton.
+Bouzyges talks to a SNOMED CT terminology server over REST. Two server schemas are supported, chosen with `snomed_api_schema` in the config file or the "Schema" box in the GUI:
+
+- `snowstorm` (default endpoint `http://localhost:8080/`)
+- `hermes` (default endpoint `http://127.0.0.1:8090/`)
+
+> [!WARNING]
+> Unmodified [Hermes](https://github.com/wardle/hermes) does not provide everything Bouzyges needs. Its HTTP API has no route for MRCM attributes with their domain and range rules for all content types, which Bouzyges queries through `GET /v1/snomed/mrcm-domain-attributes`. Work to include the support for this path to upstream is pending.
+
+Set `snomed_url` in the config file, or the "Endpoint URL" field in the GUI, to the endpoint of your server. If it is left empty, the default for the selected schema is used.
+
+Configuration files saved before version 1.0.0 (with `snowstorm_url` and `snomed_provider`) are rejected and must be re-created.
 
 Snowstorm version 10 with SNOMED International (July 2024 release) was tested. We recommend using the Docker image provided by SNOMED International to run Snowstorm locally and loading the SNOMED RF2 release archive via the Swagger UI.
 
