@@ -90,7 +90,7 @@ A class to write resulting files.
         self.logger.info(f"Written to {self.path}")
 
     async def to_snomed_compositional_grammar(
-        self, results: Iterable[WrappedResult], snowstorm: SnomedAPI
+        self, results: Iterable[WrappedResult], snomed: SnomedAPI
     ) -> None:
         """\
 Write the results of term evaluation as a table of SNOMED CT Post-Coordinated
@@ -102,8 +102,8 @@ are not formally defined.
 """
         self.logger.debug("Writing to SCG format")
 
-        # TODO: use Snowstorm for annotations
-        _ = snowstorm
+        # TODO: use the SNOMED server for annotations
+        _ = snomed
 
         dicts = []
         for result in results:
@@ -127,7 +127,7 @@ are not formally defined.
         self._write_csv()
 
     async def to_concept_relationship_stage(
-        self, results: Iterable[WrappedResult], snowstorm: SnomedAPI
+        self, results: Iterable[WrappedResult], snomed: SnomedAPI
     ) -> None:
         """\
 Write the results of term evaluation as a table in format of of OMOP CDM
@@ -143,8 +143,8 @@ other constraints.
 """
         self.logger.debug("Writing to CONCEPT_RELATIONSHIP_STAGE format")
 
-        # TODO: use Snowstorm for annotations
-        _ = snowstorm
+        # TODO: use the SNOMED server for annotations
+        _ = snomed
 
         dicts = []
         today = datetime.date.today().strftime("%Y-%m-%d")
@@ -179,7 +179,7 @@ other constraints.
         self._write_csv()
 
     async def to_json(
-        self, results: Iterable[WrappedResult], snowstorm: SnomedAPI
+        self, results: Iterable[WrappedResult], snomed: SnomedAPI
     ) -> None:
         """\
 Write the results of term evaluation as a JSON file.
@@ -229,7 +229,7 @@ JSON schema:
                 *portrait.attributes.values(),
             }
             new_concepts = concepts - set(annotations)
-            new_annotations = await snowstorm.get_concepts(new_concepts)
+            new_annotations = await snomed.get_concepts(new_concepts)
             annotations.update({k: v.pt for k, v in new_annotations.items()})
 
             attributes = []

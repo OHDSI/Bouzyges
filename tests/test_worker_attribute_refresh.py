@@ -48,7 +48,7 @@ def constraints(attr: SCTID, *ranges: SCTID) -> AttributeConstraints:
     )
 
 
-class FakeSnowstorm:
+class FakeSnomed:
     """Stub of the terminology server calls the worker makes."""
 
     mrcm_entries = [SimpleNamespace(term="Finding", sctid=FINDING)]
@@ -139,34 +139,34 @@ class FakePrompter:
 
 
 class FakeWriter:
-    async def write_chosen(self, results, snowstorm):
+    async def write_chosen(self, results, snomed):
         pass
 
 
-def make_worker(snowstorm: FakeSnowstorm, prompter: FakePrompter):
+def make_worker(snomed: FakeSnomed, prompter: FakePrompter):
     # Skip __init__: it needs a full Bouzyges and a configured file writer
     worker = BouzygesWorker.__new__(BouzygesWorker)
     worker.source_term = "term"
     worker.portrait = SemanticPortrait("term")
     worker.logger = logging.getLogger("test")
-    worker.snowstorm = snowstorm
+    worker.snomed = snomed
     worker.prompter = prompter
-    worker._BouzygesWorker__mrcm_entries = snowstorm.mrcm_entries
+    worker._BouzygesWorker__mrcm_entries = snomed.mrcm_entries
     worker._BouzygesWorker__llm_rejected = set()
     worker.writer = FakeWriter()
     return worker
 
 
 class TestAttributeRefresh(unittest.IsolatedAsyncioTestCase):
-    async def run_worker(self, snowstorm=None, prompter=None):
-        snowstorm = snowstorm or FakeSnowstorm()
+    async def run_worker(self, snomed=None, prompter=None):
+        snomed = snomed or FakeSnomed()
         prompter = prompter or FakePrompter()
-        worker = make_worker(snowstorm, prompter)
+        worker = make_worker(snomed, prompter)
         await worker._run(lambda w: None)
-        return worker, snowstorm, prompter
+        return worker, snomed, prompter
 
     async def test_sub_domain_attribute_asked_once_and_opens_gate(self):
-        worker, snowstorm, prompter = await self.run_worker()
+        worker, snomed, prompter = await self.run_worker()
         portrait = worker.portrait
 
         self.assertEqual(
@@ -178,14 +178,14 @@ class TestAttributeRefresh(unittest.IsolatedAsyncioTestCase):
         # The gate on the new attribute admitted the deeper anchor
         self.assertEqual(portrait.ancestor_anchors, {FINDING, DISEASE, LEAF})
         # Before refinement, only the first anchor; then the refresh
-        self.assertEqual(snowstorm.suggestion_calls[0], {FINDING})
-        self.assertIn(DISEASE, snowstorm.suggestion_calls[1])
+        self.assertEqual(snomed.suggestion_calls[0], {FINDING})
+        self.assertIn(DISEASE, snomed.suggestion_calls[1])
 
     async def test_no_change_is_one_round(self):
-        snowstorm = FakeSnowstorm(sub_domain=False)
-        worker, snowstorm, prompter = await self.run_worker(snowstorm)
+        snomed = FakeSnomed(sub_domain=False)
+        worker, snomed, prompter = await self.run_worker(snomed)
         # Initial query plus exactly one refresh
-        self.assertEqual(len(snowstorm.suggestion_calls), 2)
+        self.assertEqual(len(snomed.suggestion_calls), 2)
         self.assertEqual(prompter.presence_asked, [NAMES[BASE_ATTR]])
         self.assertNotIn(LEAF, worker.portrait.ancestor_anchors)
 
@@ -207,15 +207,15 @@ class TestAttributeRefresh(unittest.IsolatedAsyncioTestCase):
 
     async def test_new_domain_all_rejected_ends_after_one_refresh(self):
         prompter = FakePrompter(present=(BASE_ATTR,))
-        worker, snowstorm, prompter = await self.run_worker(prompter=prompter)
+        worker, snomed, prompter = await self.run_worker(prompter=prompter)
         # Initial query plus one refresh that found only a rejected attribute
-        self.assertEqual(len(snowstorm.suggestion_calls), 2)
+        self.assertEqual(len(snomed.suggestion_calls), 2)
         self.assertNotIn(SUB_ATTR, worker.portrait.attributes)
         self.assertNotIn(LEAF, worker.portrait.ancestor_anchors)
 
     async def test_changed_range_reopens_value(self):
-        snowstorm = FakeSnowstorm(sub_domain=False, range_change=True)
-        worker, snowstorm, prompter = await self.run_worker(snowstorm)
+        snomed = FakeSnomed(sub_domain=False, range_change=True)
+        worker, snomed, prompter = await self.run_worker(snomed)
         portrait = worker.portrait
         # Value chosen from the first range no longer fits the merged range
         self.assertEqual(prompter.values_asked.count(NAMES[BASE_ATTR]), 2)
@@ -231,7 +231,7 @@ class TestAttributeRefresh(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(prompter.values_asked.count(NAMES[BASE_ATTR]), 1)
 
     async def test_update_anchors_reports_single_refinement(self):
-        worker = make_worker(FakeSnowstorm(), FakePrompter())
+        worker = make_worker(FakeSnomed(), FakePrompter())
         worker.portrait.ancestor_anchors = {FINDING}
         self.assertTrue(await worker.update_anchors())
         self.assertIn(DISEASE, worker.portrait.ancestor_anchors)
