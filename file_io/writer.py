@@ -71,10 +71,18 @@ A class to write resulting files.
 
         self.logger.info(f"Writing to {self.path}")
 
+        # Header only when the file is new or empty, decided at write time
+        header = not (
+            self.append
+            and os.path.exists(self.path)
+            and os.path.getsize(self.path) > 0
+        )
+
         try:
             self.content.to_csv(
                 self.path,
                 index=False,
+                header=header,
                 sep=CSV_SEPARATORS[self.write_parameters.sep],
                 quotechar=self.write_parameters.quotechar,
                 quoting=self.write_parameters.quoting,
