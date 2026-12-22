@@ -172,13 +172,17 @@ class TestUnresolvedAttributes(unittest.IsolatedAsyncioTestCase):
 
     # The escape answer must reject the attribute whichever form it arrives in
     # ("[NONE]" ends in StopIteration, the sentinel is silently dropped)
-    @unittest.expectedFailure
     async def test_escape_answer_rejects_the_attribute(self):
         for answer in (EscapeHatch.WORD, NULL_ANSWER):
             worker = await self.prepared(answer)
             await worker.populate_unchecked_attributes()
             self.assertIn(BASE_ATTR, worker.portrait.rejected_attributes)
             self.assertNotIn(BASE_ATTR, worker.portrait.attributes)
+
+    async def test_unknown_value_raises_bouzyges_error(self):
+        worker = await self.prepared(SCTDescription("no such option"))
+        with self.assertRaises(BouzygesError):
+            await worker.populate_unchecked_attributes()
 
     async def test_attribute_without_values_is_rejected_unasked(self):
         worker = await self.prepared(SCTDescription("never asked"))
