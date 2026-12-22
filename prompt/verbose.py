@@ -115,8 +115,13 @@ Contains no API options and only string prompts, intended for human prompters.
                 prompt += f": {options_context[option]}"
             prompt += "\n"
         # Remind of the escape hatch, just in case
-        prompt += f" - {EscapeHatch.WORD}: None of the above\n"
-        return Prompt(prompt, frozenset(options), EscapeHatch.WORD)
+        if allow_escape:
+            prompt += f" - {EscapeHatch.WORD}: None of the above\n"
+        return Prompt(
+            prompt,
+            frozenset(options),
+            EscapeHatch.WORD if allow_escape else None,
+        )
 
     def form_subsumption(
         self,
