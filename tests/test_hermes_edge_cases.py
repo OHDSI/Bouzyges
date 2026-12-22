@@ -99,10 +99,14 @@ class TestConceptParsing(unittest.TestCase):
 
     # Hermes may serve a concept with no inferred 'Is a' (a root): the parser
     # indexes the key unconditionally
-    @unittest.expectedFailure
     def test_parentless_concept_has_no_parents(self):
         concept = concept_from_json(extended(138875005, parents=None), {})
         self.assertEqual(concept.parents, frozenset())
+
+    def test_absent_parent_mapping_has_no_parents(self):
+        data = extended(138875005)
+        del data["directParentRelationships"]
+        self.assertEqual(concept_from_json(data, {}).parents, frozenset())
 
 
 class TestAttributeAdapter(unittest.TestCase):
