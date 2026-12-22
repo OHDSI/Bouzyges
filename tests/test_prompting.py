@@ -3,7 +3,7 @@
 import unittest
 
 from parameters import PARAMS
-from prompt import OpenAIPromptFormat, VerbosePromptFormat
+from prompt import OpenAIPromptFormat, Prompt, VerbosePromptFormat
 from prompter import Prompter
 from utils.constants import NULL_ANSWER
 from utils.exceptions import PrompterError
@@ -277,3 +277,73 @@ class OpenAIPrompterConstruction(unittest.IsolatedAsyncioTestCase):
                     model="test-model",
                 )
         self.assertEqual(prompter._model_id, "test-model")
+
+
+class OpenAIRetryPolicy(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def rate_limit_error(code: str):
+        import httpx2
+        import openai
+
+        response = httpx2.Response(
+            429, request=httpx2.Request("POST", "http://openai.test/")
+        )
+        return openai.RateLimitError(
+            "429", response=response, body={"code": code, "message": "429"}
+        )
+
+    async def make_prompter(self, *outcomes):
+        import os
+        from unittest import mock
+
+        import httpx2
+        import tenacity
+
+        from prompter.openai import OpenAIPrompter
+
+        api = PARAMS.api.model_copy(update={"cache_db": None})
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test"}):
+            client = httpx2.AsyncClient()
+            self.addAsyncCleanup(client.aclose)
+            prompter = OpenAIPrompter(
+                prompt_format=OpenAIPromptFormat(),
+                api_parameters=api,
+                http_client=client,
+                model="test-model",
+            )
+        create = mock.AsyncMock(side_effect=outcomes)
+        prompter._client = mock.Mock(
+            chat=mock.Mock(completions=mock.Mock(create=create))
+        )
+        patcher = mock.patch.object(
+            OpenAIPrompter._get_completion.retry,
+            "wait",
+            tenacity.wait_none(),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return prompter, create
+
+    async def test_out_of_credit_fails_without_retrying(self):
+        import openai
+
+        error = self.rate_limit_error("insufficient_quota")
+        prompter, create = await self.make_prompter(error, error, error)
+        with self.assertRaises(openai.RateLimitError):
+            await prompter._get_completion(messages=[])
+        self.assertEqual(create.await_count, 1)
+
+    async def test_throttling_is_retried(self):
+        error = self.rate_limit_error("rate_limit_exceeded")
+        prompter, create = await self.make_prompter(error, error, "done")
+        self.assertEqual(await prompter._get_completion(messages=[]), "done")
+        self.assertEqual(create.await_count, 3)
+
+    async def test_out_of_credit_surfaces_as_prompter_error(self):
+        from utils.exceptions import PrompterError
+
+        error = self.rate_limit_error("insufficient_quota")
+        prompter, create = await self.make_prompter(error)
+        with self.assertRaisesRegex(PrompterError, "Failed to get a response"):
+            await prompter._prompt_answer(Prompt("ask"), str, 1)
+        self.assertEqual(create.await_count, 1)

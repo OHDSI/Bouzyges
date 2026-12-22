@@ -25,6 +25,18 @@ except ImportError:
     tiktoken = None
 
 
+def is_transient_api_error(error: BaseException) -> bool:
+    """\
+Is the error worth waiting out? Running out of credit, bad credentials and
+invalid requests do not fix themselves, so retrying them only hangs the run.
+"""
+    if isinstance(error, openai.RateLimitError):
+        return error.code != "insufficient_quota"
+    return isinstance(
+        error, (openai.APIConnectionError, openai.InternalServerError)
+    )
+
+
 class OpenAIPrompter(Prompter):
     """\
 A prompter that interfaces with the OpenAI API using.
@@ -185,7 +197,9 @@ A prompter that interfaces with the OpenAI API using.
             )
         except openai.APIError as e:
             self.logger.error(f"API error: {e}", exc_info=e)
-            raise PrompterError("Failed to get a response from the API")
+            raise PrompterError(
+                f"Failed to get a response from the API: {e}"
+            ) from e
 
         response_message = brain_answer.choices[0].message.content
         if self._estimation_encoding:
@@ -223,7 +237,7 @@ A prompter that interfaces with the OpenAI API using.
                 )
             raise PrompterError("Failed to parse the answer")
 
-    @retry_exponential
+    @retry_exponential(is_transient_api_error)
     async def _get_completion(self, messages, **kwargs):
         return await self._client.chat.completions.create(
             messages=messages,  # type: ignore
