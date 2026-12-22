@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from frozendict import frozendict
 
-from utils.constants import IS_A, ROOT_CONCEPT
+from utils.constants.sctid import IS_A, ROOT_CONCEPT
 from utils.types import (
     SCTID,
     ECLExpression,

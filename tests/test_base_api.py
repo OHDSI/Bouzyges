@@ -11,7 +11,7 @@ from tests.fakes import (
     make_constraints,
     make_range,
 )
-from utils.constants import ROOT_CONCEPT
+from utils.constants.sctid import ROOT_CONCEPT
 from utils.types import SCTID
 
 # Clinical tree

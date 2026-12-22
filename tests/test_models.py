@@ -12,7 +12,7 @@ from models import (
     SemanticPortrait,
     WrappedResult,
 )
-from utils.constants import ROOT_CONCEPT
+from utils.constants.sctid import ROOT_CONCEPT
 from utils.types import SCTID
 
 IS_A = 116680003

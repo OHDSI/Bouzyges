@@ -12,31 +12,22 @@ from models import (
     Concept,
     MRCMDomainRefsetEntry,
 )
-from utils.constants import IS_A, WHITELISTED_SUPERTYPES
+from utils.constants.sctid import (
+    CONTENT_TYPES,
+    FSN_TYPE_ID,
+    FULLY_DEFINED_ID,
+    IS_A,
+    MRCM_ATTRIBUTE_DOMAIN_REFSET,
+    MRCM_ATTRIBUTE_RANGE_REFSET,
+    SUGGESTED_CONTENT_TYPES,
+    WHITELISTED_SUPERTYPES,
+)
 from utils.decorators import retry_fixed
 from parameters import PARAMS
 from utils.exceptions import SnomedRequestError
 from utils.types import SCTID, JsonPrimitive, SCTDescription, Url
 
 from .base import SnomedAPI
-
-FSN_TYPE_ID = 900000000000003001
-FULLY_DEFINED_ID = 900000000000073002
-
-# MRCM content type reference sets, named as Snowstorm names them
-CONTENT_TYPES = {
-    723596005: "ALL",
-    723594008: "PRECOORDINATED",
-    723593002: "NEW_PRECOORDINATED",
-    723595009: "POSTCOORDINATED",
-}
-
-# MRCM reference set hierarchies, to find the refsets of a given edition
-MRCM_ATTRIBUTE_DOMAIN_REFSET = 723604009
-MRCM_ATTRIBUTE_RANGE_REFSET = 723592007
-
-# Content types an attribute suggestion may come from
-SUGGESTED_CONTENT_TYPES = {723596005, 723594008}  # ALL, PRECOORDINATED
 
 
 def concept_from_json(extended: dict, properties: dict) -> Concept:

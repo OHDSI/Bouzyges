@@ -1,0 +1,10 @@
+from utils.types import SnomedSchemaOption, Url
+
+DEFAULT_MODEL = "gpt-4o-mini"
+DEFAULT_SNOMED_URLS: dict[SnomedSchemaOption, Url] = {
+    "snowstorm": "http://localhost:8080/",
+    "hermes": "http://127.0.0.1:8090/",
+}
+
+### Default prompt repetition count
+DEFAULT_REPEAT_PROMPTS: int = 3

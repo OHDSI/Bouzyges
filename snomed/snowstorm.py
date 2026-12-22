@@ -9,7 +9,7 @@ from models import (
     Concept,
     MRCMDomainRefsetEntry,
 )
-from utils.constants import (
+from utils.constants.sctid import (
     IS_A,
     MRCM_DOMAIN_REFERENCE_SET_ECL,
     WHITELISTED_SUPERTYPES,

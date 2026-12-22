@@ -6,9 +6,8 @@ import os
 from utils.constants import (
     AVAILABLE_PROMPTERS,
     AVAILABLE_SNOMED_SCHEMAS,
-    DEFAULT_MODEL,
-    DEFAULT_SNOMED_URLS,
 )
+from parameters.defaults import DEFAULT_MODEL, DEFAULT_SNOMED_URLS
 from parameters import PARAMS
 
 from core import Bouzyges
@@ -25,7 +24,7 @@ import webbrowser
 import pydantic
 import qasync
 from PyQt6 import QtGui, QtWidgets
-from utils.constants import DEFAULT_REPEAT_PROMPTS
+from parameters.defaults import DEFAULT_REPEAT_PROMPTS
 from utils.types import (
     Url,
 )

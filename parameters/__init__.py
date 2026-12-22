@@ -3,6 +3,7 @@ import os
 
 import pydantic
 
+from parameters.defaults import DEFAULT_MODEL, DEFAULT_SNOMED_URLS
 from utils.logger import LOGGER
 from utils.types import OutFormat, PrompterOption, SnomedSchemaOption, Url
 
@@ -133,9 +134,9 @@ PARAMS = RunParameters.model_validate(
         "api": {
             "prompter": "openai",
             "repeat_prompts": None,
-            "snomed_url": "http://localhost:8080/",
+            "snomed_url": DEFAULT_SNOMED_URLS["snowstorm"],
             "snomed_api_schema": "snowstorm",
-            "llm_model_id": "gpt-4o-mini",
+            "llm_model_id": DEFAULT_MODEL,
             "cache_db": "prompt_cache.db",
             "max_concurrent_workers": 8,
         },

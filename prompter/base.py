@@ -7,10 +7,8 @@ from typing import Any, TypeVar
 
 from parameters import APIParameters
 from prompt import Prompt, PromptFormat
-from utils.constants import (
-    DEFAULT_REPEAT_PROMPTS,
-    NULL_ANSWER,
-)
+from parameters.defaults import DEFAULT_REPEAT_PROMPTS
+from utils.constants import NULL_ANSWER
 from utils.exceptions import PrompterError, PrompterInitError
 from utils.logger import LOGGER
 from utils.types import (

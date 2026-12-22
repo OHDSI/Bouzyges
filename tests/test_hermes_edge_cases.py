@@ -10,16 +10,17 @@ import tenacity
 
 from snomed import HermesAPI
 from snomed.hermes import (
-    FSN_TYPE_ID,
-    FULLY_DEFINED_ID,
     attribute_constraints_from_json,
     concept_from_json,
 )
+from utils.constants.sctid import (
+    FSN_TYPE_ID,
+    FULLY_DEFINED_ID,
+    PRIMITIVE_ID,
+    SYNONYM_TYPE_ID,
+)
 from utils.exceptions import SnomedRequestError
 from utils.types import SCTID
-
-SYNONYM_TYPE_ID = 900000000000013009
-PRIMITIVE_ID = 900000000000074008
 
 
 def description(term, *, type_id=FSN_TYPE_ID, active=True, preferred=()):

@@ -8,7 +8,8 @@ from unittest import mock
 from core.bouzyges import Bouzyges
 from parameters import PARAMS
 from snomed import AVAILABLE_SCHEMAS, HermesAPI, SnowstormAPI
-from utils.constants import AVAILABLE_SNOMED_SCHEMAS, DEFAULT_SNOMED_URLS
+from parameters.defaults import DEFAULT_SNOMED_URLS
+from utils.constants import AVAILABLE_SNOMED_SCHEMAS
 from utils.exceptions import BouzygesError
 
 LOGGER = logging.getLogger("test.provider")

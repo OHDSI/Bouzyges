@@ -16,7 +16,7 @@ except ImportError:  # pragma: no cover
     HAVE_QT = False
 
 from parameters import PARAMS
-from utils.constants import DEFAULT_SNOMED_URLS
+from parameters.defaults import DEFAULT_SNOMED_URLS
 
 
 @unittest.skipUnless(HAVE_QT, "PyQt6 is not importable")

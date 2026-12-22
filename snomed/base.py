@@ -16,7 +16,7 @@ from models import (
     MRCMDomainRefsetEntry,
     SemanticPortrait,
 )
-from utils.constants import ROOT_CONCEPT
+from utils.constants.sctid import ROOT_CONCEPT
 from utils.logger import LOGGER
 from utils.types import (
     SCTID,

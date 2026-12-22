@@ -25,7 +25,7 @@ from prompt import (
     OpenAIPromptFormat,
     VerbosePromptFormat,
 )
-from utils.constants import DEFAULT_REPEAT_PROMPTS
+from parameters.defaults import DEFAULT_REPEAT_PROMPTS
 
 from prompter import (
     Prompter,
