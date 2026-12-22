@@ -1,7 +1,7 @@
 import asyncio
 import itertools
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Awaitable, Callable, Hashable, Iterable, Mapping
 
 import httpx2
 
@@ -14,6 +14,7 @@ from models import (
 )
 from utils.constants import IS_A, WHITELISTED_SUPERTYPES
 from utils.decorators import retry_fixed
+from parameters import PARAMS
 from utils.exceptions import SnomedRequestError
 from utils.types import SCTID, JsonPrimitive, SCTDescription, Url
 
@@ -29,6 +30,13 @@ CONTENT_TYPES = {
     723593002: "NEW_PRECOORDINATED",
     723595009: "POSTCOORDINATED",
 }
+
+# MRCM reference set hierarchies, to find the refsets of a given edition
+MRCM_ATTRIBUTE_DOMAIN_REFSET = 723604009
+MRCM_ATTRIBUTE_RANGE_REFSET = 723592007
+
+# Content types an attribute suggestion may come from
+SUGGESTED_CONTENT_TYPES = {723596005, 723594008}  # ALL, PRECOORDINATED
 
 
 def concept_from_json(extended: dict, properties: dict) -> Concept:
@@ -148,9 +156,18 @@ no branches. PPP is resolved by the base class walking parents client-side.
         self,
         url: Url,
         http_client: httpx2.AsyncClient | None = None,
+        upstream_only: bool | None = None,
     ):
         super().__init__(url, http_client)
         self.__limit = asyncio.Semaphore(self.MAX_CONCURRENT_REQUESTS)
+        # Use only routes of upstream Hermes, not of the fork
+        self.upstream_only = (
+            PARAMS.api.hermes_upstream_only
+            if upstream_only is None
+            else upstream_only
+        )
+        # Results of the upstream-only workaround, shared between callers
+        self._once_cache: dict[Hashable, asyncio.Task] = {}
 
     async def _get(self, path: str, **kwargs) -> httpx2.Response:
         """\
@@ -237,6 +254,9 @@ and raises an exception on non-200 responses.
     async def get_attribute_suggestions(
         self, parent_ids: Iterable[SCTID]
     ) -> dict[SCTID, AttributeConstraints]:
+        if self.upstream_only:
+            return await self._upstream_attribute_suggestions(parent_ids)
+
         response = await self._get(
             "mrcm-domain-attributes",
             params={
@@ -250,6 +270,147 @@ and raises an exception on non-200 responses.
             for item in response.json()
             if SCTID(item["conceptId"]) != IS_A  # Exclude hierarchy
         }
+
+    async def _once(self, key: Hashable, make: Callable[[], Awaitable]):
+        """\
+Await `make()` once per key: later and concurrent callers share the result.
+"""
+        if key not in self._once_cache:
+            self._once_cache[key] = asyncio.ensure_future(make())
+        try:
+            return await self._once_cache[key]
+        except BaseException:
+            self._once_cache.pop(key, None)  # Failures are not remembered
+            raise
+
+    async def _refset_ids(self, root: int) -> set[int]:
+        response = await self._get("expand", params={"ecl": f"<<{root}"})
+        return {int(item["conceptId"]) for item in response.json()}
+
+    async def _attribute_rows(self) -> list[dict]:
+        # `^X` matches direct members only, hence `^(<<X)`
+        response = await self._get(
+            "expand",
+            params={
+                "ecl": f"^(<<{MRCM_ATTRIBUTE_DOMAIN_REFSET}) "
+                "{{ d active = true }}",
+                "preferred": "true",
+            },
+            headers={"Accept-Language": "en-US"},
+        )
+        return response.json()
+
+    async def _attribute_refset_items(
+        self, attribute: int
+    ) -> tuple[list[dict], list[dict]]:
+        """\
+Active attribute domain and range items of an attribute, the latest per
+(domain,) content type. The refsets of a concept are a mixed list: items are
+told apart by their refset only.
+"""
+        domain_refsets, range_refsets = await asyncio.gather(
+            self._once(
+                "domain refsets",
+                lambda: self._refset_ids(MRCM_ATTRIBUTE_DOMAIN_REFSET),
+            ),
+            self._once(
+                "range refsets",
+                lambda: self._refset_ids(MRCM_ATTRIBUTE_RANGE_REFSET),
+            ),
+        )
+        response = await self._get(f"concepts/{attribute}/refsets")
+
+        domain: dict[tuple, dict] = {}
+        range_: dict[tuple, dict] = {}
+        for item in response.json():
+            if not item.get("active"):
+                continue
+            if item.get("refsetId") in domain_refsets:
+                store, key = domain, (item["domainId"], item["contentTypeId"])
+            elif item.get("refsetId") in range_refsets:
+                store, key = range_, (item["contentTypeId"],)
+            else:
+                continue
+            kept = store.get(key)
+            if kept is None or item["effectiveTime"] > kept["effectiveTime"]:
+                store[key] = item
+        return [*domain.values()], [*range_.values()]
+
+    async def _applicable_domains(
+        self, parent_ids: frozenset[SCTID]
+    ) -> set[int]:
+        """\
+Domains whose proximal primitive constraint matches any of the parents.
+"""
+        domains = await self._once(
+            "domains",
+            lambda: self._get("mrcm-domains"),
+        )
+
+        async def applies(domain: dict) -> int | None:
+            for chunk in itertools.batched(
+                sorted(parent_ids), self.MAX_INTERSECT_CONCEPTS
+            ):
+                if await self._intersect(
+                    domain["proximalPrimitiveConstraint"], chunk
+                ):
+                    return int(domain["referencedComponentId"])
+            return None
+
+        active = [d for d in domains.json() if d.get("active")]
+        return {d for d in await asyncio.gather(*map(applies, active)) if d}
+
+    async def _upstream_attribute_suggestions(
+        self, parent_ids: Iterable[SCTID]
+    ) -> dict[SCTID, AttributeConstraints]:
+        """\
+Equivalent of `/mrcm-domain-attributes` with proximal primitive modeling, built
+from routes of upstream Hermes only.
+"""
+        parents = frozenset(parent_ids)
+        rows, domains = await asyncio.gather(
+            self._once("attributes", self._attribute_rows),
+            self._once(
+                ("domains", parents), lambda: self._applicable_domains(parents)
+            ),
+        )
+        # Rows are used as returned: the server is not made out cleaner
+        rows = [r for r in rows if SCTID(r["conceptId"]) != IS_A]
+        items = await asyncio.gather(
+            *(
+                self._once(
+                    ("refsets", r["conceptId"]),
+                    lambda r=r: self._attribute_refset_items(r["conceptId"]),
+                )
+                for r in rows
+            )
+        )
+
+        suggestions: dict[SCTID, AttributeConstraints] = {}
+        for row, (domain_items, range_items) in zip(rows, items):
+            domain_items = [
+                d
+                for d in domain_items
+                if d["domainId"] in domains
+                and d["contentTypeId"] in SUGGESTED_CONTENT_TYPES
+            ]
+            if not domain_items:
+                continue
+            suggestions[SCTID(row["conceptId"])] = (
+                attribute_constraints_from_json(
+                    {
+                        "conceptId": row["conceptId"],
+                        "pt": {"term": row["preferredTerm"]},
+                        "attributeDomain": domain_items,
+                        "attributeRange": [
+                            r
+                            for r in range_items
+                            if r["contentTypeId"] in SUGGESTED_CONTENT_TYPES
+                        ],
+                    }
+                )
+            )
+        return suggestions
 
     async def get_concept_children(
         self,

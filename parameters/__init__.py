@@ -47,6 +47,9 @@ from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
     llm_model_id: str
     cache_db: str | None
     max_concurrent_workers: int
+    # NOTE: Hidden from the GUI: build attribute suggestions from routes of
+    # upstream Hermes only, assuming `/mrcm-domain-attributes` not YET exists
+    hermes_upstream_only: bool = False
 
     @pydantic.model_validator(mode="before")
     @classmethod
