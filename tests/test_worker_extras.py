@@ -215,7 +215,6 @@ class TestConstruction(unittest.TestCase):
         self.assertTrue(worker.logger.name.endswith("Worker 3:LA"))
 
     # A word made of punctuation only (a dash, a slash) has no initial
-    @unittest.expectedFailure
     def test_term_with_a_punctuation_only_word_is_accepted(self):
         BouzygesWorker(0, SemanticPortrait("Fracture - open"), self.bouzyges())  # type: ignore[arg-type]
 
