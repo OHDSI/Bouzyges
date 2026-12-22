@@ -256,3 +256,24 @@ class TestPrompterFlow(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OpenAIPrompterConstruction(unittest.IsolatedAsyncioTestCase):
+    async def test_passes_api_parameters_to_base_prompter(self):
+        import os
+        from unittest import mock
+
+        import httpx2
+
+        from prompter.openai import OpenAIPrompter
+
+        api = PARAMS.api.model_copy(update={"cache_db": None})
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test"}):
+            async with httpx2.AsyncClient() as client:
+                prompter = OpenAIPrompter(
+                    prompt_format=OpenAIPromptFormat(),
+                    api_parameters=api,
+                    http_client=client,
+                    model="test-model",
+                )
+        self.assertEqual(prompter._model_id, "test-model")

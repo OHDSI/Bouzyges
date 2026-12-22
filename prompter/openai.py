@@ -39,7 +39,7 @@ A prompter that interfaces with the OpenAI API using.
         model: str,
         **kwargs,
     ):
-        super().__init__(*args, **kwargs)
+        super().__init__(api_parameters, *args, **kwargs)
 
         self._model_id = model
         self._init_client(*args, http_client=http_client, **kwargs)
