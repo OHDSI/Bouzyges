@@ -145,7 +145,6 @@ class TestInitializeSupertypes(unittest.IsolatedAsyncioTestCase):
 
     # The escape answer is itself an SCTDescription, so the first case arm
     # takes it and looks it up as a term; the sentinel object matches no arm
-    @unittest.expectedFailure
     async def test_escape_answer_is_reported_as_an_error(self):
         for answer in (EscapeHatch.WORD, NULL_ANSWER):
             worker, _ = self.worker(answer)

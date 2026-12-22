@@ -27,6 +27,13 @@ if TYPE_CHECKING:
     from .bouzyges import Bouzyges
 
 
+def _is_null_answer(answer: object) -> bool:
+    """\
+Whether a prompter answer is null-like: the escape sentinel or its word.
+"""
+    return isinstance(answer, EscapeHatch) or answer == EscapeHatch.WORD
+
+
 def _merge_constraints(
     known: AttributeConstraints, refreshed: AttributeConstraints
 ) -> AttributeConstraints:
@@ -168,6 +175,11 @@ Initialize supertypes for all terms to start building portraits.
             False,
             "; ".join(self.portrait.context) if self.portrait.context else None,
         )
+        if _is_null_answer(supertype_term):
+            raise BouzygesError(
+                "Should not happen: null-like response from prompter; "
+                "did the Prompter inject the escape hatch?"
+            )
         match supertype_term:
             case SCTDescription(answer_term):
                 supertype = supertypes_decode[answer_term]
@@ -175,11 +187,6 @@ Initialize supertypes for all terms to start building portraits.
                     f"Assuming {self.source_term} is {answer_term}"
                 )
                 self.portrait.ancestor_anchors.add(supertype)
-            case EscapeHatch.WORD:
-                raise BouzygesError(
-                    "Should not happen: null-like response from prompter; "
-                    "did the Prompter inject the escape hatch?"
-                )
 
     async def populate_attribute_candidates(self) -> set[SCTID]:
         """\
