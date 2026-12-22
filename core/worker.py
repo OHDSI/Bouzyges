@@ -64,8 +64,11 @@ source term.
 
         term_abbrev = "".join(
             map(
-                lambda w: re.sub(r"\W", "", w)[0].upper(),
-                self.source_term.split(),
+                lambda w: w[0].upper(),
+                filter(
+                    None,
+                    (re.sub(r"\W", "", w) for w in self.source_term.split()),
+                ),
             )
         )
         self.logger = bouzyges.logger.getChild(f"Worker {idx}:{term_abbrev}")
