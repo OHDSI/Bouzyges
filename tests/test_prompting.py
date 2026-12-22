@@ -153,9 +153,7 @@ class UnwrapClassAnswer(unittest.TestCase):
             self.unwrap("[one] and [two]")
 
     # Both spellings of "the agent chose nothing" must reach the worker as the
-    # same kind of object; mixing the options with the escape hatch returns
-    # the bare word instead of the sentinel
-    @unittest.expectedFailure
+    # same kind of object
     def test_escape_hatch_has_one_representation(self):
         alone = self.unwrap(f"{ESCAPE}", OPTIONS.values())
         after_option = self.unwrap(
@@ -163,6 +161,8 @@ class UnwrapClassAnswer(unittest.TestCase):
         )
         self.assertIsInstance(alone, EscapeHatch)
         self.assertIsInstance(after_option, EscapeHatch)
+        self.assertIs(alone, NULL_ANSWER)
+        self.assertIs(after_option, NULL_ANSWER)
 
 
 class UnwrapBoolAnswer(unittest.TestCase):

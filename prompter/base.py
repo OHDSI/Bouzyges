@@ -134,7 +134,8 @@ Assumes that the answer is a valid option if it is wrapped in brackets.
                 for wrapped, option in wrapped_options.items()
             }
             if any(index != -1 for index in indices.values()):
-                return max(indices, key=lambda k: indices.get(k, -1))
+                last = max(indices, key=lambda k: indices.get(k, -1))
+                return NULL_ANSWER if last == EscapeHatch.WORD else last
 
         raise PrompterError(
             "Could not find a unique option in the answer:", last_line
