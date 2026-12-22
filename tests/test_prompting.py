@@ -89,6 +89,11 @@ class EscapeHatchInPrompts(unittest.TestCase):
                 )
                 self.assertIsNone(refused.escape_hatch)
                 self.assertNotIn("None of the above", text_of(refused))
+        offered = VerbosePromptFormat().form_attr_value(
+            "t", "A", OPTIONS.values()
+        )
+        self.assertEqual(offered.escape_hatch, EscapeHatch.WORD)
+        self.assertIn("None of the above", text_of(offered))
 
     def test_openai_attribute_value_honours_allow_escape(self):
         fmt = OpenAIPromptFormat()
@@ -102,9 +107,6 @@ class EscapeHatchInPrompts(unittest.TestCase):
         self.assertNotIn("None of the above", text_of(refused))
         self.assertEqual(allowed.escape_hatch, ESCAPE)
 
-    # The verbose format words its header for "no escape" but still lists the
-    # escape option and registers it on the Prompt
-    @unittest.expectedFailure
     def test_verbose_attribute_value_honours_allow_escape(self):
         refused = VerbosePromptFormat().form_attr_value(
             "t", "A", OPTIONS.values(), allow_escape=False
