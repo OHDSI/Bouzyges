@@ -120,9 +120,6 @@ class TestPrompterSelection(ParamsCase):
             await Bouzyges.get_prompter(LOGGER, object(), prep, ready)  # type: ignore[arg-type]
         ready.assert_not_called()
 
-    # HumanPrompter swallows api_parameters instead of passing it on, so the
-    # call get_prompter makes ends in a TypeError
-    @unittest.expectedFailure
     async def test_human_prompter_can_be_built(self):
         PARAMS.api.prompter = "human"
         PARAMS.api.cache_db = None

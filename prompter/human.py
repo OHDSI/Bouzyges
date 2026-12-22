@@ -25,7 +25,7 @@ A test prompter that interacts with a human to get answers.
         prompt_function: Callable[[str], str],
         **kwargs,
     ):
-        super().__init__(*args, **kwargs)
+        super().__init__(api_parameters, *args, **kwargs)
         self.prompt_function = prompt_function
 
     async def _prompt_class_answer(
