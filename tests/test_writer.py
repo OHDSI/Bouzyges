@@ -172,7 +172,6 @@ class TestScgOutput(WriterCase):
 
     # Workers append one result at a time, and every append writes a header
     # row again, so a file collected that way is not a valid table
-    @unittest.expectedFailure
     async def test_appending_does_not_repeat_the_header(self):
         for term in ("a", "b"):
             await self.writer("SCG", append=True).write_chosen(
