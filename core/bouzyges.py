@@ -3,7 +3,7 @@ import cProfile
 import datetime
 import logging
 import pstats
-from snomed import AVAILABLE_PROVIDERS, SnomedAPI
+from snomed import AVAILABLE_SCHEMAS, SnomedAPI
 from parameters import PARAMS
 
 from utils.logger import LOGGER
@@ -96,8 +96,8 @@ Initialize the SnomedAPI object for the configured schema.
 """
         logger.info("Initializing SNOMED server connection...")
         try:
-            snomed = await AVAILABLE_PROVIDERS[PARAMS.api.snomed_provider].init(
-                PARAMS.api.snowstorm_url, http_client
+            snomed = await AVAILABLE_SCHEMAS[PARAMS.api.snomed_api_schema].init(
+                PARAMS.api.snomed_url, http_client
             )
         except Exception as e:
             logger.error("Could not connect to SNOMED server", exc_info=e)
