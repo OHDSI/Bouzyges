@@ -393,8 +393,7 @@ class TestRangeParsing(unittest.TestCase):
         )
         self.assertEqual(got, {123456: "Alpha"})
 
-    # The lazy term pattern swallows ' AND << ...' into one bogus term
-    @unittest.expectedFailure
+    # The term must not span '|', or ' AND << ...' is swallowed into one term
     def test_conjunction_is_refused(self):
         with self.assertRaises(NotImplementedError):
             self.parse(
