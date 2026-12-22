@@ -314,18 +314,28 @@ ones. Return True if the chosen attribute values changed.
                 allow_escape=True,
             )
 
+            if _is_null_answer(value_term):
+                # Choosing no attribute on initial prompt
+                # means rejection
+                rejected.add(attribute)
+                continue
+
             match value_term:
                 case SCTDescription(answer_term):
                     sctid = next(
-                        SCTID(sctid)
-                        for sctid, term in values_options.items()
-                        if term == answer_term
+                        (
+                            SCTID(sctid)
+                            for sctid, term in values_options.items()
+                            if term == answer_term
+                        ),
+                        None,
                     )
+                    if sctid is None:
+                        raise BouzygesError(
+                            f"Prompter answered '{answer_term}' for "
+                            f"{attribute}, which is not among the options"
+                        )
                     self.portrait.attributes[attribute] = sctid
-                case EscapeHatch.WORD:
-                    # Choosing no attribute on initial prompt
-                    # means rejection
-                    rejected.add(attribute)
 
         self.portrait.rejected_attributes |= rejected
         # All are seen by now
