@@ -62,9 +62,9 @@ source term.
             )
         )
         self.logger = bouzyges.logger.getChild(f"Worker {idx}:{term_abbrev}")
-        self.snowstorm = bouzyges.snowstorm
+        self.snomed = bouzyges.snomed
         self.prompter = bouzyges.prompter
-        self.__mrcm_entries = bouzyges.snowstorm.mrcm_entries
+        self.__mrcm_entries = bouzyges.snomed.mrcm_entries
 
         self.logger.info(f"Worker for '{self.source_term}' is ready")
         self.writer = FileWriter(
@@ -119,7 +119,7 @@ Run the worker thread.
             # The attribute gate may admit what it turned down before
             self.portrait.rejected_supertypes = set(self.__llm_rejected)
 
-        await self.snowstorm.remove_redundant_ancestors(self.portrait)
+        await self.snomed.remove_redundant_ancestors(self.portrait)
 
         # Log resulting supertypes
         attr_message = []
@@ -133,7 +133,7 @@ Run the worker thread.
         anchors: dict[SCTID, SCTDescription] = {}
 
         async def get_anchor_info(anchor):
-            concept = await self.snowstorm.get_concept(anchor)
+            concept = await self.snomed.get_concept(anchor)
             supr_message.append(f" - {concept.sctid} {concept.pt}")
             anchors[concept.sctid] = concept.pt
 
@@ -145,7 +145,7 @@ Run the worker thread.
 
         result = WrappedResult(self.portrait, anchors)
         self.logger.info("Worker finished, writing result")
-        await self.writer.write_chosen([result], self.snowstorm)
+        await self.writer.write_chosen([result], self.snomed)
         report_progress(self)
         return result
 
@@ -188,7 +188,7 @@ whose range changed with the current anchors.
 """
         attributes: dict[
             SCTID, AttributeConstraints
-        ] = await self.snowstorm.get_attribute_suggestions(
+        ] = await self.snomed.get_attribute_suggestions(
             self.portrait.ancestor_anchors
         )
 
@@ -252,12 +252,10 @@ ones. Return True if the chosen attribute values changed.
 
         # A chosen value must still satisfy the refreshed range
         for attribute in changed_ranges & before.keys():
-            allowed = self.snowstorm.get_attribute_values(
-                self.portrait, attribute
-            )
+            allowed = self.snomed.get_attribute_values(self.portrait, attribute)
             value = self.portrait.attributes[attribute]
             for parent in allowed:
-                if await self.snowstorm.is_concept_descendant_of(value, parent):
+                if await self.snomed.is_concept_descendant_of(value, parent):
                     break
             else:
                 del self.portrait.attributes[attribute]
@@ -277,7 +275,7 @@ ones. Return True if the chosen attribute values changed.
             self.logger.debug(f"Attribute: {attribute}")
             # Get possible attribute values
             values_options: dict[SCTID, SCTDescription] = (
-                self.snowstorm.get_attribute_values(self.portrait, attribute)
+                self.snomed.get_attribute_values(self.portrait, attribute)
             )
             self.logger.debug(f"Values: {values_options}")
 
@@ -341,7 +339,7 @@ Limited to the `only` attributes if given.
             new_attributes[attribute] = value
             while True:
                 # Get children of the current value
-                children = await self.snowstorm.get_concept_children(
+                children = await self.snomed.get_concept_children(
                     new_attributes[attribute]
                 )
                 if not children:
@@ -395,7 +393,7 @@ otherwise.
         for anchor in self.portrait.ancestor_anchors:
             # Get all immediate descendants
             children_set: set[SCTID] = set(
-                await self.snowstorm.get_concept_children(anchor)
+                await self.snomed.get_concept_children(anchor)
             )
             all_children |= children_set
 
@@ -404,7 +402,7 @@ otherwise.
         all_children -= self.portrait.ancestor_anchors
 
         # Filter previously rejected ancestors including meta-ancestors
-        remaining = await self.snowstorm.filter_bad_descendants(
+        remaining = await self.snomed.filter_bad_descendants(
             children=all_children,
             bad_parents=self.portrait.rejected_supertypes,
         )
@@ -412,17 +410,17 @@ otherwise.
         # Save the rejected children as rejected supertypes
         self.portrait.rejected_supertypes.update(all_children - remaining)
 
-        good_children: dict[SCTID, Concept] = await self.snowstorm.get_concepts(
+        good_children: dict[SCTID, Concept] = await self.snomed.get_concepts(
             remaining
         )
 
         self.logger.debug(f"Filtered to {len(good_children)}")
 
-        # Iterate over descendants and ask LLM/Snowstorm if to include them
+        # Iterate over descendants and ask LLM/SNOMED server if to include them
         # to the new anchors
         for child in good_children.values():
             is_inferrable_supertype: bool = (
-                await self.snowstorm.check_inferred_subsumption(
+                await self.snomed.check_inferred_subsumption(
                     child, self.portrait
                 )
             )

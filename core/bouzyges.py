@@ -47,11 +47,11 @@ Main logic host for the Bouzyges system.
 
     def __init__(
         self,
-        snowstorm: SnomedAPI,
+        snomed: SnomedAPI,
         prompter: Prompter,
         portraits: Iterable[SemanticPortrait],
     ):
-        self.snowstorm = snowstorm
+        self.snomed = snomed
         self.prompter = prompter
         self.portraits = {p.source_term: p for p in portraits}
 
@@ -85,25 +85,25 @@ Read the input file and parse it into a list of SemanticPortrait objects.
         ready_callback()
 
     @staticmethod
-    async def get_snowstorm(
+    async def get_snomed(
         logger: logging.Logger,
         http_client: httpx2.AsyncClient,
         prep_dict: dict,
         ready_callback: Callable,
     ) -> None:
         """\
-Initialize the SnowstormAPI object.
+Initialize the SnomedAPI object for the configured schema.
 """
-        logger.info("Initializing Snowstorm API...")
+        logger.info("Initializing SNOMED server connection...")
         try:
-            snowstorm = await AVAILABLE_PROVIDERS[
-                PARAMS.api.snomed_provider
-            ].init(PARAMS.api.snowstorm_url, http_client)
+            snomed = await AVAILABLE_PROVIDERS[PARAMS.api.snomed_provider].init(
+                PARAMS.api.snowstorm_url, http_client
+            )
         except Exception as e:
-            logger.error("Could not connect to Snowstorm API", exc_info=e)
+            logger.error("Could not connect to SNOMED server", exc_info=e)
             raise
-        prep_dict["snowstorm"] = snowstorm
-        logger.info("SNOWSTORM API INITIALIZED")
+        prep_dict["snomed"] = snomed
+        logger.info("SNOMED SERVER INITIALIZED")
         ready_callback()
 
     @staticmethod
@@ -169,7 +169,7 @@ Initialize the SnowstormAPI object.
         timeout = httpx2.Timeout(60.0)
         http_client = httpx2.AsyncClient(limits=limits, timeout=timeout)
         futures = []
-        for task in (cls.get_snowstorm, cls.get_prompter, cls.read_file):
+        for task in (cls.get_snomed, cls.get_prompter, cls.read_file):
             futures.append(
                 task(logger, http_client, prep_dict, report_completion)
             )
@@ -210,8 +210,8 @@ Initialize the SnowstormAPI object.
             f"{(datetime.datetime.now() - start_time).total_seconds()}"
         )
 
-        self.logger.info("Closing Snowstorm API connection")
-        await self.snowstorm.async_client.aclose()
+        self.logger.info("Closing SNOMED server connection")
+        await self.snomed.async_client.aclose()
 
         return True
 
