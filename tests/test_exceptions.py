@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from utils.exceptions import (
     BouzygesError,
@@ -44,6 +45,15 @@ class TestSnomedRequestError(unittest.TestCase):
         self.assertIs(error.response, response)
         self.assertTrue(any("GET" in line for line in logs.output))
         self.assertTrue(any("gone" in line for line in logs.output))
+
+    def test_from_response_survives_non_json_body(self):
+        response = FakeResponse(502)
+        response.json = mock.Mock(side_effect=ValueError("not json"))
+        response.text = "Bad Gateway"
+        with self.assertLogs("Bouzyges", "ERROR") as logs:
+            error = SnomedRequestError.from_response(response)
+        self.assertIn("502", str(error))
+        self.assertTrue(any("Bad Gateway" in line for line in logs.output))
 
     def test_falsy_response_body_is_not_parsed(self):
         response = FakeResponse(503, truthy=False)

@@ -86,9 +86,11 @@ raises an exception on non-200 responses.
             self.logger.error(
                 f"Request failed: {response.status_code} for {response.url}"
             )
-            self.logger.error(
-                f"Response: {json.dumps(response.json(), indent=2)}"
-            )
+            try:
+                body = json.dumps(response.json(), indent=2)
+            except ValueError:
+                body = response.text
+            self.logger.error(f"Response: {body}")
             raise SnomedRequestError.from_response(response)
 
         return response

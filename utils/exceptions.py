@@ -28,7 +28,11 @@ class SnomedRequestError(SnomedAPIError):
             f"Request: {response.request.method}, {response.request.url}"
         )
         if response:
-            LOGGER.error(f"Response: {json.dumps(response.json(), indent=2)}")
+            try:
+                body = json.dumps(response.json(), indent=2)
+            except ValueError:
+                body = response.text
+            LOGGER.error(f"Response: {body}")
         return cls(
             f"SNOMED server returned {response.status_code} status code",
             response,

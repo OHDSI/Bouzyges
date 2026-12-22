@@ -169,15 +169,14 @@ class TestErrors(SnowstormCase):
             await self.make_api(FakeSnowstorm()).get_version()
         self.assertEqual(ctx.exception.response.status_code, 404)
 
-    # The error path calls response.json(): a plain-text error body (a proxy
-    # page, say) raises a JSON error instead of SnomedRequestError
-    @unittest.expectedFailure
+    # A plain-text error body (a proxy page, say) must not hide the status
     async def test_non_json_error_body_still_raises_request_error(self):
         server = FakeSnowstorm(
             {"/version": lambda r: httpx2.Response(502, text="Bad Gateway")}
         )
-        with self.assertRaises(SnomedRequestError):
+        with self.assertRaises(SnomedRequestError) as ctx:
             await self.make_api(server).get_version()
+        self.assertIn("502", str(ctx.exception))
 
     async def test_connection_errors_are_retried_without_waiting(self):
         attempts = []
