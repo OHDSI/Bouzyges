@@ -278,6 +278,32 @@ class OpenAIPrompterConstruction(unittest.IsolatedAsyncioTestCase):
                 )
         self.assertEqual(prompter._model_id, "test-model")
 
+    async def test_client_uses_configured_endpoint(self):
+        import os
+        from unittest import mock
+
+        import httpx2
+
+        from prompter.openai import OpenAIPrompter
+
+        api = PARAMS.api.model_copy(
+            update={
+                "cache_db": None,
+                "openai_endpoint": "http://localhost:1234/v1",
+            }
+        )
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test"}):
+            async with httpx2.AsyncClient() as client:
+                prompter = OpenAIPrompter(
+                    prompt_format=OpenAIPromptFormat(),
+                    api_parameters=api,
+                    http_client=client,
+                    model="test-model",
+                )
+        self.assertEqual(
+            str(prompter._client.base_url), "http://localhost:1234/v1/"
+        )
+
 
 class OpenAIRetryPolicy(unittest.IsolatedAsyncioTestCase):
     @staticmethod

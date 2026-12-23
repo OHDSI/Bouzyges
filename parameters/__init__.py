@@ -50,6 +50,9 @@ from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
     snomed_url: Url
     snomed_api_schema: SnomedSchemaOption
     llm_model_id: str
+    # OpenAI-compatible server for the "openai" prompter. If unset, the client
+    # falls back to `OPENAI_BASE_URL`, then to the OpenAI API
+    openai_endpoint: Url | None = None
     cache_db: str | None
     max_concurrent_workers: int
     # Seconds to wait for a single LLM completion, 0 to wait indefinitely

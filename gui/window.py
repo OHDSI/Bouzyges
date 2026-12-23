@@ -357,6 +357,20 @@ Main window and start config for the Bouzyges system.
         model_layout.addWidget(model_label)
         model_layout.addWidget(model_input)
 
+        ## OpenAI-compatible endpoint
+        endpoint_layout = QtWidgets.QHBoxLayout()
+        endpoint_label = QtWidgets.QLabel("OpenAI endpoint:")
+        endpoint_label.setToolTip(
+            "URL of an OpenAI-compatible server, e.g. a local llama.cpp. "
+            "Leave empty for OPENAI_BASE_URL or the OpenAI API."
+        )
+        endpoint_input = QtWidgets.QLineEdit()
+        endpoint_input.setPlaceholderText("Default: OpenAI API")
+        endpoint_input.setText(PARAMS.api.openai_endpoint or "")
+        endpoint_input.textChanged.connect(self.openai_endpoint_changed)
+        endpoint_layout.addWidget(endpoint_label)
+        endpoint_layout.addWidget(endpoint_input)
+
         ## Prompt repetition
         repeat_layout = QtWidgets.QHBoxLayout()
         repeat_label = QtWidgets.QLabel("<u>Repeat each prompt:</u>")
@@ -377,6 +391,7 @@ Main window and start config for the Bouzyges system.
 
         prompter_layout.addLayout(impl_layout)
         prompter_layout.addLayout(model_layout)
+        prompter_layout.addLayout(endpoint_layout)
         prompter_layout.addLayout(repeat_layout)
 
         # SNOMED server connection options
@@ -576,6 +591,10 @@ Main window and start config for the Bouzyges system.
 
         PARAMS.api.max_concurrent_workers = new_workers
         self.logger.debug(f"Max concurrent workers set to: {new_workers}")
+
+    def openai_endpoint_changed(self, text) -> None:
+        PARAMS.api.openai_endpoint = text.strip() or None
+        self.logger.debug(f"OpenAI endpoint set to: {text}")
 
     def request_timeout_changed(self, text) -> None:
         try:

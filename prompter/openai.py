@@ -55,6 +55,7 @@ A prompter that interfaces with the OpenAI API using.
 
         self._model_id = model
         self._request_timeout = api_parameters.request_timeout
+        self._endpoint = api_parameters.openai_endpoint
         self._init_client(*args, http_client=http_client, **kwargs)
 
         if repeat_prompts is not None:
@@ -87,6 +88,7 @@ A prompter that interfaces with the OpenAI API using.
             )
 
         self._client = openai.AsyncOpenAI(
+            base_url=self._endpoint,
             http_client=http_client,
             max_retries=1,  # Retry only once, as we have our own retry logic
         )
