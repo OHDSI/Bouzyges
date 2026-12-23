@@ -195,14 +195,17 @@ Initialize the SnomedAPI object for the configured schema.
             done.append(worker)
             progress_callback(len(done), len(workers))
 
-        async with asyncio.Semaphore(PARAMS.api.max_concurrent_workers):
-            try:
-                self.results = await asyncio.gather(
-                    *map(lambda w: w.run(report_progress), workers)
-                )
-            except Exception as e:
-                self.logger.error(f"An error occurred: {e}")
-                return False
+        semaphore = asyncio.Semaphore(PARAMS.api.max_concurrent_workers)
+
+        async def run_limited(worker: BouzygesWorker) -> WrappedResult:
+            async with semaphore:
+                return await worker.run(report_progress)
+
+        try:
+            self.results = await asyncio.gather(*map(run_limited, workers))
+        except Exception as e:
+            self.logger.error(f"An error occurred: {e}")
+            return False
 
         self.logger.info("Routine finished")
         self.logger.info(
