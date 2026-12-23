@@ -24,7 +24,7 @@ import webbrowser
 import pydantic
 import qasync
 from PyQt6 import QtGui, QtWidgets
-from parameters.defaults import DEFAULT_REPEAT_PROMPTS
+from parameters.defaults import DEFAULT_REPEAT_PROMPTS, DEFAULT_REQUEST_TIMEOUT
 from utils.types import (
     Url,
 )
@@ -441,6 +441,18 @@ Main window and start config for the Bouzyges system.
         concurrent_layout.addWidget(concurrent_label)
         concurrent_layout.addWidget(concurrent_input)
 
+        # LLM request timeout
+        timeout_layout = QtWidgets.QHBoxLayout()
+        timeout_label = QtWidgets.QLabel(
+            "LLM request timeout (s, 0 to disable):"
+        )
+        timeout_input = QtWidgets.QLineEdit()
+        timeout_input.setPlaceholderText(f"Default: {DEFAULT_REQUEST_TIMEOUT}")
+        timeout_input.setText(f"{PARAMS.api.request_timeout:g}")
+        timeout_input.textChanged.connect(self.request_timeout_changed)
+        timeout_layout.addWidget(timeout_label)
+        timeout_layout.addWidget(timeout_input)
+
         # Developer options
         prof_label = QtWidgets.QLabel("Profiling:")
         prof_label.setStyleSheet("font-weight: bold;")
@@ -494,6 +506,7 @@ Main window and start config for the Bouzyges system.
             snomed_layout,
             sqlite_layout,
             concurrent_layout,
+            timeout_layout,
         ]:
             layout.addLayout(child)
             layout.addItem(self._fixed_vertical_spacer())
@@ -563,6 +576,18 @@ Main window and start config for the Bouzyges system.
 
         PARAMS.api.max_concurrent_workers = new_workers
         self.logger.debug(f"Max concurrent workers set to: {new_workers}")
+
+    def request_timeout_changed(self, text) -> None:
+        try:
+            new_timeout = float(text)
+        except ValueError:
+            new_timeout = -1
+        if not 0 <= new_timeout < float("inf"):
+            self.logger.debug("Invalid input for timeout, using the default")
+            new_timeout = DEFAULT_REQUEST_TIMEOUT
+
+        PARAMS.api.request_timeout = new_timeout
+        self.logger.debug(f"LLM request timeout set to: {new_timeout}")
 
     def ll_changed(self, index) -> None:
         levels = [logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR]

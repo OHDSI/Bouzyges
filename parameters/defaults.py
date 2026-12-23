@@ -8,3 +8,6 @@ DEFAULT_SNOMED_URLS: dict[SnomedSchemaOption, Url] = {
 
 ### Default prompt repetition count
 DEFAULT_REPEAT_PROMPTS: int = 3
+
+### Default LLM request timeout, in seconds
+DEFAULT_REQUEST_TIMEOUT: float = 15

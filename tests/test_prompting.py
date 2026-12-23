@@ -324,6 +324,18 @@ class OpenAIRetryPolicy(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(patcher.stop)
         return prompter, create
 
+    async def test_configured_timeout_overrides_prompt_option(self):
+        prompter, create = await self.make_prompter("done")
+        prompter._request_timeout = 120
+        await prompter._get_completion(messages=[], timeout=15)
+        self.assertEqual(create.call_args.kwargs["timeout"], 120)
+
+    async def test_zero_disables_timeout(self):
+        prompter, create = await self.make_prompter("done")
+        prompter._request_timeout = 0
+        await prompter._get_completion(messages=[], timeout=15)
+        self.assertIsNone(create.call_args.kwargs["timeout"])
+
     async def test_out_of_credit_fails_without_retrying(self):
         import openai
 

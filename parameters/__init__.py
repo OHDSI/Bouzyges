@@ -3,7 +3,11 @@ import os
 
 import pydantic
 
-from parameters.defaults import DEFAULT_MODEL, DEFAULT_SNOMED_URLS
+from parameters.defaults import (
+    DEFAULT_MODEL,
+    DEFAULT_REQUEST_TIMEOUT,
+    DEFAULT_SNOMED_URLS,
+)
 from utils.logger import LOGGER
 from utils.types import OutFormat, PrompterOption, SnomedSchemaOption, Url
 
@@ -48,6 +52,8 @@ from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
     llm_model_id: str
     cache_db: str | None
     max_concurrent_workers: int
+    # Seconds to wait for a single LLM completion, 0 to wait indefinitely
+    request_timeout: float = pydantic.Field(DEFAULT_REQUEST_TIMEOUT, ge=0)
     # NOTE: Hidden from the GUI: build attribute suggestions from routes of
     # upstream Hermes only, assuming `/mrcm-domain-attributes` not YET exists
     hermes_upstream_only: bool = False

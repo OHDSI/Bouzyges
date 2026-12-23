@@ -54,6 +54,7 @@ A prompter that interfaces with the OpenAI API using.
         super().__init__(api_parameters, *args, **kwargs)
 
         self._model_id = model
+        self._request_timeout = api_parameters.request_timeout
         self._init_client(*args, http_client=http_client, **kwargs)
 
         if repeat_prompts is not None:
@@ -242,7 +243,8 @@ A prompter that interfaces with the OpenAI API using.
         return await self._client.chat.completions.create(
             messages=messages,  # type: ignore
             model=self._model_id,
-            **kwargs,
+            # Configured value wins over the one carried by the prompt
+            **{**kwargs, "timeout": self._request_timeout or None},
         )
 
     def report_usage(self) -> None:
