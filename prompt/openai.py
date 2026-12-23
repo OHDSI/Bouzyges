@@ -25,9 +25,6 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         # We want responses to use tokens we provide
         presence_penalty=-0.25,
         # max_tokens=1024,
-        # Overridden by `request_timeout` when sending. Kept because API
-        # options are part of the prompt cache key
-        timeout=15,
     )
     _UnfinishedPrompt = list[tuple[OpenAIPromptRole, str]]
 

@@ -243,8 +243,8 @@ A prompter that interfaces with the OpenAI API using.
         return await self._client.chat.completions.create(
             messages=messages,  # type: ignore
             model=self._model_id,
-            # Configured value wins over the one carried by the prompt
-            **{**kwargs, "timeout": self._request_timeout or None},
+            timeout=self._request_timeout or None,
+            **kwargs,
         )
 
     def report_usage(self) -> None:
