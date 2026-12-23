@@ -46,27 +46,17 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         )
 
     def _form_shared_history(self, allow_escape) -> _UnfinishedPrompt:
-        prompt = [
+        system_message = "\n".join(
             (
-                "system",
                 "You are " + self.ROLE + ".",
-            ),
-            (
-                "system",
                 "Your assignment is " + self.TASK + ".",
-            ),
-            (
-                "system",
                 "Please note that " + self.REQUIREMENTS + ".",
-            ),
-            (
-                "system",
                 "Your exact instructions are:\n"
                 + self.INSTRUCTIONS
                 + (allow_escape * self.ESCAPE_INSTRUCTIONS),
-            ),
-        ]
-        return prompt
+            )
+        )
+        return [("system", system_message)]
 
     def form_supertype(
         self,

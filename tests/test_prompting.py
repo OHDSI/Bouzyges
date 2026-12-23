@@ -258,6 +258,14 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class OpenAISystemMessage(unittest.TestCase):
+    def test_only_the_first_message_is_a_system_one(self):
+        prompt = OpenAIPromptFormat().form_attr_presence("term", "attribute")
+        roles = [message["role"] for message in prompt.prompt_message]
+        self.assertEqual(roles[0], "system")
+        self.assertNotIn("system", roles[1:])
+
+
 class OpenAIPrompterConstruction(unittest.IsolatedAsyncioTestCase):
     async def test_passes_api_parameters_to_base_prompter(self):
         import os
