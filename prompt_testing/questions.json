@@ -1,0 +1,313 @@
+{
+  "snomed_release": "20261201",
+  "questions": [
+    {
+      "id": "aye-trachea-injury",
+      "type": "subsumption",
+      "term": "Minor laceration of thoracic trachea",
+      "concept_id": 417163006,
+      "concept": "Traumatic or non-traumatic injury",
+      "expected": "AYE",
+      "source": "log",
+      "rationale": "Every laceration is a traumatic injury.",
+      "split": "dev"
+    },
+    {
+      "id": "aye-pancreas-injury",
+      "type": "subsumption",
+      "term": "Contusion of pancreas",
+      "concept_id": 417163006,
+      "concept": "Traumatic or non-traumatic injury",
+      "expected": "AYE",
+      "source": "test.csv",
+      "rationale": "A contusion is a traumatic injury.",
+      "split": "dev"
+    },
+    {
+      "id": "aye-gout-purine",
+      "type": "subsumption",
+      "term": "Secondary gout, unspecified",
+      "concept_id": 32612005,
+      "concept": "Disorder of purine metabolism",
+      "expected": "AYE",
+      "source": "test.csv",
+      "rationale": "Gout of any cause is urate deposition, urate being the end product of purine metabolism.",
+      "split": "dev"
+    },
+    {
+      "id": "aye-gout-metabolic",
+      "type": "subsumption",
+      "term": "Secondary gout, unspecified",
+      "concept_id": 75934005,
+      "concept": "Metabolic disease",
+      "expected": "AYE",
+      "source": "test.csv",
+      "rationale": "Gout is a disorder of urate metabolism, even when caused by another condition.",
+      "split": "holdout"
+    },
+    {
+      "id": "aye-delivery-reproductive",
+      "type": "subsumption",
+      "term": "Care or examination immediately after delivery",
+      "concept_id": 406224006,
+      "concept": "Reproductive care",
+      "expected": "AYE",
+      "source": "test.csv",
+      "rationale": "Care and examination right after delivery are part of reproductive health care.",
+      "split": "dev"
+    },
+    {
+      "id": "aye-fetal-stress-pregnancy",
+      "type": "subsumption",
+      "term": "Labour or delivery complicated by biochemical evidence of fetal stress",
+      "concept_id": 248982007,
+      "concept": "Pregnancy, childbirth and puerperium finding",
+      "expected": "AYE",
+      "source": "test.csv",
+      "rationale": "A complication of labour or delivery is a pregnancy, childbirth or puerperium finding.",
+      "split": "holdout"
+    },
+    {
+      "id": "aye-nerve-neuro",
+      "type": "subsumption",
+      "term": "Nerve root and plexus compressions",
+      "concept_id": 102957003,
+      "concept": "Neurological finding",
+      "expected": "AYE",
+      "source": "test.csv",
+      "rationale": "Compression of nerve roots or plexuses is a finding of the nervous system.",
+      "split": "dev"
+    },
+    {
+      "id": "aye-bone-tumour-neoplasm",
+      "type": "subsumption",
+      "term": "Benign osteogenic tumour of other specified site",
+      "concept_id": 115237006,
+      "concept": "Osseous AND/OR chondromatous neoplasm",
+      "expected": "AYE",
+      "source": "test.csv",
+      "rationale": "An osteogenic tumour is a bone-forming neoplasm. The asked concept is a morphology, not a disorder.",
+      "split": "dev"
+    },
+    {
+      "id": "aye-chromosome-monosomy",
+      "type": "subsumption",
+      "term": "Deletions of the short arm of chromosome 11",
+      "concept_id": 205627002,
+      "concept": "Monosomy and deletion from autosome",
+      "expected": "AYE",
+      "source": "test.csv",
+      "rationale": "A deletion on chromosome 11 is by definition a deletion from an autosome.",
+      "split": "holdout"
+    },
+    {
+      "id": "aye-frostbite-injury",
+      "type": "subsumption",
+      "term": "Frostbite of finger",
+      "concept_id": 417163006,
+      "concept": "Traumatic or non-traumatic injury",
+      "expected": "AYE",
+      "source": "hermes",
+      "rationale": "Frostbite is a physical injury caused by cold.",
+      "split": "dev"
+    },
+    {
+      "id": "aye-paresthesia-neuro",
+      "type": "subsumption",
+      "term": "Paresthesia",
+      "concept_id": 102957003,
+      "concept": "Neurological finding",
+      "expected": "AYE",
+      "source": "hermes",
+      "rationale": "Paresthesia is an abnormal sensation, a neurological finding.",
+      "split": "dev"
+    },
+    {
+      "id": "aye-orotic-pyrimidine",
+      "type": "subsumption",
+      "term": "Orotic aciduria",
+      "concept_id": 85444005,
+      "concept": "Disorder of pyrimidine metabolism",
+      "expected": "AYE",
+      "source": "hermes",
+      "rationale": "Orotic acid is an intermediate of pyrimidine synthesis.",
+      "split": "holdout"
+    },
+    {
+      "id": "aye-pku-amino-acid",
+      "type": "subsumption",
+      "term": "Phenylketonuria",
+      "concept_id": 44779003,
+      "concept": "Disorder of amino acid metabolism",
+      "expected": "AYE",
+      "source": "hermes",
+      "rationale": "Phenylketonuria is a disorder of phenylalanine metabolism.",
+      "split": "dev"
+    },
+    {
+      "id": "nay-trachea-nursing",
+      "type": "subsumption",
+      "term": "Minor laceration of thoracic trachea",
+      "concept_id": 105728003,
+      "concept": "Nursing observation AND/OR diagnosis",
+      "expected": "NAY",
+      "source": "log",
+      "rationale": "A tracheal laceration is a medical injury diagnosis, not a nursing observation or nursing diagnosis.",
+      "split": "dev"
+    },
+    {
+      "id": "nay-trachea-development",
+      "type": "subsumption",
+      "term": "Minor laceration of thoracic trachea",
+      "concept_id": 271616002,
+      "concept": "Finding of general physiological development",
+      "expected": "NAY",
+      "source": "log",
+      "rationale": "An injury says nothing about general physiological development.",
+      "split": "dev"
+    },
+    {
+      "id": "nay-trachea-csf",
+      "type": "subsumption",
+      "term": "Minor laceration of thoracic trachea",
+      "concept_id": 445184006,
+      "concept": "Finding related to cerebrospinal fluid",
+      "expected": "NAY",
+      "source": "log",
+      "rationale": "The trachea and its injuries are unrelated to cerebrospinal fluid.",
+      "split": "dev"
+    },
+    {
+      "id": "nay-trachea-who",
+      "type": "subsumption",
+      "term": "Minor laceration of thoracic trachea",
+      "concept_id": 373802001,
+      "concept": "WHO performance status finding",
+      "expected": "NAY",
+      "source": "log",
+      "rationale": "WHO performance status grades overall activity, not a specific injury.",
+      "split": "holdout"
+    },
+    {
+      "id": "nay-trachea-diaper",
+      "type": "subsumption",
+      "term": "Minor laceration of thoracic trachea",
+      "concept_id": 716458004,
+      "concept": "Able to tolerate changing diaper",
+      "expected": "NAY",
+      "source": "log",
+      "rationale": "Tolerating a diaper change is unrelated to a tracheal injury.",
+      "split": "dev"
+    },
+    {
+      "id": "nay-trachea-social",
+      "type": "subsumption",
+      "term": "Minor laceration of thoracic trachea",
+      "concept_id": 108329005,
+      "concept": "Social context finding",
+      "expected": "NAY",
+      "source": "log",
+      "rationale": "An anatomical injury is not a social circumstance.",
+      "split": "holdout"
+    },
+    {
+      "id": "nay-glucose-hypoglycemia",
+      "type": "subsumption",
+      "term": "Elevated blood glucose level, unspecified",
+      "concept_id": 302866003,
+      "concept": "Hypoglycemia",
+      "expected": "NAY",
+      "source": "test.csv",
+      "rationale": "Elevated glucose is the opposite of hypoglycemia.",
+      "split": "dev"
+    },
+    {
+      "id": "nay-gout-pyrimidine",
+      "type": "subsumption",
+      "term": "Secondary gout, unspecified",
+      "concept_id": 85444005,
+      "concept": "Disorder of pyrimidine metabolism",
+      "expected": "NAY",
+      "source": "test.csv",
+      "rationale": "Urate comes from purines, not from pyrimidines.",
+      "split": "dev"
+    },
+    {
+      "id": "nay-cryptococcosis-mixed",
+      "type": "subsumption",
+      "term": "Other specified cryptococcosis",
+      "concept_id": 4559000,
+      "concept": "Mixed infectious disease",
+      "expected": "NAY",
+      "source": "test.csv",
+      "rationale": "Cryptococcosis is caused by one genus of yeast. Nothing in the term implies a mixed infection.",
+      "split": "holdout"
+    },
+    {
+      "id": "nay-chromosome-hereditary",
+      "type": "subsumption",
+      "term": "Deletions of the short arm of chromosome 11",
+      "concept_id": 32895009,
+      "concept": "Hereditary disease",
+      "expected": "NAY",
+      "source": "test.csv",
+      "rationale": "Chromosomal deletions often arise de novo and need not be inherited.",
+      "split": "dev"
+    },
+    {
+      "id": "nay-bone-density-hereditary",
+      "type": "subsumption",
+      "term": "Bone diseases with increased bone density, unspecified",
+      "concept_id": 32895009,
+      "concept": "Hereditary disease",
+      "expected": "NAY",
+      "source": "test.csv",
+      "rationale": "Increased bone density can be acquired, for example fluorosis or hepatitis C osteosclerosis.",
+      "split": "holdout"
+    },
+    {
+      "id": "nay-fetal-stress-third-stage",
+      "type": "subsumption",
+      "term": "Labour or delivery complicated by biochemical evidence of fetal stress",
+      "concept_id": 289232004,
+      "concept": "Finding of third stage of labor",
+      "expected": "NAY",
+      "source": "test.csv",
+      "rationale": "The third stage is delivery of the placenta, after the fetus is born.",
+      "split": "holdout"
+    },
+    {
+      "id": "nay-delivery-antenatal",
+      "type": "subsumption",
+      "term": "Care or examination immediately after delivery",
+      "concept_id": 134435003,
+      "concept": "Routine antenatal care",
+      "expected": "NAY",
+      "source": "test.csv",
+      "rationale": "Care after delivery is not antenatal care.",
+      "split": "dev"
+    },
+    {
+      "id": "nay-lichen-pigmented",
+      "type": "subsumption",
+      "term": "Lichen sclerosus of other specified sites",
+      "concept_id": 201340008,
+      "concept": "Pigmented skin lesion",
+      "expected": "NAY",
+      "source": "test.csv",
+      "rationale": "Lichen sclerosus typically forms white, depigmented plaques.",
+      "split": "dev"
+    },
+    {
+      "id": "nay-nerve-sensory",
+      "type": "subsumption",
+      "term": "Nerve root and plexus compressions",
+      "concept_id": 106147001,
+      "concept": "Sensory nervous system finding",
+      "expected": "NAY",
+      "source": "test.csv",
+      "rationale": "Root or plexus compression can be purely motor or be seen only on imaging, so it is not necessarily a sensory finding.",
+      "split": "dev"
+    }
+  ]
+}

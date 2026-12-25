@@ -1,0 +1,8 @@
+{
+  "endpoint": "http://localhost:1234/v1",
+  "model": "qwen3.5-4b",
+  "request_timeout": 600,
+  "options": {
+    "max_tokens": 2048
+  }
+}
