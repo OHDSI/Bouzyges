@@ -179,6 +179,27 @@ class UnwrapBoolAnswer(unittest.TestCase):
             with self.assertRaises(PrompterError):
                 Prompter.unwrap_bool_answer(answer)
 
+    def test_final_line_wins_over_the_reasoning(self):
+        yes, no = BooleanAnswer.YES, BooleanAnswer.NO
+        for reasoning, verdict, expected in (
+            (f"It might be {yes}, but it is only usual.", no, False),
+            (f"One could say {no}. Every case qualifies.", yes, True),
+            (f"Options are {yes} and {no}.", yes, True),
+        ):
+            with self.subTest(reasoning):
+                answer = f"{reasoning}\nThe answer is {verdict}\n\n"
+                self.assertIs(Prompter.unwrap_bool_answer(answer), expected)
+
+    def test_verdict_before_the_last_line_is_still_found(self):
+        answer = f"The answer is {BooleanAnswer.NO}\nHope this helps."
+        self.assertFalse(Prompter.unwrap_bool_answer(answer))
+
+    def test_ambiguous_last_line_is_an_error(self):
+        answer = f"Reasoning.\n{BooleanAnswer.YES} or {BooleanAnswer.NO}"
+        for text in (answer, ""):
+            with self.assertRaises(PrompterError):
+                Prompter.unwrap_bool_answer(text)
+
     def test_boolean_answer_constants(self):
         self.assertEqual(BooleanAnswer(True), BooleanAnswer.YES)
         self.assertEqual(BooleanAnswer(False), BooleanAnswer.NO)
@@ -254,8 +275,26 @@ class TestPrompterFlow(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(prompter.cache_get(None, 1))  # type: ignore[arg-type]
 
 
-if __name__ == "__main__":
-    unittest.main()
+class SystemMessagePerTask(unittest.TestCase):
+    def test_each_task_gets_only_what_applies(self):
+        for fmt in (VerbosePromptFormat(), OpenAIPromptFormat()):
+            choice, escape = fmt.CHOICE_INSTRUCTIONS, fmt.ESCAPE_INSTRUCTIONS
+            for name, prompt, has_choice, has_escape in (
+                ("presence", fmt.form_attr_presence("t", "A"), False, False),
+                ("subsumption", fmt.form_subsumption("t", "C"), False, False),
+                ("supertype", fmt.form_supertype("t", ["C"]), True, True),
+                (
+                    "value",
+                    fmt.form_attr_value("t", "A", ["C"], allow_escape=False),
+                    True,
+                    False,
+                ),
+            ):
+                with self.subTest(format=type(fmt).__name__, task=name):
+                    text = text_of(prompt)
+                    self.assertIn(fmt.INSTRUCTIONS, text)
+                    self.assertEqual(choice in text, has_choice)
+                    self.assertEqual(escape in text, has_escape)
 
 
 class OpenAISystemMessage(unittest.TestCase):
@@ -388,3 +427,7 @@ class OpenAIRetryPolicy(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(PrompterError, "Failed to get a response"):
             await prompter._prompt_answer(Prompt("ask"), str, 1)
         self.assertEqual(create.await_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -17,13 +17,15 @@ Default simple verbose prompt format for the LLM agent.
 Contains no API options and only string prompts, intended for human prompters.
     """
 
-    def _form_shared_header(self, allow_escape) -> str:
+    def _form_shared_header(
+        self, multiple_choice: bool = False, allow_escape: bool = False
+    ) -> str:
         prompt = ""
         prompt += "You are " + self.ROLE + ".\n\n"
         prompt += "Your assignment is " + self.TASK + ".\n\n"
         prompt += "Please note that " + self.REQUIREMENTS + ".\n\n"
         prompt += "Your exact instructions are:\n\n"
-        prompt += self.INSTRUCTIONS + (allow_escape * self.ESCAPE_INSTRUCTIONS)
+        prompt += self.instructions(multiple_choice, allow_escape)
         prompt += "\n\n"
         return prompt
 
@@ -35,11 +37,11 @@ Contains no API options and only string prompts, intended for human prompters.
         term_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
     ) -> Prompt:
-        prompt = self._form_shared_header(allow_escape)
+        prompt = self._form_shared_header(True, allow_escape)
 
         prompt += (
             f"Given the term '{term}', what is the closest supertype or exact "
-            "equivalent of it's meaning from the following options?"
+            "equivalent of its meaning from the following options?"
         )
         if term_context:
             prompt += " Following information is provided about the term: "
@@ -67,7 +69,7 @@ Contains no API options and only string prompts, intended for human prompters.
         term_context: str | None = None,
         attribute_context: str | None = None,
     ) -> Prompt:
-        prompt = self._form_shared_header(allow_escape=False)
+        prompt = self._form_shared_header()
         prompt += (
             f"Is the attribute '{attribute}' present in the term '{term}'?"
         )
@@ -95,7 +97,7 @@ Contains no API options and only string prompts, intended for human prompters.
         options_context: dict[SCTDescription, str] | None = None,
         allow_escape: bool = True,
     ) -> Prompt:
-        prompt = self._form_shared_header(allow_escape=allow_escape)
+        prompt = self._form_shared_header(True, allow_escape)
         prompt += (
             f"Choose the value of the attribute '{attribute}' in the term "
             f"'{term}'. The answer should be the best matching option, either "
@@ -130,13 +132,8 @@ Contains no API options and only string prompts, intended for human prompters.
         term_context: str | None = None,
         supertype_context: str | None = None,
     ) -> Prompt:
-        prompt = self._form_shared_header(allow_escape=False)
-        prompt += (
-            f"Is the term '{term}' a STRICT SUBTYPE or EXACT MATCH of the "
-            f"concept '{prospective_supertype}'? If the term has any "
-            f"additional meaning not present in the concept, it can not be "
-            f"considered a subtype."
-        )
+        prompt = self._form_shared_header()
+        prompt += self.subsumption_question(term, prospective_supertype)
 
         if term_context:
             prompt += " Following information is provided about the term: "

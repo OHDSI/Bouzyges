@@ -28,7 +28,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
     )
     _UnfinishedPrompt = list[tuple[OpenAIPromptRole, str]]
 
-    def __finalise_prompt(
+    def _finalise_prompt(
         self,
         prompt: _UnfinishedPrompt,
         options: frozenset[SCTDescription] | None,
@@ -45,15 +45,16 @@ Outputs prompts as JSONs and contains sensible API option defaults.
             self.default_api_options,
         )
 
-    def _form_shared_history(self, allow_escape) -> _UnfinishedPrompt:
+    def _form_shared_history(
+        self, multiple_choice: bool = False, allow_escape: bool = False
+    ) -> _UnfinishedPrompt:
         system_message = "\n".join(
             (
                 "You are " + self.ROLE + ".",
                 "Your assignment is " + self.TASK + ".",
                 "Please note that " + self.REQUIREMENTS + ".",
                 "Your exact instructions are:\n"
-                + self.INSTRUCTIONS
-                + (allow_escape * self.ESCAPE_INSTRUCTIONS),
+                + self.instructions(multiple_choice, allow_escape),
             )
         )
         return [("system", system_message)]
@@ -78,13 +79,13 @@ Outputs prompts as JSONs and contains sensible API option defaults.
             )
             raise ValueError("No options provided for supertype prompt")
 
-        prompt = self._form_shared_history(allow_escape)
+        prompt = self._form_shared_history(True, allow_escape)
         prompt.append(
             (
                 "user",
                 (
                     f"Given the term '{term}', what is the closest supertype or "
-                    "exact equivalent of it's meaning from the following options?"
+                    "exact equivalent of its meaning from the following options?"
                 ),
             )
         )
@@ -111,7 +112,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
 
         prompt.append(("user", options_text))
 
-        return self.__finalise_prompt(
+        return self._finalise_prompt(
             prompt,
             frozenset(options),
             EscapeHatch.WORD if allow_escape else None,
@@ -124,7 +125,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         term_context: str | None = None,
         attribute_context: str | None = None,
     ) -> Prompt:
-        prompt = self._form_shared_history(allow_escape=False)
+        prompt = self._form_shared_history()
         prompt.append(
             (
                 "user",
@@ -162,7 +163,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
             )
         )
 
-        return self.__finalise_prompt(
+        return self._finalise_prompt(
             prompt,
             frozenset((BooleanAnswer.YES, BooleanAnswer.NO)),
         )
@@ -177,7 +178,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         options_context: dict[SCTDescription, str] | None = None,
         allow_escape: bool = True,
     ) -> Prompt:
-        prompt = self._form_shared_history(allow_escape=allow_escape)
+        prompt = self._form_shared_history(True, allow_escape)
 
         prompt.append(
             (
@@ -196,7 +197,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
                 (
                     "user",
                     (
-                        " Following information is provided about the term: "
+                        "Following information is provided about the term: "
                         + term_context
                     ),
                 )
@@ -206,7 +207,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
             prompt.append(
                 (
                     "user",
-                    (" Attribute is defined as follows: " + attribute_context),
+                    ("Attribute is defined as follows: " + attribute_context),
                 )
             )
 
@@ -222,7 +223,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
 
         prompt.append(("user", options_text))
 
-        return self.__finalise_prompt(
+        return self._finalise_prompt(
             prompt,
             frozenset(options),
             EscapeHatch.WORD if allow_escape else None,
@@ -235,15 +236,12 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         term_context: str | None = None,
         supertype_context: str | None = None,
     ) -> Prompt:
-        prompt = self._form_shared_history(allow_escape=False)
+        prompt = self._form_shared_history()
 
         prompt.append(
             (
                 "user",
-                (
-                    f"Is the term '{term}' a subtype of the concept "
-                    f"'{prospective_supertype}'?"
-                ),
+                self.subsumption_question(term, prospective_supertype),
             )
         )
 
@@ -252,7 +250,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
                 (
                     "user",
                     (
-                        " Following information is provided about the term: "
+                        "Following information is provided about the term: "
                         + term_context
                     ),
                 )
@@ -263,7 +261,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
                 (
                     "user",
                     (
-                        " Following information is provided about the concept: "
+                        "Following information is provided about the concept: "
                         + supertype_context
                     ),
                 )
@@ -278,7 +276,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
             )
         )
 
-        return self.__finalise_prompt(
+        return self._finalise_prompt(
             prompt,
             frozenset((BooleanAnswer.YES, BooleanAnswer.NO)),
         )

@@ -66,37 +66,61 @@ Abstract class for formatting prompts for the LLM agent.
     )
 
     REQUIREMENTS = (
-        "in addition to providing accurate factually correct information, "
-        "it is critically important that you provide answer in a "
-        "format that is requested by the system, as answers will "
-        "be parsed by a machine. Your answer should ALWAYS end with a line "
-        "that says 'The answer is ' and the chosen option. This is the second "
-        "time you are being asked the question, as the first time you failed "
-        "to adhere to the format. Please make sure to follow the instructions."
+        "in addition to providing accurate, factually correct information, "
+        "it is critically important that you provide your answer in the "
+        "format requested by the system, as answers will be parsed by a "
+        "machine. Your answer should ALWAYS end with a line that says 'The "
+        "answer is ' and the chosen option in square brackets"
     )
+    # Applies to every task
     INSTRUCTIONS = (
-        "Options that speculate about details not explicitly included in the"
-        "term meaning are to be avoided, e.g. term 'operation on abdominal "
-        "region' should NOT be assumed to be a laparoscopic operation, as "
-        "access method is not specified in the term. It absolutely required to "
-        "explain your reasoning when providing answers. The automated system "
-        "will look for the last answer surrounded by square brackets, e.g. "
-        "[answer], so only one of the options should be selected and returned "
-        "in this format. If the question looks like 'What is the topography of "
-        "the pulmonary tuberculosis?', and the options are [Lung structure], "
-        "[Heart structure], [Kidney structure], the good answer would end with"
-        "[Lung structure].' Answers that do not include reasoning are "
-        "unacceptable. Incorrect answers will be penalized: if a source term "
-        "does contain a specific attribute, you must answer so."
+        "Do not assume details that are not explicitly included in the term "
+        "meaning, e.g. term 'operation on abdominal region' should NOT be "
+        "assumed to be a laparoscopic operation, as access method is not "
+        "specified in the term. Explain your reasoning briefly, in a few "
+        "sentences, before the final line; answers without reasoning are "
+        "unacceptable. The automated system will look for the last answer "
+        "surrounded by square brackets, e.g. [answer], so only one of the "
+        "options should be selected and returned in this format."
+    )
+    # Applies only when choosing from a list of concepts
+    CHOICE_INSTRUCTIONS = (
+        "Avoid options that speculate about details not explicitly included "
+        "in the term meaning. For example, if the question is 'What is the "
+        "topography of the pulmonary tuberculosis?', and the options are "
+        "[Lung structure], [Heart structure], [Kidney structure], a good "
+        "answer would end with the line 'The answer is [Lung structure]'."
+    )
+    ESCAPE_INSTRUCTIONS = (
+        "If all provided options are incorrect, or imply extra information "
+        "not present explicitly and unambiguously in the term, reject them "
+        f"and finalize the answer with the word {EscapeHatch.WORD}. However, "
+        "if any of the offered terms matches the question, you must select it."
     )
 
-    ESCAPE_INSTRUCTIONS = (
-        f" If all provided options are incorrect, or imply extra information "
-        f"not present explicitly and unambiguously in the term, you must "
-        f"explain why each option is incorrect, and finalize the answer with "
-        f"the word {EscapeHatch.WORD}. However, if any of the offered terms "
-        f"matches the question, you must select it."
-    )
+    def instructions(
+        self, multiple_choice: bool = False, allow_escape: bool = False
+    ) -> str:
+        """Instructions that apply to one kind of task."""
+        parts = [self.INSTRUCTIONS]
+        if multiple_choice:
+            parts.append(self.CHOICE_INSTRUCTIONS)
+            if allow_escape:
+                parts.append(self.ESCAPE_INSTRUCTIONS)
+        return " ".join(parts)
+
+    @staticmethod
+    def subsumption_question(
+        term: str, prospective_supertype: SCTDescription
+    ) -> str:
+        return (
+            f"Is the term '{term}' a subtype of the concept "
+            f"'{prospective_supertype}'? It is a subtype only if every case "
+            "of the term is necessarily a case of the concept, judging from "
+            "what both mean; this may follow from their meanings without "
+            "being stated in the term. If it is merely possible or usually "
+            "so, the term is not a subtype."
+        )
 
     def __init__(self):
         self.logger = LOGGER.getChild("PromptFormat")

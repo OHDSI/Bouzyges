@@ -148,14 +148,15 @@ Assumes that the answer is a valid option if it is wrapped in brackets.
         """\
 Check if the answer contains a yes or no option.
 """
-        if yes in answer and no not in answer:
-            return True
-        elif no in answer and yes not in answer:
-            return False
-        else:
-            raise PrompterError(
-                "Could not find an unambiguous boolean answer in the response"
-            )
+        # Try to parse the last line, then the answer as a whole. Stripping
+        # leaves no empty last line, and an empty answer has no lines at all
+        for text in (*answer.strip().splitlines()[-1:], answer):
+            if (yes in text) != (no in text):
+                return yes in text
+
+        raise PrompterError(
+            "Could not find an unambiguous boolean answer in the response"
+        )
 
     @ask_many
     async def prompt_supertype(
