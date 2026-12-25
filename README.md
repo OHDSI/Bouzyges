@@ -69,15 +69,27 @@ pip install -r requirements.txt
 
 ## SNOMED CT
 
-Bouzyges talks to a SNOMED CT terminology server over REST. Two server schemas are supported, chosen with `snomed_api_schema` in the config file or the "Schema" box in the GUI:
+Bouzyges gets SNOMED CT from a terminology server over REST, or reads an RF2 release itself. Three schemas are supported, chosen with `snomed_api_schema` in the config file or the "Schema" box in the GUI:
 
 - `snowstorm` (default endpoint `http://localhost:8080/`)
 - `hermes` (default endpoint `http://127.0.0.1:8090/`)
+- `rf2` (no server; `snomed_url` is the path to the `Snapshot` directory of a release)
 
 > [!WARNING]
 > Unmodified [Hermes](https://github.com/wardle/hermes) does not provide everything Bouzyges needs. Its HTTP API has no route for MRCM attributes with their domain and range rules for all content types, which Bouzyges queries through `GET /v1/snomed/mrcm-domain-attributes`. Work to include the support for this path to upstream is pending.
 
 Set `snomed_url` in the config file, or the "Endpoint URL" field in the GUI, to the endpoint of your server. If it is left empty, the default for the selected schema is used.
+
+### The `rf2` backend
+
+Install its optional dependencies with `uv sync --extra rf2` (with pip: `pip install rustworkx` on top of `requirements.txt`). Run with `uv run --extra rf2 main.py`, then choose "RF2" in the "Schema" box, or set in the config file:
+
+```json
+"snomed_api_schema": "rf2",
+"snomed_url": "/path/to/SnomedCT_InternationalRF2_PRODUCTION_.../Snapshot"
+```
+
+It serves active concepts of the International Edition with en-US terms. The release is parsed at every start, which takes several seconds; no cache is written.
 
 Configuration files saved before version 1.0.0 (with `snowstorm_url` and `snomed_provider`) are rejected and must be re-created.
 

@@ -81,6 +81,18 @@ class TestSnomedOptions(unittest.TestCase):
             self.url.placeholderText(), DEFAULT_SNOMED_URLS["hermes"]
         )
 
+    def test_rf2_asks_for_a_directory(self):
+        self.combo.setCurrentIndex(self.combo.findText("RF2"))
+        self.assertEqual(PARAMS.api.snomed_api_schema, "rf2")
+        self.assertEqual(
+            self.window.snomed_url_label.text(), "RF2 Snapshot directory:"
+        )
+        self.assertEqual(self.url.text(), "")
+        self.assertEqual(PARAMS.api.snomed_url, "")
+        self.choose("hermes")
+        self.assertEqual(self.window.snomed_url_label.text(), "Endpoint URL:")
+        self.assertEqual(self.url.text(), DEFAULT_SNOMED_URLS["hermes"])
+
     def test_typing_updates_params(self):
         self.url.setText("http://other:1/")
         self.assertEqual(PARAMS.api.snomed_url, "http://other:1/")

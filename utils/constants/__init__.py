@@ -13,6 +13,7 @@ AVAILABLE_PROMPTERS: dict[PrompterOption, str] = {
 AVAILABLE_SNOMED_SCHEMAS: dict[SnomedSchemaOption, str] = {
     "snowstorm": "Snowstorm",
     "hermes": "Hermes",
+    "rf2": "RF2",
 }
 CSV_SEPARATORS: dict[str, str] = {
     ",": ",",

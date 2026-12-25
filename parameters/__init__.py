@@ -38,8 +38,9 @@ class APIParameters(pydantic.BaseModel):
     """\
 Parameters to control the interface to the SNOMED server, cache and LLMs.
 
-`snomed_api_schema` selects the SNOMED server API dialect ("snowstorm" or "hermes");
-`snomed_url` is the endpoint of the server speaking that dialect. Config files
+`snomed_api_schema` selects the SNOMED server API dialect ("snowstorm" or "hermes")
+and `snomed_url` is the endpoint of the server speaking that dialect. With "rf2"
+there is no server: `snomed_url` is the path to an RF2 Snapshot directory. Config files
 from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
 """
 
