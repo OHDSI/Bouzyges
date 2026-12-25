@@ -29,6 +29,7 @@ from .mrcm import (
     attribute_constraints_from_json,
     latest_items,
     mrcm_entry_from_json,
+    suggested_items_only,
     suggestions_from_items,
 )
 
@@ -198,10 +199,12 @@ and raises an exception on non-200 responses.
             },
         )
 
+        items = map(suggested_items_only, response.json())
         return {
             SCTID(item["conceptId"]): attribute_constraints_from_json(item)
-            for item in response.json()
+            for item in items
             if SCTID(item["conceptId"]) != IS_A  # Exclude hierarchy
+            and item["attributeDomain"]  # Applies to suggested content
         }
 
     async def _once(self, key: Hashable, make: Callable[[], Awaitable]):

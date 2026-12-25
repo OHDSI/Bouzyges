@@ -122,6 +122,7 @@ class TestAttributeAdapter(unittest.TestCase):
                     "grouped": False,
                     "attributeCardinality": "1..3",
                     "attributeInGroupCardinality": "0..*",
+                    "contentTypeId": 723596005,
                 }
             ],
             "attributeRange": [

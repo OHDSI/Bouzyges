@@ -31,6 +31,26 @@ returned by Hermes' `/mrcm-domains`; the referenced concept's preferred term is
     )
 
 
+def content_type(entry: dict) -> str:
+    """Content type name of an MRCM item, given by name or by id."""
+    return entry.get("contentType") or CONTENT_TYPES[entry["contentTypeId"]]
+
+
+def suggested_items_only(item: dict) -> dict:
+    """\
+Drop the domains and ranges of an item of `/mrcm-domain-attributes` that are
+not of a suggested content type: the route returns all of them.
+"""
+    suggested = {CONTENT_TYPES[i] for i in SUGGESTED_CONTENT_TYPES}
+    return {
+        **item,
+        **{
+            key: [e for e in item[key] if content_type(e) in suggested]
+            for key in ("attributeDomain", "attributeRange")
+        },
+    }
+
+
 def attribute_constraints_from_json(item: dict) -> AttributeConstraints:
     """\
 Build AttributeConstraints from an item shaped like Hermes' `/mrcm-domain-attributes`.
@@ -48,9 +68,6 @@ as "pt": {"term"} or "term".
         return (
             {"min": int(lo)} if hi == "*" else {"min": int(lo), "max": int(hi)}
         )
-
-    def content_type(entry: dict) -> str:
-        return entry.get("contentType") or CONTENT_TYPES[entry["contentTypeId"]]
 
     return AttributeConstraints.from_json(
         {
