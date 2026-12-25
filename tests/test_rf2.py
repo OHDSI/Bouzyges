@@ -1,5 +1,6 @@
 """The backend that reads an RF2 Snapshot, on an invented release."""
 
+import datetime
 import shutil
 import sys
 import tempfile
@@ -55,6 +56,25 @@ class TestContent(ReleaseCase):
 
     def test_is_selectable(self):
         self.assertIs(AVAILABLE_SCHEMAS["rf2"], RF2API)
+
+    async def test_release_date_is_that_of_the_core_module(self):
+        self.assertIsNone(await self.api.get_release_date())
+
+        core = "900000000000207008"
+        path = self.file("Terminology/sct2_Concept_Snapshot_*.txt")
+        header, *rows = path.read_text(encoding="utf-8").splitlines()
+        rows = [row.split("\t") for row in rows]
+        # effectiveTime, active and moduleId; the last concept is inactive
+        rows[0][1:4] = "20240101", "1", core
+        rows[-1][1:4] = "20250201", "0", core  # a retirement counts
+        rows[1][1:4] = "20260301", "1", "1"  # another module does not
+        lines = [header, *map("\t".join, rows)]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        api = await self.load()
+        self.assertEqual(
+            await api.get_release_date(), datetime.date(2025, 2, 1)
+        )
 
     async def test_mrcm_entries_of_the_whitelisted_supertypes(self):
         self.assertEqual(

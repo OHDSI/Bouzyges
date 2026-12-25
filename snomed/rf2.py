@@ -3,6 +3,7 @@ Backend that reads an RF2 Snapshot release itself, with no terminology server.
 """
 
 import asyncio
+import datetime
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
@@ -58,6 +59,9 @@ directory. Attribute suggestions follow `HermesAPI`'s upstream-only logic.
             f"{self.release.relationship_count} active relationships"
         )
         return True
+
+    async def get_release_date(self) -> datetime.date | None:
+        return self.release.release_date
 
     def _index(self, sctid: int) -> int:
         if (index := self.release.index.get(sctid)) is None:

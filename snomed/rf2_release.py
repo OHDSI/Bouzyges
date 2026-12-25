@@ -9,6 +9,7 @@ Terms and attributes live in flat arrays; the graph holds 'Is a' edges only.
 
 import contextlib
 import dataclasses
+import datetime
 import functools
 import operator
 from array import array
@@ -22,6 +23,8 @@ from utils.exceptions import SnomedAPIError
 
 US_ENGLISH_REFSET = "900000000000509007"
 PREFERRED = "900000000000548007"
+# Module of the International Edition, its version dates the release
+CORE_MODULE_ID = "900000000000207008"
 
 
 class RF2Error(SnomedAPIError):
@@ -161,11 +164,23 @@ class RF2Release:
             "id",
             "active",
             "definitionStatusId",
+            "effectiveTime",
+            "moduleId",
         ) as rows:
-            for sctid, active, status in rows:
+            core_version = ""
+            for sctid, active, status, time, module in rows:
+                # Retiring a concept dates the release as much as adding one
+                if module == CORE_MODULE_ID:
+                    core_version = max(core_version, time)
                 if active == "1":
                     defined = int(status) == FULLY_DEFINED_ID
                     concepts.append((int(sctid), defined))
+            #: Latest International core module date, None without that module
+            self.release_date = (
+                datetime.date.fromisoformat(core_version)
+                if core_version
+                else None
+            )
         concepts.sort()
 
         self.sctids = array("q", (sctid for sctid, _ in concepts))
