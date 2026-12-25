@@ -7,7 +7,7 @@ from unittest import mock
 
 from core.bouzyges import Bouzyges
 from parameters import PARAMS
-from snomed import AVAILABLE_SCHEMAS, HermesAPI, SnowstormAPI
+from snomed import AVAILABLE_SCHEMAS, RF2API, HermesAPI, SnowstormAPI
 from parameters.defaults import DEFAULT_SNOMED_URLS
 from utils.constants import AVAILABLE_SNOMED_SCHEMAS
 from utils.exceptions import BouzygesError
@@ -61,6 +61,7 @@ class TestSchemaSelection(ParamsCase):
     def test_schema_names_map_to_their_classes(self):
         self.assertIs(AVAILABLE_SCHEMAS["snowstorm"], SnowstormAPI)
         self.assertIs(AVAILABLE_SCHEMAS["hermes"], HermesAPI)
+        self.assertIs(AVAILABLE_SCHEMAS["rf2"], RF2API)
 
     async def run_get_snomed(self, schema, url):
         fakes = {"snowstorm": fake_backend("S"), "hermes": fake_backend("H")}
