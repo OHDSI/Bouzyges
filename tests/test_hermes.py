@@ -375,6 +375,47 @@ class TestUpstreamOnlySuggestions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.server.count("expand"), 3)
 
 
+class TestForkRouteContentTypes(unittest.IsolatedAsyncioTestCase):
+    async def test_only_suggested_content_types_are_kept(self) -> None:
+        def item(attribute, domain_content, *range_contents):
+            cardinality = {"min": 0}
+            return {
+                "conceptId": attribute,
+                "term": f"attribute {attribute}",
+                "attributeDomain": [
+                    {
+                        "domainId": FINDING,
+                        "grouped": True,
+                        "attributeCardinality": cardinality,
+                        "attributeInGroupCardinality": cardinality,
+                        "contentTypeId": domain_content,
+                    }
+                ],
+                "attributeRange": [
+                    {
+                        "rangeConstraint": f"<< {content}",
+                        "attributeRule": "rule",
+                        "contentTypeId": content,
+                    }
+                    for content in range_contents
+                ],
+            }
+
+        items = [item(1001, ALL, PRE, POST), item(1002, POST, POST)]
+        transport = httpx2.MockTransport(
+            lambda _: httpx2.Response(200, json=items)
+        )
+        async with httpx2.AsyncClient(transport=transport) as client:
+            api = HermesAPI("http://hermes.test", client, upstream_only=False)
+            suggestions = await api.get_attribute_suggestions([SCTID(FINDING)])
+
+        self.assertEqual(list(suggestions), [1001])
+        self.assertEqual(
+            [r.contentType for r in suggestions[SCTID(1001)].attribute_range],
+            ["PRECOORDINATED"],
+        )
+
+
 class TestAttributeAdapter(unittest.TestCase):
     def test_early_route_shape(self) -> None:
         item = fixture("mrcm_domain_attributes_early.json")[0]
