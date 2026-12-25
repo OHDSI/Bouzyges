@@ -1,6 +1,5 @@
 import asyncio
 import itertools
-import re
 from collections.abc import Awaitable, Callable, Hashable, Iterable, Mapping
 
 import httpx2
@@ -13,13 +12,11 @@ from models import (
     MRCMDomainRefsetEntry,
 )
 from utils.constants.sctid import (
-    CONTENT_TYPES,
     FSN_TYPE_ID,
     FULLY_DEFINED_ID,
     IS_A,
     MRCM_ATTRIBUTE_DOMAIN_REFSET,
     MRCM_ATTRIBUTE_RANGE_REFSET,
-    SUGGESTED_CONTENT_TYPES,
     WHITELISTED_SUPERTYPES,
 )
 from utils.decorators import retry_fixed
@@ -28,6 +25,12 @@ from utils.exceptions import SnomedRequestError
 from utils.types import SCTID, JsonPrimitive, SCTDescription, Url
 
 from .base import SnomedAPI
+from .mrcm import (
+    attribute_constraints_from_json,
+    latest_items,
+    mrcm_entry_from_json,
+    suggestions_from_items,
+)
 
 
 def concept_from_json(extended: dict, properties: dict) -> Concept:
@@ -68,67 +71,6 @@ Build a Concept from Hermes' `/concepts/:id/extended` and
                 str(IS_A), ()
             )
         ),
-    )
-
-
-def mrcm_entry_from_json(item: dict, pt: str) -> MRCMDomainRefsetEntry:
-    """\
-Build an MRCMDomainRefsetEntry from an item of Hermes' `/mrcm-domains`; the
-referenced concept's preferred term is `pt`.
-"""
-    return MRCMDomainRefsetEntry.from_json(
-        {
-            "referencedComponent": {
-                "conceptId": item["referencedComponentId"],
-                "pt": {"term": pt},
-            },
-            "additionalFields": item,
-        }
-    )
-
-
-def attribute_constraints_from_json(item: dict) -> AttributeConstraints:
-    """\
-Build AttributeConstraints from an item of Hermes' `/mrcm-domain-attributes`.
-
-This is the only place that knows the shape of that route's response. Accepts
-both content types named ("contentType") or given as ids ("contentTypeId"),
-cardinalities as "0..*" strings or {"min", "max"} objects, and the concept term
-as "pt": {"term"} or "term".
-"""
-
-    def cardinality(value: str | dict) -> dict:
-        if isinstance(value, dict):
-            return value
-        lo, hi = re.fullmatch(r"(\d+)\.\.(\d+|\*)", value).groups()  # type: ignore[union-attr]
-        return (
-            {"min": int(lo)} if hi == "*" else {"min": int(lo), "max": int(hi)}
-        )
-
-    def content_type(entry: dict) -> str:
-        return entry.get("contentType") or CONTENT_TYPES[entry["contentTypeId"]]
-
-    return AttributeConstraints.from_json(
-        {
-            "conceptId": item["conceptId"],
-            "pt": item.get("pt") or {"term": item["term"]},
-            "attributeDomain": [
-                {
-                    **ad,
-                    "attributeCardinality": cardinality(
-                        ad["attributeCardinality"]
-                    ),
-                    "attributeInGroupCardinality": cardinality(
-                        ad["attributeInGroupCardinality"]
-                    ),
-                }
-                for ad in item["attributeDomain"]
-            ],
-            "attributeRange": [
-                {**ar, "contentType": content_type(ar)}
-                for ar in item["attributeRange"]
-            ],
-        }
     )
 
 
@@ -311,21 +253,19 @@ told apart by their refset only.
         )
         response = await self._get(f"concepts/{attribute}/refsets")
 
-        domain: dict[tuple, dict] = {}
-        range_: dict[tuple, dict] = {}
+        domain: list[dict] = []
+        range_: list[dict] = []
         for item in response.json():
             if not item.get("active"):
                 continue
             if item.get("refsetId") in domain_refsets:
-                store, key = domain, (item["domainId"], item["contentTypeId"])
+                domain.append(item)
             elif item.get("refsetId") in range_refsets:
-                store, key = range_, (item["contentTypeId"],)
-            else:
-                continue
-            kept = store.get(key)
-            if kept is None or item["effectiveTime"] > kept["effectiveTime"]:
-                store[key] = item
-        return [*domain.values()], [*range_.values()]
+                range_.append(item)
+        return (
+            latest_items(domain, "domainId", "contentTypeId"),
+            latest_items(range_, "contentTypeId"),
+        )
 
     async def _applicable_domains(
         self, parent_ids: frozenset[SCTID]
@@ -377,31 +317,13 @@ from routes of upstream Hermes only.
             )
         )
 
-        suggestions: dict[SCTID, AttributeConstraints] = {}
-        for row, (domain_items, range_items) in zip(rows, items):
-            domain_items = [
-                d
-                for d in domain_items
-                if d["domainId"] in domains
-                and d["contentTypeId"] in SUGGESTED_CONTENT_TYPES
-            ]
-            if not domain_items:
-                continue
-            suggestions[SCTID(row["conceptId"])] = (
-                attribute_constraints_from_json(
-                    {
-                        "conceptId": row["conceptId"],
-                        "pt": {"term": row["preferredTerm"]},
-                        "attributeDomain": domain_items,
-                        "attributeRange": [
-                            r
-                            for r in range_items
-                            if r["contentTypeId"] in SUGGESTED_CONTENT_TYPES
-                        ],
-                    }
-                )
-            )
-        return suggestions
+        return suggestions_from_items(
+            (
+                (row["conceptId"], row["preferredTerm"], domain_, range_)
+                for row, (domain_, range_) in zip(rows, items)
+            ),
+            domains,
+        )
 
     async def get_concept_children(
         self,
