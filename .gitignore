@@ -176,5 +176,8 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
+# Downloaded SNOMED CT Editorial Guide, which has no licence
+editorial_guide_cache/
+
 # ICD-11 files
 LinearizationMiniOutput-MMS-en.txt

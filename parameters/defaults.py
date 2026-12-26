@@ -13,3 +13,6 @@ DEFAULT_REPEAT_PROMPTS: int = 3
 
 ### Default LLM request timeout, in seconds
 DEFAULT_REQUEST_TIMEOUT: float = 15
+
+### Downloaded SNOMED CT Editorial Guide editions
+DEFAULT_GUIDE_CACHE_DIR = "editorial_guide_cache"

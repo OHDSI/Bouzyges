@@ -39,6 +39,10 @@ class SnomedRequestError(SnomedAPIError):
         )
 
 
+class EditorialGuideError(BouzygesError):
+    """Raised when the SNOMED CT Editorial Guide can not be obtained."""
+
+
 class PrompterError(Exception):
     """Raised when the prompter encounters an error."""
 
