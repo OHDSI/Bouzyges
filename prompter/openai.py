@@ -4,6 +4,7 @@ import asyncio
 import json
 
 import httpx2
+from frozendict import frozendict
 from parameters import APIParameters
 from prompt import Prompt
 from utils.exceptions import PrompterError, PrompterInitError
@@ -146,6 +147,19 @@ A prompter that interfaces with the OpenAI API using.
             ),
             record_attempt,
         )
+
+    async def compress_note(self, instruction: str, section: str) -> str:
+        def parse(answer: str | None) -> str:
+            if answer and (note := answer.strip()):
+                return note
+            raise PrompterError("Empty answer")
+
+        messages = tuple(
+            frozendict({"role": role, "content": content})
+            for role, content in (("system", instruction), ("user", section))
+        )
+        prompt = Prompt(messages)  # pyright: ignore[reportArgumentType]
+        return await self._prompt_answer(prompt, parse, 1)
 
     async def _prompt_answer[T](
         self,

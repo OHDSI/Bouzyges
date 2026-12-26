@@ -298,6 +298,10 @@ Main window and start config for the Bouzyges system.
         self.show_snomed_url_hints(PARAMS.api.snomed_api_schema)
         self.snomed_url_input.setText(PARAMS.api.snomed_url)
         self.guide_checkbox.setChecked(PARAMS.api.editorial_guide)
+        self.guide_compress_checkbox.setChecked(
+            PARAMS.api.editorial_guide_compress
+        )
+        self.guide_compress_checkbox.setEnabled(PARAMS.api.editorial_guide)
         self.guide_tag_input.setText(PARAMS.api.editorial_guide_tag or "")
         self.options_container.setEnabled(True)
         self.io_container.setEnabled(True)
@@ -477,6 +481,21 @@ Main window and start config for the Bouzyges system.
         )
         self.guide_checkbox.setChecked(PARAMS.api.editorial_guide)
         self.guide_checkbox.stateChanged.connect(self.editorial_guide_changed)
+        self.guide_compress_checkbox = QtWidgets.QCheckBox(
+            "Compress definitions with LLM"
+        )
+        self.guide_compress_checkbox.setToolTip(
+            "The configured LLM distils each definition from the whole section "
+            "of the Editorial Guide, once, instead of taking its first "
+            "sentence. No effect with the human prompter."
+        )
+        self.guide_compress_checkbox.setChecked(
+            PARAMS.api.editorial_guide_compress
+        )
+        self.guide_compress_checkbox.setEnabled(PARAMS.api.editorial_guide)
+        self.guide_compress_checkbox.stateChanged.connect(
+            self.editorial_guide_compress_changed
+        )
         guide_tag_layout = QtWidgets.QHBoxLayout()
         guide_tag_label = QtWidgets.QLabel("Editorial Guide tag:")
         self.guide_tag_input = QtWidgets.QLineEdit()
@@ -488,6 +507,7 @@ Main window and start config for the Bouzyges system.
         guide_tag_layout.addWidget(guide_tag_label)
         guide_tag_layout.addWidget(self.guide_tag_input)
         guide_layout.addWidget(self.guide_checkbox)
+        guide_layout.addWidget(self.guide_compress_checkbox)
         guide_layout.addLayout(guide_tag_layout)
 
         # Developer options
@@ -557,7 +577,12 @@ Main window and start config for the Bouzyges system.
 
     def editorial_guide_changed(self, state) -> None:
         PARAMS.api.editorial_guide = state == 2
+        self.guide_compress_checkbox.setEnabled(state == 2)
         self.logger.debug(f"Editorial Guide changed to: {state == 2}")
+
+    def editorial_guide_compress_changed(self, state) -> None:
+        PARAMS.api.editorial_guide_compress = state == 2
+        self.logger.debug(f"Definition compression changed to: {state == 2}")
 
     def editorial_guide_tag_changed(self, text) -> None:
         PARAMS.api.editorial_guide_tag = text.strip() or None

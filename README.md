@@ -109,11 +109,15 @@ The guide is downloaded from GitHub for the SNOMED release of your server and
 saved in `editorial_guide_cache/`. Available editions are checked on every run;
 if GitHub can not be reached, a saved copy is used.
 
-Two settings in the `api` section of the config file, also in the GUI:
+Three settings in the `api` section of the config file, also in the GUI:
 
 - `editorial_guide` (default `true`): set to `false` to ask without definitions.
 - `editorial_guide_tag`: use this guide tag instead of the one matching the
   release.
+- `editorial_guide_compress` (default `false`): have the LLM distil each
+  definition from the whole section of the guide, instead of taking its first
+  sentence. Answers are kept in the prompt cache (`cache_db`); without one, it
+  is done again every run. No effect with the human prompter.
 
 ## LLM interface
 

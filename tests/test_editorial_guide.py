@@ -13,10 +13,14 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
 import httpx2
+
 from core.bouzyges import Bouzyges
 from parameters import PARAMS
 from parameters.defaults import DEFAULT_GUIDE_CACHE_DIR
+from prompt import OpenAIPromptFormat, VerbosePromptFormat
+from prompter import HumanPrompter, OpenAIPrompter
 from snomed import HermesAPI, SnowstormAPI
 from snomed.editorial_guide import (
     EditorialGuide,
@@ -46,15 +50,10 @@ try:
 except ImportError:  # pragma: no cover
     HAVE_QT = False
 
-
 RELEASE = datetime.date(2026, 12, 1)
-
 TAGS = ("2025-09-26", "2026-07-31", "2026-11-02", "2026-12-01", "draft")
-
 ROOT = "readme/authoring/domain-specific-modeling"
-
 FINDING_PAGE = f"{ROOT}/clinical-finding-and-disorder/finding-attributes.md"
-
 PROCEDURE_PAGE = f"{ROOT}/procedure/procedure-attributes/index.md"
 
 SUMMARY = f"""\
@@ -428,9 +427,106 @@ class TestWorkerAsksWithDefinitions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({note for _, note in prompter.notes}, {None})
 
 
+class TestCompressedNotes(unittest.IsolatedAsyncioTestCase):
+    PAGE = "# T\n\n## Colour\n\nShade of it. Extra advice.\n\n- Last item.\n"
+
+    def setUp(self):
+        self.sections: list[str] = []
+        self.answer: str | Exception = " Short. "
+
+    async def compress(self, instruction, section):
+        self.sections.append(section)
+        await asyncio.sleep(0)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+    def guide(self):
+        guide = EditorialGuide("x", {"finding/a.md": self.PAGE})
+        guide.compress_with(self.compress, "i")
+        return guide
+
+    async def test_off_gives_the_opening_sentence(self):
+        guide = EditorialGuide("x", {"finding/a.md": self.PAGE})
+        self.assertEqual(await guide.note("Colour"), "Shade of it.")
+
+    async def test_whole_section_compressed_once(self):
+        guide = self.guide()
+        notes = await asyncio.gather(*(guide.note("Colour") for _ in range(5)))
+        self.assertEqual(set(notes), {"Short."})
+        self.assertEqual(len(self.sections), 1)
+        self.assertIn("Extra advice.", self.sections[0])
+        self.assertIn("Last item.", self.sections[0])
+
+    async def test_answers_are_kept_in_the_prompt_cache(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.addCleanup(setattr, PARAMS.api, "cache_db", PARAMS.api.cache_db)
+        PARAMS.api.cache_db = os.path.join(directory.name, "prompts.db")
+
+        async def ask(content, model="m", instruction="i"):
+            usage = mock.Mock(total_tokens=1)
+            choice = mock.Mock()
+            choice.message.content = content
+            completion = mock.AsyncMock(
+                return_value=mock.Mock(choices=[choice], usage=usage)
+            )
+            async with httpx2.AsyncClient() as client:
+                with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "none"}):
+                    prompter = OpenAIPrompter(
+                        PARAMS.api,
+                        prompt_format=OpenAIPromptFormat(),
+                        http_client=client,
+                        model=model,
+                    )
+            prompter._get_completion = completion
+            guide = EditorialGuide("x", {"finding/a.md": self.PAGE})
+            guide.compress_with(prompter.compress_note, instruction)
+            return await guide.note("Colour"), completion.await_count
+
+        with self.assertLogs(guide_logger, "WARNING"):
+            self.assertEqual((await ask("  "))[0], "Shade of it.")
+        # The empty answer was not kept
+        self.assertEqual(await ask("Short."), ("Short.", 1))
+        self.assertEqual(await ask("Other."), ("Short.", 0))
+        self.assertEqual(await ask("Other.", model="n"), ("Other.", 1))
+        self.assertEqual(await ask("New.", instruction="j"), ("New.", 1))
+
+    async def test_failure_falls_back_and_is_not_saved(self):
+        for answer in (RuntimeError("down"), "  "):
+            with self.subTest(answer=answer):
+                self.answer, self.sections = answer, []
+                guide = self.guide()
+                with self.assertLogs(guide_logger, "WARNING"):
+                    self.assertEqual(await guide.note("Colour"), "Shade of it.")
+                self.assertEqual(await guide.note("Colour"), "Shade of it.")
+                self.assertEqual(len(self.sections), 1)
+
+    async def test_human_prompter_keeps_the_opening_sentence(self):
+        saved = PARAMS.api.cache_db
+        PARAMS.api.cache_db = None
+        self.addCleanup(setattr, PARAMS.api, "cache_db", saved)
+        prompter = HumanPrompter(
+            PARAMS.api,
+            prompt_function=mock.Mock(side_effect=AssertionError),
+            prompt_format=VerbosePromptFormat(),
+        )
+        guide = EditorialGuide("x", {"finding/a.md": self.PAGE})
+        guide.compress_with(prompter.compress_note, "i")
+        with self.assertLogs(guide_logger, "WARNING"):
+            self.assertEqual(await guide.note("Colour"), "Shade of it.")
+
+
 class SettingsCase(unittest.TestCase):
     def setUp(self):
         saved = PARAMS.api.editorial_guide, PARAMS.api.editorial_guide_tag
+        self.addCleanup(
+            setattr,
+            PARAMS.api,
+            "editorial_guide_compress",
+            PARAMS.api.editorial_guide_compress,
+        )
+        PARAMS.api.editorial_guide_compress = False
         self.addCleanup(self.restore, saved)
         PARAMS.api.editorial_guide = True
         PARAMS.api.editorial_guide_tag = None
@@ -444,9 +540,11 @@ class TestSettings(SettingsCase):
     def test_on_by_default_in_older_configs(self):
         old = PARAMS.api.model_dump()
         del old["editorial_guide"], old["editorial_guide_tag"]
+        del old["editorial_guide_compress"]
         api = type(PARAMS.api).model_validate(old)
         self.assertTrue(api.editorial_guide)
         self.assertIsNone(api.editorial_guide_tag)
+        self.assertFalse(api.editorial_guide_compress)
 
     def get_guide(self, snomed):
         return asyncio.run(Bouzyges.get_guide(LOGGER, mock.sentinel.c, snomed))
@@ -494,7 +592,14 @@ class TestGuideOptions(SettingsCase):
         self.addCleanup(window.deleteLater)
         self.assertTrue(window.guide_checkbox.isChecked())
 
+        compress = window.guide_compress_checkbox
+        self.assertTrue(compress.isEnabled())
+        self.assertFalse(compress.isChecked())
+        compress.setChecked(True)
+        self.assertTrue(PARAMS.api.editorial_guide_compress)
+
         window.guide_checkbox.setChecked(False)
+        self.assertFalse(compress.isEnabled())
         window.guide_tag_input.setText(" 2026-11-02 ")
         self.assertFalse(PARAMS.api.editorial_guide)
         self.assertEqual(PARAMS.api.editorial_guide_tag, "2026-11-02")

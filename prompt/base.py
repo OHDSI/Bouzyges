@@ -78,6 +78,13 @@ Abstract class for formatting prompts for the LLM agent.
         "the term's wording): "
     )
 
+    # Instruction to compress an Editorial Guide section into a definition
+    NOTE_COMPRESSION = (
+        "Distil the section into a definition of at most two sentences saying "
+        "what the attribute means and when a term expresses it. Drop authoring "
+        "and modelling advice. Add nothing that is not in the section."
+    )
+
     # Applies to every task
     INSTRUCTIONS = (
         "Do not assume details that are not explicitly included in the term "

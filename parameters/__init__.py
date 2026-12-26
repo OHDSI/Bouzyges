@@ -65,6 +65,8 @@ from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
     editorial_guide: bool = True
     # Guide tag to use instead of the one matching the SNOMED release
     editorial_guide_tag: str | None = None
+    # Have the LLM distil the definition from the whole section of the guide
+    editorial_guide_compress: bool = False
 
     @pydantic.model_validator(mode="before")
     @classmethod

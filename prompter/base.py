@@ -294,6 +294,12 @@ Fully Defined concepts.
         )
         return answer
 
+    async def compress_note(self, instruction: str, section: str) -> str:
+        """\
+Compress a text as instructed. Only LLM prompters can do that.
+"""
+        raise PrompterError(f"{type(self).__name__} can not compress texts")
+
     def cache_remember(self, prompt: Prompt, answer: str, attempt: int) -> None:
         if self.cache:
             self.cache.remember(self._model_id, prompt, answer, attempt)
