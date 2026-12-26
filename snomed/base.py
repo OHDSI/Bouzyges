@@ -94,6 +94,12 @@ implements.
     async def ping(self) -> bool:
         """Check the connection; raise if the server is unusable."""
 
+    async def get_release_date(self) -> datetime.date | None:
+        """\
+Effective date of the SNOMED CT release served, None if unknown.
+"""
+        return None
+
     @abc.abstractmethod
     async def get_mrcm_entries(self) -> list[MRCMDomainRefsetEntry]:
         """MRCM domain entries of the supertypes in WHITELISTED_SUPERTYPES."""

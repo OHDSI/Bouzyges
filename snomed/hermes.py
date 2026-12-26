@@ -1,5 +1,7 @@
 import asyncio
+import datetime
 import itertools
+import re
 from collections.abc import Awaitable, Callable, Hashable, Iterable, Mapping
 
 import httpx2
@@ -12,6 +14,7 @@ from models import (
     MRCMDomainRefsetEntry,
 )
 from utils.constants.sctid import (
+    CORE_MODULE,
     FSN_TYPE_ID,
     FULLY_DEFINED_ID,
     IS_A,
@@ -145,6 +148,14 @@ and raises an exception on non-200 responses.
             f"Hermes {status['version']}: " + "; ".join(status["releases"])
         )
         return True
+
+    async def get_release_date(self) -> datetime.date | None:
+        status = (await self._get("status")).json()
+        core = status.get("modules", {}).get(str(CORE_MODULE), {})
+        # Releases read "... version: 20261201 [R] (December 2026 Release)"
+        dates = [core["version"]] if core.get("version") else []
+        dates = dates or re.findall(r"\b\d{8}\b", " ".join(status["releases"]))
+        return max(map(datetime.date.fromisoformat, dates), default=None)
 
     async def get_mrcm_entries(self) -> list[MRCMDomainRefsetEntry]:
         response = await self._get("mrcm-domains")

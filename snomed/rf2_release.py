@@ -18,13 +18,16 @@ from pathlib import Path
 
 import numpy as np
 
-from utils.constants.sctid import FSN_TYPE_ID, FULLY_DEFINED_ID, IS_A
+from utils.constants.sctid import (
+    CORE_MODULE,
+    FSN_TYPE_ID,
+    FULLY_DEFINED_ID,
+    IS_A,
+)
 from utils.exceptions import SnomedAPIError
 
 US_ENGLISH_REFSET = "900000000000509007"
 PREFERRED = "900000000000548007"
-# Module of the International Edition, its version dates the release
-CORE_MODULE_ID = "900000000000207008"
 
 
 class RF2Error(SnomedAPIError):
@@ -170,7 +173,7 @@ class RF2Release:
             core_version = ""
             for sctid, active, status, time, module in rows:
                 # Retiring a concept dates the release as much as adding one
-                if module == CORE_MODULE_ID:
+                if module == str(CORE_MODULE):
                     core_version = max(core_version, time)
                 if active == "1":
                     defined = int(status) == FULLY_DEFINED_ID

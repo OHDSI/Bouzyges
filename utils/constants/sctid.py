@@ -14,6 +14,10 @@ WHITELISTED_SUPERTYPES: set[SCTID] = {
 IS_A = SCTID(116680003)
 
 
+### Module of the International Edition, its version dates the release
+CORE_MODULE = SCTID(900000000000207008)
+
+
 ### SNOMED root concept
 ROOT_CONCEPT = SCTID(138875005)
 

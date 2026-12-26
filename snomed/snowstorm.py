@@ -1,3 +1,4 @@
+import datetime
 import itertools
 import json
 from collections.abc import Iterable, Mapping
@@ -127,6 +128,15 @@ Wrapper for requests.get that collects all items from a paginated response.
     async def get_version(self) -> str:
         response = await self._get("version")
         return response.json()["version"]
+
+    async def get_release_date(self) -> datetime.date | None:
+        response = await self._get("codesystems")
+        for codesystem in response.json()["items"]:
+            if codesystem["shortName"] == self.TARGET_CODESYSTEM:
+                version = codesystem.get("latestVersion") or {}
+                if date := version.get("effectiveDate"):
+                    return datetime.date.fromisoformat(str(date))
+        return None
 
     async def get_main_branch_path(self) -> BranchPath:
         # Get codesystems and look for a target
