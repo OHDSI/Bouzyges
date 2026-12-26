@@ -4,6 +4,7 @@ import datetime
 import logging
 import pstats
 from snomed import AVAILABLE_SCHEMAS, SnomedAPI
+from snomed.editorial_guide import EditorialGuide
 from parameters import PARAMS
 
 from utils.logger import LOGGER
@@ -25,7 +26,10 @@ from prompt import (
     OpenAIPromptFormat,
     VerbosePromptFormat,
 )
-from parameters.defaults import DEFAULT_REPEAT_PROMPTS
+from parameters.defaults import (
+    DEFAULT_GUIDE_CACHE_DIR,
+    DEFAULT_REPEAT_PROMPTS,
+)
 
 from prompter import (
     Prompter,
@@ -50,7 +54,9 @@ Main logic host for the Bouzyges system.
         snomed: SnomedAPI,
         prompter: Prompter,
         portraits: Iterable[SemanticPortrait],
+        guide: EditorialGuide | None = None,
     ):
+        self.guide = guide
         self.snomed = snomed
         self.prompter = prompter
         self.portraits = {p.source_term: p for p in portraits}
@@ -105,6 +111,36 @@ Initialize the SnomedAPI object for the configured schema.
         prep_dict["snomed"] = snomed
         logger.info("SNOMED SERVER INITIALIZED")
         ready_callback()
+
+    @staticmethod
+    async def get_guide(
+        logger: logging.Logger,
+        http_client: httpx2.AsyncClient,
+        snomed: SnomedAPI,
+    ) -> EditorialGuide | None:
+        """\
+Load the Editorial Guide for the release of the SNOMED server, if enabled.
+"""
+        if not PARAMS.api.editorial_guide:
+            logger.info("Editorial Guide definitions are turned off")
+            return None
+        logger.info("Loading SNOMED CT Editorial Guide...")
+        try:
+            guide = await EditorialGuide.load(
+                await snomed.get_release_date(),
+                http_client,
+                DEFAULT_GUIDE_CACHE_DIR,
+                PARAMS.api.editorial_guide_tag,
+            )
+        except Exception as e:
+            logger.error(
+                "Could not load the Editorial Guide. It can be turned off "
+                'with the "editorial_guide" option.',
+                exc_info=e,
+            )
+            raise
+        logger.info("EDITORIAL GUIDE LOADED")
+        return guide
 
     @staticmethod
     async def get_prompter(
@@ -175,9 +211,10 @@ Initialize the SnomedAPI object for the configured schema.
             )
 
         await asyncio.gather(*futures)
+        guide = await cls.get_guide(logger, http_client, prep_dict["snomed"])
         await asyncio.sleep(0.1)  # Let the progress bar catch up
 
-        return cls(**prep_dict)
+        return cls(**prep_dict, guide=guide)
 
     async def _run(self, progress_callback) -> bool:
         """Main routine"""

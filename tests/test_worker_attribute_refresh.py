@@ -120,12 +120,20 @@ class FakePrompter:
     async def prompt_supertype(self, term, decode, *args):
         return SCTDescription("Finding")
 
-    async def prompt_attr_presence(self, term, attribute, context=None):
+    async def prompt_attr_presence(
+        self, term, attribute, context=None, attribute_context=None
+    ):
         self.presence_asked.append(attribute)
         return attribute in self.present
 
     async def prompt_attr_value(
-        self, term, attribute, options, term_context=None, allow_escape=True
+        self,
+        term,
+        attribute,
+        options,
+        term_context=None,
+        attribute_context=None,
+        allow_escape=True,
     ):
         self.values_asked.append(attribute)
         options = list(options)

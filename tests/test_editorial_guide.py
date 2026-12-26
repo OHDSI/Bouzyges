@@ -5,12 +5,18 @@ The real guide has no licence: every page here is made up, only its layout
 follows the guide's.
 """
 
+import asyncio
 import datetime
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 import httpx2
+from core.bouzyges import Bouzyges
+from parameters import PARAMS
+from parameters.defaults import DEFAULT_GUIDE_CACHE_DIR
 from snomed import HermesAPI, SnowstormAPI
 from snomed.editorial_guide import (
     EditorialGuide,
@@ -18,7 +24,27 @@ from snomed.editorial_guide import (
     parse_sections,
 )
 from snomed.editorial_guide import logger as guide_logger
+from tests.test_worker_attribute_refresh import (
+    BASE_ATTR,
+    FINDING,
+    NAMES,
+    FakePrompter,
+    FakeSnomed,
+    make_worker,
+)
 from utils.exceptions import EditorialGuideError
+from utils.logger import LOGGER
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+try:
+    from PyQt6 import QtWidgets
+
+    from gui import BouzygesWindow
+
+    HAVE_QT = True
+except ImportError:  # pragma: no cover
+    HAVE_QT = False
 
 
 RELEASE = datetime.date(2026, 12, 1)
@@ -349,6 +375,138 @@ class TestReleaseDate(unittest.IsolatedAsyncioTestCase):
                     await self.release_date(SnowstormAPI, {"items": items}),
                     expected,
                 )
+
+
+class RecordingPrompter(FakePrompter):
+    def __init__(self):
+        super().__init__()
+        self.notes: list[tuple[str, str | None]] = []
+
+    async def prompt_attr_presence(
+        self, term, attribute, context=None, attribute_context=None
+    ):
+        self.notes.append((attribute, attribute_context))
+        return await super().prompt_attr_presence(term, attribute)
+
+    async def prompt_attr_value(
+        self, term, attribute, options, *args, **kwargs
+    ):
+        self.notes.append((attribute, kwargs.get("attribute_context")))
+        return await super().prompt_attr_value(
+            term, attribute, options, *args, **kwargs
+        )
+
+
+class TestWorkerAsksWithDefinitions(unittest.IsolatedAsyncioTestCase):
+    async def test_every_attribute_question_carries_the_definition(self):
+        name = NAMES[BASE_ATTR]
+        guide = EditorialGuide(
+            "x", {"finding/a.md": f"# T\n\n## {name}\n\nMeaning.\n"}
+        )
+        prompter = RecordingPrompter()
+        # The range change makes the worker refine a value too
+        worker = make_worker(FakeSnomed(range_change=True), prompter)
+        worker._BouzygesWorker__guide = guide
+        with self.assertLogs(guide_logger, "WARNING"):  # SUB_ATTR has none
+            await worker._run(lambda w: None)
+
+        noted = [
+            note for attribute, note in prompter.notes if attribute == name
+        ]
+        other = [
+            note for attribute, note in prompter.notes if attribute != name
+        ]
+        # Presence, value and refinement of the value
+        self.assertGreaterEqual(len(noted), 3)
+        self.assertEqual(set(noted), {"Meaning."})
+        self.assertEqual(set(other), {None})
+        self.assertIn(FINDING, worker.portrait.ancestor_anchors)
+
+    async def test_without_a_guide_nothing_is_added(self):
+        prompter = RecordingPrompter()
+        await make_worker(FakeSnomed(), prompter)._run(lambda w: None)
+        self.assertEqual({note for _, note in prompter.notes}, {None})
+
+
+class SettingsCase(unittest.TestCase):
+    def setUp(self):
+        saved = PARAMS.api.editorial_guide, PARAMS.api.editorial_guide_tag
+        self.addCleanup(self.restore, saved)
+        PARAMS.api.editorial_guide = True
+        PARAMS.api.editorial_guide_tag = None
+
+    @staticmethod
+    def restore(saved):
+        PARAMS.api.editorial_guide, PARAMS.api.editorial_guide_tag = saved
+
+
+class TestSettings(SettingsCase):
+    def test_on_by_default_in_older_configs(self):
+        old = PARAMS.api.model_dump()
+        del old["editorial_guide"], old["editorial_guide_tag"]
+        api = type(PARAMS.api).model_validate(old)
+        self.assertTrue(api.editorial_guide)
+        self.assertIsNone(api.editorial_guide_tag)
+
+    def get_guide(self, snomed):
+        return asyncio.run(Bouzyges.get_guide(LOGGER, mock.sentinel.c, snomed))
+
+    def test_turned_off(self):
+        PARAMS.api.editorial_guide = False
+        with mock.patch.object(EditorialGuide, "load") as load:
+            self.assertIsNone(self.get_guide(mock.Mock()))
+        load.assert_not_called()
+
+    def test_turned_on_with_a_forced_tag(self):
+        PARAMS.api.editorial_guide_tag = "2026-11-02"
+        snomed = mock.Mock(get_release_date=mock.AsyncMock())
+        with mock.patch.object(EditorialGuide, "load") as load:
+            self.get_guide(snomed)
+        load.assert_awaited_once_with(
+            snomed.get_release_date.return_value,
+            mock.sentinel.c,
+            DEFAULT_GUIDE_CACHE_DIR,
+            "2026-11-02",
+        )
+
+    def test_failure_to_load_stops_preparation(self):
+        snomed = mock.Mock(get_release_date=mock.AsyncMock())
+        error = EditorialGuideError("down")
+        with (
+            mock.patch.object(EditorialGuide, "load", side_effect=error),
+            self.assertRaises(EditorialGuideError),
+        ):
+            self.get_guide(snomed)
+
+
+@unittest.skipUnless(HAVE_QT, "PyQt6 is not importable")
+class TestGuideOptions(SettingsCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(
+            []
+        )
+
+    def test_widgets_follow_and_set_the_settings(self):
+        loop = asyncio.new_event_loop()
+        self.addCleanup(loop.close)
+        window = BouzygesWindow(loop)
+        self.addCleanup(window.deleteLater)
+        self.assertTrue(window.guide_checkbox.isChecked())
+
+        window.guide_checkbox.setChecked(False)
+        window.guide_tag_input.setText(" 2026-11-02 ")
+        self.assertFalse(PARAMS.api.editorial_guide)
+        self.assertEqual(PARAMS.api.editorial_guide_tag, "2026-11-02")
+        window.guide_tag_input.setText("")
+        self.assertIsNone(PARAMS.api.editorial_guide_tag)
+
+        # A loaded configuration is shown
+        PARAMS.api.editorial_guide = True
+        PARAMS.api.editorial_guide_tag = "draft"
+        window.reset_ui()
+        self.assertTrue(window.guide_checkbox.isChecked())
+        self.assertEqual(window.guide_tag_input.text(), "draft")
 
 
 if __name__ == "__main__":

@@ -199,6 +199,7 @@ class TestConstruction(unittest.TestCase):
             logger=logging.getLogger("test.worker"),
             snomed=SimpleNamespace(mrcm_entries=[]),
             prompter=None,
+            guide=None,
         )
 
     def test_agent_refusals_start_from_the_portrait_and_are_copied(self):

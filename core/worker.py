@@ -14,6 +14,7 @@ from models import (
     WrappedResult,
 )
 from parameters import PARAMS
+from snomed.editorial_guide import EditorialGuide
 from utils.exceptions import (
     BouzygesError,
 )
@@ -53,6 +54,9 @@ Worker thread for the Bouzyges system, performing the main logic. on a single
 source term.
 """
 
+    # Source of attribute definitions, if turned on
+    __guide: EditorialGuide | None = None
+
     def __init__(
         self, idx: int, portrait: SemanticPortrait, bouzyges: Bouzyges
     ):
@@ -74,6 +78,7 @@ source term.
         self.logger = bouzyges.logger.getChild(f"Worker {idx}:{term_abbrev}")
         self.snomed = bouzyges.snomed
         self.prompter = bouzyges.prompter
+        self.__guide = bouzyges.guide
         self.__mrcm_entries = bouzyges.snomed.mrcm_entries
 
         self.logger.info(f"Worker for '{self.source_term}' is ready")
@@ -159,6 +164,19 @@ Run the worker thread.
         report_progress(self)
         return result
 
+    async def __attribute_note(self, attribute: SCTDescription) -> str | None:
+        """\
+Editorial Guide definition of the attribute, for the domain of the term.
+"""
+        if self.__guide is None:
+            return None
+        domains = [
+            entry.term
+            for entry in self.__mrcm_entries
+            if entry.sctid in self.portrait.ancestor_anchors
+        ]
+        return await self.__guide.note(attribute, domains)
+
     async def initialize_supertypes(self):
         """\
 Initialize supertypes for all terms to start building portraits.
@@ -233,6 +251,7 @@ whose range changed with the current anchors.
                 "; ".join(self.portrait.context)
                 if self.portrait.context
                 else None,
+                attribute_context=await self.__attribute_note(attribute.pt),
             )
             self.logger.info(
                 f"{attribute.sctid} {attribute.pt}: " + "Present"
@@ -314,6 +333,9 @@ ones. Return True if the chosen attribute values changed.
                 "; ".join(self.portrait.context)
                 if self.portrait.context
                 else None,
+                attribute_context=await self.__attribute_note(
+                    self.portrait.relevant_constraints[attribute].pt
+                ),
                 allow_escape=True,
             )
 
@@ -378,6 +400,9 @@ Limited to the `only` attributes if given.
                     term_context="; ".join(self.portrait.context)
                     if self.portrait.context
                     else None,
+                    attribute_context=await self.__attribute_note(
+                        self.portrait.relevant_constraints[attribute].pt
+                    ),
                     allow_escape=True,
                 )
 

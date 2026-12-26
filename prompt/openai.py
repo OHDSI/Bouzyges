@@ -150,7 +150,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
             prompt.append(
                 (
                     "user",
-                    "Attribute is defined as follows: " + attribute_context,
+                    self.ATTRIBUTE_BACKGROUND + attribute_context,
                 )
             )
 
@@ -207,7 +207,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
             prompt.append(
                 (
                     "user",
-                    ("Attribute is defined as follows: " + attribute_context),
+                    self.ATTRIBUTE_BACKGROUND + attribute_context,
                 )
             )
 

@@ -297,6 +297,8 @@ Main window and start config for the Bouzyges system.
         self.snomed_schema_options.blockSignals(False)
         self.show_snomed_url_hints(PARAMS.api.snomed_api_schema)
         self.snomed_url_input.setText(PARAMS.api.snomed_url)
+        self.guide_checkbox.setChecked(PARAMS.api.editorial_guide)
+        self.guide_tag_input.setText(PARAMS.api.editorial_guide_tag or "")
         self.options_container.setEnabled(True)
         self.io_container.setEnabled(True)
         self.run_button.setEnabled(True)
@@ -464,6 +466,30 @@ Main window and start config for the Bouzyges system.
         timeout_layout.addWidget(timeout_label)
         timeout_layout.addWidget(timeout_input)
 
+        # Editorial Guide options
+        guide_layout = QtWidgets.QVBoxLayout()
+        self.guide_checkbox = QtWidgets.QCheckBox(
+            "Give attribute definitions to LLM"
+        )
+        self.guide_checkbox.setToolTip(
+            "Definitions are taken from the SNOMED CT Editorial Guide, which "
+            "is downloaded from GitHub."
+        )
+        self.guide_checkbox.setChecked(PARAMS.api.editorial_guide)
+        self.guide_checkbox.stateChanged.connect(self.editorial_guide_changed)
+        guide_tag_layout = QtWidgets.QHBoxLayout()
+        guide_tag_label = QtWidgets.QLabel("Editorial Guide tag:")
+        self.guide_tag_input = QtWidgets.QLineEdit()
+        self.guide_tag_input.setPlaceholderText("Match the SNOMED release")
+        self.guide_tag_input.setText(PARAMS.api.editorial_guide_tag or "")
+        self.guide_tag_input.textChanged.connect(
+            self.editorial_guide_tag_changed
+        )
+        guide_tag_layout.addWidget(guide_tag_label)
+        guide_tag_layout.addWidget(self.guide_tag_input)
+        guide_layout.addWidget(self.guide_checkbox)
+        guide_layout.addLayout(guide_tag_layout)
+
         # Developer options
         prof_label = QtWidgets.QLabel("Profiling:")
         prof_label.setStyleSheet("font-weight: bold;")
@@ -518,6 +544,7 @@ Main window and start config for the Bouzyges system.
             sqlite_layout,
             concurrent_layout,
             timeout_layout,
+            guide_layout,
         ]:
             layout.addLayout(child)
             layout.addItem(self._fixed_vertical_spacer())
@@ -527,6 +554,14 @@ Main window and start config for the Bouzyges system.
         layout.addItem(self._fixed_vertical_spacer())
         layout.addWidget(logging_label)
         layout.addLayout(logging_layout)
+
+    def editorial_guide_changed(self, state) -> None:
+        PARAMS.api.editorial_guide = state == 2
+        self.logger.debug(f"Editorial Guide changed to: {state == 2}")
+
+    def editorial_guide_tag_changed(self, text) -> None:
+        PARAMS.api.editorial_guide_tag = text.strip() or None
+        self.logger.debug(f"Editorial Guide tag set to: {text}")
 
     def ltf_changed(self, state) -> None:
         PARAMS.log.log_to_file = state == 2

@@ -72,6 +72,12 @@ Abstract class for formatting prompts for the LLM agent.
         "machine. Your answer should ALWAYS end with a line that says 'The "
         "answer is ' and the chosen option in square brackets"
     )
+    # Precedes an attribute definition in presence and value questions
+    ATTRIBUTE_BACKGROUND = (
+        "Background only, explaining what the attribute means (decide from "
+        "the term's wording): "
+    )
+
     # Applies to every task
     INSTRUCTIONS = (
         "Do not assume details that are not explicitly included in the term "

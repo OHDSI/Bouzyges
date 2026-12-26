@@ -77,7 +77,7 @@ Contains no API options and only string prompts, intended for human prompters.
             prompt += " Following information is provided about the term: "
             prompt += term_context
         if attribute_context:
-            prompt += " Attribute is defined as follows: "
+            prompt += " " + self.ATTRIBUTE_BACKGROUND
             prompt += attribute_context
 
         prompt += "\n\n"
@@ -107,7 +107,7 @@ Contains no API options and only string prompts, intended for human prompters.
             prompt += " Following information is provided about the term: "
             prompt += term_context
         if attribute_context:
-            prompt += " Attribute is defined as follows: "
+            prompt += " " + self.ATTRIBUTE_BACKGROUND
             prompt += attribute_context
 
         prompt += "\n\nOptions, in no particular order:\n"

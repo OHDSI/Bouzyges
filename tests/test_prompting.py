@@ -297,6 +297,27 @@ class SystemMessagePerTask(unittest.TestCase):
                     self.assertEqual(escape in text, has_escape)
 
 
+class AttributeDefinitionLabel(unittest.TestCase):
+    DEFINITION = "Frobnication is how a widget got bent."
+
+    def prompts(self, fmt, context):
+        yield fmt.form_attr_presence(
+            "term", "attribute", attribute_context=context
+        )
+        yield fmt.form_attr_value(
+            "term", "attribute", OPTIONS.values(), attribute_context=context
+        )
+
+    def test_definition_is_labelled_as_background(self):
+        for fmt in (VerbosePromptFormat(), OpenAIPromptFormat()):
+            labelled = fmt.ATTRIBUTE_BACKGROUND + self.DEFINITION
+            for prompt in self.prompts(fmt, self.DEFINITION):
+                with self.subTest(fmt=type(fmt).__name__):
+                    self.assertIn(labelled, text_of(prompt))
+            for prompt in self.prompts(fmt, None):
+                self.assertNotIn("Background only", text_of(prompt))
+
+
 class OpenAISystemMessage(unittest.TestCase):
     def test_only_the_first_message_is_a_system_one(self):
         prompt = OpenAIPromptFormat().form_attr_presence("term", "attribute")

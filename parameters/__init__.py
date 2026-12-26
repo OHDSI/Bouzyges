@@ -61,6 +61,10 @@ from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
     # NOTE: Hidden from the GUI: build attribute suggestions from routes of
     # upstream Hermes only, assuming `/mrcm-domain-attributes` not YET exists
     hermes_upstream_only: bool = False
+    # Give the LLM the Editorial Guide definition of the attribute asked about
+    editorial_guide: bool = True
+    # Guide tag to use instead of the one matching the SNOMED release
+    editorial_guide_tag: str | None = None
 
     @pydantic.model_validator(mode="before")
     @classmethod

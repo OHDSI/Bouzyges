@@ -101,6 +101,20 @@ Snowstorm version 10 with SNOMED International (July 2024 release) was tested. W
 - [Using Snowstorm with Docker](https://github.com/IHTSDO/snowstorm/blob/master/docs/using-docker.md)
 - [SNOMED International release in RF2 format](https://www.nlm.nih.gov/healthit/snomedct/international.html) (hosted by NLM)
 
+## SNOMED CT Editorial Guide
+
+Each question about an attribute carries the attribute's definition from the
+[SNOMED CT Editorial Guide](https://github.com/SNOMED-Documents/snomed-editorial-guide).
+The guide is downloaded from GitHub for the SNOMED release of your server and
+saved in `editorial_guide_cache/`. Available editions are checked on every run;
+if GitHub can not be reached, a saved copy is used.
+
+Two settings in the `api` section of the config file, also in the GUI:
+
+- `editorial_guide` (default `true`): set to `false` to ask without definitions.
+- `editorial_guide_tag`: use this guide tag instead of the one matching the
+  release.
+
 ## LLM interface
 
 Bouzyges relies on outputting LLM prompts and parsing their input; currently, three options are supported:
