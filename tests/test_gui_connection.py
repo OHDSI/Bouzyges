@@ -15,6 +15,8 @@ from bouzyges.snomed import SnowstormAPI
 
 try:
     import qasync
+
+    from bouzyges.gui import connection
 except ImportError:  # pragma: no cover
     qasync = None
 
@@ -93,6 +95,32 @@ class ModelTest(WindowTest):
         del os.environ["OPENAI_API_KEY"]
         asyncio.run(self.test.run())
         self.assertIn("OPENAI_API_KEY", self.test.status.text())
+
+
+class GuideTest(WindowTest):
+    def setUp(self):
+        super().setUp()
+        self.window = self.open_window()
+        self.test = self.window.guide.connection
+
+    def run_test(self, **listing) -> str:
+        with mock.patch.object(connection, "list_editions", **listing):
+            asyncio.run(self.test.run())
+        return self.test.status.text()
+
+    def test_editions_are_counted(self):
+        tags = {"2026-11-01", "2026-12-01", "draft"}
+        status = self.run_test(new=mock.AsyncMock(return_value=tags))
+        self.assertIn("2 editions, the newest is 2026-12-01", status)
+
+    def test_missing_tag(self):
+        self.window.guide.tag_input.setText("2020-01-01")
+        status = self.run_test(new=mock.AsyncMock(return_value={"2026-12-01"}))
+        self.assertIn("has no tag 2020-01-01", status)
+
+    def test_off_with_the_definitions(self):
+        self.window.guide.enabled.setChecked(False)
+        self.assertFalse(self.test.isEnabled())
 
 
 class SnomedTest(WindowTest):

@@ -291,6 +291,13 @@ async def _fetch_tags(
     return tags
 
 
+async def list_editions(
+    http_client: httpx2.AsyncClient, repository: str
+) -> set[str]:
+    """The tags of the guide repository; raise if it can not be reached."""
+    return await _fetch_tags(http_client, repository)
+
+
 async def _download(
     http_client: httpx2.AsyncClient, tag: str, repository: str
 ) -> dict[str, str]:

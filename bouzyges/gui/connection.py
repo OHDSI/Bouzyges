@@ -8,6 +8,7 @@ here they only get a time limit and a way to give up.
 import asyncio
 import contextlib
 import logging
+import re
 from collections.abc import Awaitable, Callable, Iterator
 
 import httpx2
@@ -18,6 +19,7 @@ from bouzyges.parameters import PARAMS, APIParameters, EnvironmentParameters
 from bouzyges.prompt import OpenAIPromptFormat
 from bouzyges.prompter import OpenAIAzurePrompter, OpenAIPrompter
 from bouzyges.snomed import AVAILABLE_SCHEMAS
+from bouzyges.snomed.editorial_guide import list_editions
 from bouzyges.utils.constants import AVAILABLE_SNOMED_SCHEMAS
 from bouzyges.utils.exceptions import BouzygesError
 from bouzyges.utils.logger import LOGGER
@@ -63,6 +65,24 @@ async def ping_snomed() -> str:
     if schema == "rf2":
         return "The release was loaded."
     return f"{AVAILABLE_SNOMED_SCHEMAS[schema]} answered."
+
+
+async def ping_guide() -> str:
+    repository = PARAMS.api.editorial_guide_repo
+    tag = PARAMS.api.editorial_guide_tag
+    async with httpx2.AsyncClient(timeout=httpx2.Timeout(60.0)) as client:
+        tags = await list_editions(client, repository)
+    if tag:
+        if tag not in tags:
+            raise BouzygesError(f"{repository} has no tag {tag}.")
+        return f"{repository} has the tag {tag}."
+    editions = [t for t in tags if re.fullmatch(r"\d{4}-\d{2}-\d{2}", t)]
+    if not editions:
+        raise BouzygesError(f"{repository} has no date-named tags.")
+    return (
+        f"{repository} has {len(editions)} editions, the newest is "
+        f"{max(editions)}."
+    )
 
 
 def _ping_model(params: APIParameters, env: EnvironmentParameters) -> str:
@@ -168,8 +188,8 @@ class ConnectionTest(QtWidgets.QWidget):
             outcome = f"\u2713 {await self._task}"
         except TimeoutError:
             outcome = (
-                f"No answer within {limit:g} s. Is the server running? The log "
-                "may say more."
+                f"No answer within {limit:g} s. Is the server running and "
+                "reachable? The log may say more."
             )
         except asyncio.CancelledError:
             if asyncio.current_task().cancelling():
