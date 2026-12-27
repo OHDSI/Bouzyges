@@ -434,5 +434,5 @@ class GuiConfigTest(CliTestCase):
         window = BouzygesWindow(loop=None)
         self.addCleanup(window.deleteLater)
         self.addCleanup(LOGGER.removeHandler, window.log_display)
-        self.assertEqual(window.output_dir.text(), "results")
-        self.assertEqual(window.input_file.text(), "terms.tsv")
+        self.assertEqual(window.output.dir_input.text(), "results")
+        self.assertEqual(window.inputs.file_input.text(), "terms.tsv")

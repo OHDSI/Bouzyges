@@ -5,52 +5,77 @@ import os
 import unittest
 from unittest import mock
 
-from bouzyges.parameters import PARAMS
-from bouzyges.utils.logger import LOGGER
+from gui_support import WindowTest
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from bouzyges.parameters import PARAMS
 
 try:
-    from PyQt6 import QtWidgets
-
     from bouzyges.core import Bouzyges
-    from bouzyges.gui import BouzygesWindow
 except ImportError:  # pragma: no cover
-    QtWidgets = None
+    Bouzyges = None
 
 
-@unittest.skipIf(QtWidgets is None, "PyQt6 is not installed")
-class RunTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(
-            []
-        )
-
+class RunTest(WindowTest):
     def setUp(self):
-        self.addCleanup(PARAMS.update, PARAMS.model_dump())
-        PARAMS.log.log_to_file = False
-        self.window = BouzygesWindow(loop=None)
-        self.addCleanup(self.window.deleteLater)
-        self.addCleanup(LOGGER.removeHandler, self.window.log_display)
+        super().setUp()
+        os.environ["OPENAI_API_KEY"] = "key"
+        self.window = self.open_window()
+        self.review = self.window.review
 
-    def run_job(self, **prepare) -> None:
-        async def click():
-            with mock.patch.object(Bouzyges, "prepare", **prepare):
-                await self.window.spin_bouzyges.__wrapped__(self.window)
+    def run_job(self, **prepare) -> mock.Mock:
+        with mock.patch.object(Bouzyges, "prepare", **prepare) as patched:
+            asyncio.run(self.review.run())
+        return patched
 
-        asyncio.run(click())
+    def assert_status(self, status: str):
+        self.assertTrue(self.review.run_button.isEnabled())
+        self.assertEqual(self.review.run_status.text(), f"Status: {status}")
 
     def test_failed_preparation_leaves_the_window_usable(self):
         self.run_job(side_effect=ValueError("no server"))
-        self.assertTrue(self.window.run_button.isEnabled())
-        self.assertEqual(self.window.run_status.text(), "Status: Error occured")
+        self.assert_status("Error occurred")
 
     def test_finished_run_leaves_the_window_usable(self):
         job = mock.Mock(run=mock.AsyncMock(return_value=True))
         self.run_job(new=mock.AsyncMock(return_value=job))
-        self.assertTrue(self.window.run_button.isEnabled())
-        self.assertEqual(self.window.run_status.text(), "Status: Finished")
+        self.assert_status("Finished")
+        self.assertTrue(self.window.inputs.isEnabled())
+
+    def test_run_with_failures_is_not_called_lost(self):
+        job = mock.Mock(run=mock.AsyncMock(return_value=False))
+        self.run_job(new=mock.AsyncMock(return_value=job))
+        self.assert_status("Finished with errors, see the log")
+
+    def test_changing_a_setting_forgets_the_last_outcome(self):
+        self.run_job(side_effect=ValueError("no server"))
+        self.window.model.model_input.setText("other-model")
+        self.assert_status("Ready")
+
+    def test_settings_are_locked_during_a_run(self):
+        seen = []
+
+        async def prepare(progress_callback):
+            seen.append(self.window.inputs.isEnabled())
+            seen.append(self.window.load_action.isEnabled())
+            seen.append(self.review.run_button.isEnabled())
+            self.window.go_to(0)
+            seen.append(self.window.stack.currentIndex())
+            raise ValueError("stop here")
+
+        self.run_job(new=prepare)
+        self.assertEqual(seen, [False, False, False, 0])
+
+    def test_invalid_settings_block_the_run(self):
+        PARAMS.read.file = "no such file"
+        prepare = self.run_job(new=mock.AsyncMock())
+        prepare.assert_not_called()
+        self.assertFalse(self.review.run_button.isEnabled())
+
+    def test_unwritable_log_file_is_reported(self):
+        PARAMS.log.log_to_file = True
+        with mock.patch("logging.FileHandler", side_effect=OSError("denied")):
+            self.run_job(new=mock.AsyncMock())
+        self.assert_status("Error occurred")
 
 
 if __name__ == "__main__":

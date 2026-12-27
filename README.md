@@ -97,7 +97,7 @@ uv tool install ".[gui]"   # the same, as a uv tool
 
 ## SNOMED CT
 
-Bouzyges gets SNOMED CT from a terminology server over REST, or reads an RF2 release itself. Three schemas are supported, chosen with `snomed_api_schema` in the config file or the "Schema" box in the GUI:
+Bouzyges gets SNOMED CT from a terminology server over REST, or reads an RF2 release itself. Three schemas are supported, chosen with `snomed_api_schema` in the config file or the "Source" box on the "SNOMED source" step of the GUI:
 
 - `snowstorm` (default endpoint `http://localhost:8080/`)
 - `hermes` (default endpoint `http://127.0.0.1:8090/`)
@@ -110,7 +110,7 @@ Set `snomed_url` in the config file, or the "Endpoint URL" field in the GUI, to 
 
 ### The `rf2` backend
 
-Install its optional dependencies with `uv sync --extra rf2` (with pip: `pip install rustworkx` on top of `requirements.txt`). Run with `uv run --extra rf2 bouzyges`, then choose "RF2" in the "Schema" box, or set in the config file:
+Install its optional dependencies with `uv sync --extra rf2` (with pip: `pip install rustworkx` on top of `requirements.txt`). Run with `uv run --extra rf2 bouzyges`, then choose "RF2 files" in the "Source" box, or set in the config file:
 
 ```yaml
 api:
@@ -138,7 +138,7 @@ The guide is downloaded from GitHub for the SNOMED release of your server and
 saved in `editorial_guide_cache/`, unless another directory is set. Available editions are checked on every run;
 if GitHub can not be reached after a few attempts, a saved copy is used.
 
-Five settings in the `api` section of the config file, all but `editorial_guide_repo` also in the GUI:
+Five settings in the `api` section of the config file, also in the GUI:
 
 - `editorial_guide` (default `true`): set to `false` to ask without definitions.
 - `editorial_guide_repo`: the GitHub repository of the guide, as `owner/name`,
@@ -166,7 +166,7 @@ Bouzyges relies on outputting LLM prompts and parsing their input; currently, th
 It is possible to implement additional API interfaces (e.g. to locally available models) by inheriting from `PromptFormat` class to generate prompts in the correct format and inheriting from `Prompter` to provide interface to send prompts to the LLM.
 
 ## `.env` file
-To avoid accidental exposure of API keys, we strongly recommend using [an `.env` file](https://hexdocs.pm/dotenvy/dotenv-file-format.html) to manage environment variables. Bouzyges will try to automatically load the `.env` file in the working directory using the [python-dotenv](https://pypi.org/project/python-dotenv/) library. You can also manully paste API keys in Bouzyges interface in `Edit > Override environment variables` menu.
+To avoid accidental exposure of API keys, we strongly recommend using [an `.env` file](https://hexdocs.pm/dotenvy/dotenv-file-format.html) to manage environment variables. Bouzyges will try to automatically load the `.env` file in the working directory using the [python-dotenv](https://pypi.org/project/python-dotenv/) library. In the GUI, `Edit > Environment variables` (also a button on the "Language model" step) takes the values, or loads them from a `.env` file of your choice; they are kept until you close it.
 
 Example content of the `.env` file:
 ```bash
@@ -217,9 +217,31 @@ Before any term is processed, the SNOMED server and the LLM API (by listing its 
 
 The list of models has to include `llm_model_id` (a name without a tag also matches its `:latest`), or the run does not start, and the error names what the server offers. An empty list only gives a warning, and so does Azure, which lists base models, while `llm_model_id` is a deployment name there. A deployment that does not exist is found out by the first questions, and the run is aborted with an error naming it.
 
+## Graphical interface
+
+The window walks through a run in seven steps, listed on the left:
+
+1. SNOMED source
+2. Editorial Guide
+3. Language model
+4. Input
+5. Output
+6. Advanced: concurrency, prompt repetition, timeout, cache and logging
+7. Review and run, with the progress
+
+The run log is shown under every step; "Toggle run log" (`Ctrl+L`, also in the View menu) hides it.
+
+The "Language model" step has an endpoint field for each prompter: "OpenAI endpoint" overrides `OPENAI_BASE_URL` (`openai_endpoint` in the config file) and "Azure OpenAI endpoint" overrides `AZURE_API_ENDPOINT` (`azure_endpoint`). Left empty, the variable is used.
+
+API keys are set in a dialog of their own: `Edit > Environment variables`.
+
+Move with "Next" and "Back", or choose any step in the list. A step is marked with "!" while something in it would stop a run; the reason is shown under the field and on the last step, and "Run" stays disabled until it is fixed. A tick marks a step you have seen that has nothing wrong. The marks check the settings only, not whether a server answers.
+
+The GUI offers the OpenAI and Azure prompters. Manual input (the `human` prompter) asks on the command line, so it needs `--headless`; a configuration that names it loads with a warning, and can not run until you choose another prompter.
+
 ## Configuration file
 
-All settings of a run are in one YAML file, apart from secrets: API keys come from the environment or the `.env` file. So do endpoints, unless the file sets them: `openai_endpoint` overrides `OPENAI_BASE_URL`, and `azure_endpoint` overrides `AZURE_API_ENDPOINT`. The GUI edits the same settings, and `File > Save configuration` and `Load configuration` write and read them. JSON files saved by earlier versions still load.
+All settings of a run are in one YAML file, apart from secrets: API keys come from the environment or the `.env` file. So do endpoints, unless the file sets them. The GUI edits the same settings, and `File > Save configuration` and `Load configuration` write and read them. JSON files saved by earlier versions still load.
 
 Any setting may be omitted and takes its default, and unknown settings are rejected. Relative paths are resolved against the current directory. `bouzyges --print-config` lists every setting with its default and a description. [`bouzyges/config.schema.json`](bouzyges/config.schema.json) is the JSON Schema of the file; editors with a YAML language server use it if the file starts with a line like:
 

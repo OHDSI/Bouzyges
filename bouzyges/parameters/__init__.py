@@ -138,6 +138,7 @@ Parameters that reflect the environment variables.
     OPENAI_API_KEY: str | None = None
     AZURE_API_KEY: str | None = None
     AZURE_API_ENDPOINT: str | None = None
+    OPENAI_BASE_URL: str | None = None
 
     def fill_from_env(self) -> None:
         """\
