@@ -2,7 +2,9 @@
 The messages that the OpenAI prompts are made of, with `{placeholders}` for
 what a question fills in.
 
-A placeholder is a name in braces. Any other braces are ordinary text.
+A placeholder is a name in braces. Any other braces are ordinary text. A
+message marked `only_if_filled` is sent only when every placeholder of it has a
+value; the mark itself is never sent.
 """
 
 import re
@@ -15,11 +17,12 @@ from bouzyges.prompt.base import PromptFormat
 
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
 # Renders as nothing when an answer may not be refused, together with the space
-# before it. Being part of the instructions, it does not by itself make a
-# message optional
+# before it
 _ESCAPE = "escape_instruction"
+# The one key of a template message that is not of the openai library
+ONLY_IF_FILLED = "only_if_filled"
 
-Template = Sequence[ChatCompletionMessageParam]
+Template = Sequence[Mapping[str, Any]]
 
 
 def _system(content: str) -> ChatCompletionMessageParam:
@@ -28,6 +31,10 @@ def _system(content: str) -> ChatCompletionMessageParam:
 
 def _user(content: str) -> ChatCompletionMessageParam:
     return {"role": "user", "content": content}
+
+
+def _optional(content: str) -> Mapping[str, Any]:
+    return {**_user(content), ONLY_IF_FILLED: True}
 
 
 def _instructions(multiple_choice: bool) -> ChatCompletionMessageParam:
@@ -48,10 +55,10 @@ def _instructions(multiple_choice: bool) -> ChatCompletionMessageParam:
     )
 
 
-_TERM_CONTEXT = _user(
+_TERM_CONTEXT = _optional(
     "Following information is provided about the term: {term_context}"
 )
-_ATTRIBUTE_CONTEXT = _user(
+_ATTRIBUTE_CONTEXT = _optional(
     PromptFormat.ATTRIBUTE_BACKGROUND + "{attribute_context}"
 )
 _OPTIONS = _user("Options, in no particular order:\n{options}")
@@ -97,7 +104,7 @@ DEFAULT_TEMPLATES: dict[str, Template] = {
         _instructions(False),
         _user(PromptFormat.subsumption_question("{term}", "{supertype}")),
         _TERM_CONTEXT,
-        _user(
+        _optional(
             "Following information is provided about the concept: "
             "{supertype_context}"
         ),
@@ -134,24 +141,22 @@ def render(
     template: Template, values: Mapping[str, str]
 ) -> tuple[ChatCompletionMessageParam, ...]:
     """\
-Fill the placeholders in. A message whose placeholders all turn out empty is
-left out; one without placeholders is always kept.
+Fill the placeholders in, and leave out the messages marked `only_if_filled`
+that have an empty one.
 """
     messages = []
     for message in template:
+        message = dict(message)
+        optional = message.pop(ONLY_IF_FILLED, False)
         names: set[str] = set()
-        texts: list[str] = []
 
         def fill(text: str) -> str:
             names.update(PLACEHOLDER.findall(text))
             if not values.get(_ESCAPE):
                 text = re.sub(rf" ?\{{{_ESCAPE}\}}", "", text)
-            text = PLACEHOLDER.sub(lambda m: values.get(m[1], m[0]), text)
-            texts.append(text)
-            return text
+            return PLACEHOLDER.sub(lambda m: values.get(m[1], m[0]), text)
 
         filled = map_strings(message, fill)
-        empty = bool(names) and not any(values.get(name) for name in names)
-        if not empty or (names == {_ESCAPE} and any(map(str.strip, texts))):
+        if not optional or all(values.get(name) for name in names):
             messages.append(filled)
     return tuple(messages)

@@ -12,7 +12,11 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 from bouzyges.parameters import PARAMS, PromptParameters, WordParameters
 from bouzyges.prompt import OpenAIPromptFormat, Prompt
 from bouzyges.prompt.base import Words
-from bouzyges.prompt.templates import DEFAULT_TEMPLATES, PLACEHOLDER
+from bouzyges.prompt.templates import (
+    DEFAULT_TEMPLATES,
+    ONLY_IF_FILLED,
+    PLACEHOLDER,
+)
 from bouzyges.prompt.validation import (
     LABELS,
     ROLES,
@@ -296,25 +300,31 @@ class JsonTab(TemplateTab):
 
 
 class Cell(QtWidgets.QFrame):
-    """A message: its role and its text."""
+    """A message: its role, its text and whether it is optional."""
 
     changed = QtCore.pyqtSignal()
     removed = QtCore.pyqtSignal()
 
-    def __init__(self, role: str, content: str, first: bool) -> None:
+    def __init__(self, message: dict, first: bool) -> None:
         super().__init__()
         self.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
         self.role = QtWidgets.QComboBox()
         self.role.addItems(BLOCK_ROLES)
-        self.role.setCurrentText(role)
+        self.role.setCurrentText(message["role"])
         self.role.setEnabled(not first)
         self.remove_button = QtWidgets.QPushButton("Remove")
         self.remove_button.setEnabled(not first)
-        self.content = _editor(content)
+        self.optional = QtWidgets.QCheckBox("Only if filled")
+        self.optional.setToolTip(
+            "Send this message only when every placeholder in it has a value."
+        )
+        self.optional.setChecked(message.get(ONLY_IF_FILLED, False))
+        self.content = _editor(message["content"])
         self.content.setMinimumHeight(90)
 
         top = QtWidgets.QHBoxLayout()
         top.addWidget(self.role)
+        top.addWidget(self.optional)
         top.addStretch()
         top.addWidget(self.remove_button)
         layout = QtWidgets.QVBoxLayout(self)
@@ -323,13 +333,17 @@ class Cell(QtWidgets.QFrame):
 
         self.role.currentIndexChanged.connect(self.changed)
         self.content.textChanged.connect(self.changed)
+        self.optional.toggled.connect(self.changed)
         self.remove_button.clicked.connect(self.removed)
 
     def message(self) -> dict:
-        return {
+        message = {
             "role": self.role.currentText(),
             "content": self.content.toPlainText(),
         }
+        if self.optional.isChecked():
+            message[ONLY_IF_FILLED] = True
+        return message
 
 
 def fits_cells(template: Any) -> bool:
@@ -338,7 +352,8 @@ def fits_cells(template: Any) -> bool:
         and bool(template)
         and all(
             isinstance(message, dict)
-            and message.keys() == {"role", "content"}
+            and message.keys() - {ONLY_IF_FILLED} == {"role", "content"}
+            and isinstance(message.get(ONLY_IF_FILLED, False), bool)
             and message["role"] in BLOCK_ROLES
             and isinstance(message["content"], str)
             for message in template
@@ -378,10 +393,10 @@ class BlocksTab(TemplateTab):
         self.add_button.setHidden(not fits)
         if fits:
             for message in template:
-                self._append(message["role"], message["content"])
+                self._append(message)
 
-    def _append(self, role: str, content: str) -> None:
-        cell = Cell(role, content, first=not self.cells)
+    def _append(self, message: dict) -> None:
+        cell = Cell(message, first=not self.cells)
         cell.changed.connect(self.changed)
         cell.removed.connect(lambda: self.remove(cell))
         self.cell_layout.insertWidget(len(self.cells), cell)
@@ -394,7 +409,7 @@ class BlocksTab(TemplateTab):
         cell.deleteLater()
 
     def add(self) -> None:
-        self._append("user", "")
+        self._append({"role": "user", "content": ""})
         self.changed.emit()
 
     def remove(self, cell: Cell) -> None:

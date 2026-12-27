@@ -165,7 +165,9 @@ The instruction that allows to refuse every option. It must contain {none}
 class PromptParameters(_CustomText):
     """\
 Prompts of the "openai" and "azure" prompters that replace the default ones,
-each a list of chat messages as the OpenAI API takes them. Null is the default.
+each a list of chat messages as the OpenAI API takes them. A message with
+`only_if_filled: true` is sent only when every placeholder of it has a value.
+Null is the default.
 The "human" prompter ignores them.
 """
 

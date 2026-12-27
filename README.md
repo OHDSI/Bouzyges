@@ -271,7 +271,7 @@ Replaces the prompts of the OpenAI and Azure prompters; the `human` prompter ign
 | `subsumption` | `{term}` `{supertype}` `{term_context}` `{supertype_context}` `{yes}` `{no}` |
 | `note_compression` | `{section}` |
 
-A message is left out if all of its placeholders are empty for a question. `{escape_instruction}` is empty where an answer may not be refused, but on its own does not leave out the instructions around it.
+Every message is sent, unless it is marked `only_if_filled: true` ("Only if filled" on a cell): such a message is left out when any of its placeholders is empty for a question. By default these are the messages with `{term_context}`, `{attribute_context}` and `{supertype_context}`, which are optional information. The mark is not sent to the model. `{escape_instruction}` is empty where an answer may not be refused.
 
 `words` sets the answers that are looked for, `aye`, `nay` and `none` (written `[AYE]`, `[NAY]` and `[NONE]` in prompts, where `{yes}`, `{no}` and `{none}` stand for them), the `escape_instruction`, which must contain `{none}`, and the `none_of_the_above` text of the list of options. In YAML, quote texts with braces:
 

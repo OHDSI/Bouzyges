@@ -109,20 +109,49 @@ class Rendering(unittest.TestCase):
         self.assertIn("word [ZILCH].", choice.prompt_message[0]["content"])
         self.assertIn(" - [ZILCH]: None", choice.prompt_message[-1]["content"])
 
-    def test_messages_with_only_empty_placeholders_are_left_out(self):
+    def test_marked_messages_need_every_placeholder_filled(self):
+        def marked(content):
+            return {"role": "user", "content": content, "only_if_filled": True}
+
         template = [
             {"role": "system", "content": "{escape_instruction}"},
             {"role": "user", "content": "{term_context}"},
-            {"role": "user", "content": "Fixed"},
-            {"role": "user", "content": "{term}{options}"},
+            marked("{term} {term_context}"),
+            marked("Fixed"),
+            marked("{term}{options}"),
         ]
+        self.assertEqual(check_template("supertype", template), [])
         fmt = OpenAIPromptFormat(custom(supertype=template))
         prompt = fmt.form_supertype("t", ["A"], allow_escape=False)
         self.assertEqual(
-            [m["content"] for m in prompt.prompt_message],
-            ["Fixed", "t - [A]\n"],
+            list(prompt.prompt_message),
+            [
+                {"role": "system", "content": ""},
+                {"role": "user", "content": ""},
+                {"role": "user", "content": "Fixed"},
+                {"role": "user", "content": "t - [A]\n"},
+            ],
         )
-        self.assertEqual(len(fmt.form_supertype("t", ["A"]).prompt_message), 3)
+        filled = fmt.form_supertype("t", ["A"], term_context="c")
+        self.assertEqual(len(filled.prompt_message), 5)
+        self.assertEqual(filled.prompt_message[2]["content"], "t c")
+
+    def test_term_without_context_gets_no_context_message(self):
+        fmt = OpenAIPromptFormat()
+        for context in (None, ""):
+            with self.subTest(context=context):
+                without = fmt.form_supertype("t", ["A"], term_context=context)
+                with_context = fmt.form_supertype("t", ["A"], term_context="c")
+                extra = list(with_context.prompt_message)
+                self.assertIn("about the term: c", extra.pop(2)["content"])
+                self.assertEqual(list(without.prompt_message), extra)
+
+    def test_mark_must_be_true_or_false(self):
+        message = {**SECTION, "only_if_filled": "yes"}
+        self.assertEqual(
+            check_template("note_compression", [message]),
+            ["Message 1: only_if_filled must be true or false."],
+        )
 
     def test_content_parts_are_filled(self):
         part = {"type": "text", "text": "{section}"}

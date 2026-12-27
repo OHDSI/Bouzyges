@@ -274,7 +274,7 @@
     },
     "PromptParameters": {
       "additionalProperties": false,
-      "description": "Prompts of the \"openai\" and \"azure\" prompters that replace the default ones,\neach a list of chat messages as the OpenAI API takes them. Null is the default.\nThe \"human\" prompter ignores them.",
+      "description": "Prompts of the \"openai\" and \"azure\" prompters that replace the default ones,\neach a list of chat messages as the OpenAI API takes them. A message with\n`only_if_filled: true` is sent only when every placeholder of it has a value.\nNull is the default.\nThe \"human\" prompter ignores them.",
       "properties": {
         "supertype": {
           "anyOf": [

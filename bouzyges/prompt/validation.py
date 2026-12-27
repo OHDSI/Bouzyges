@@ -14,6 +14,7 @@ from bouzyges.parameters import PromptParameters, WordParameters
 from bouzyges.prompt.base import Words
 from bouzyges.prompt.templates import (
     DEFAULT_TEMPLATES,
+    ONLY_IF_FILLED,
     PLACEHOLDER,
     map_strings,
 )
@@ -62,10 +63,16 @@ def _exhaust(value: Any) -> None:
 
 
 def check_message(message: Any) -> list[str]:
-    """Why the library's types do not allow the message."""
+    """\
+Why the library's types do not allow the message, apart from the
+`only_if_filled` mark, which must be true or false.
+"""
     role = message.get("role") if isinstance(message, dict) else None
     if not isinstance(role, str) or role not in _MESSAGE_TYPES:
         return [f"a message needs a role, one of {', '.join(ROLES)}."]
+    message = dict(message)
+    if not isinstance(message.pop(ONLY_IF_FILLED, False), bool):
+        return [f"{ONLY_IF_FILLED} must be true or false."]
     try:
         _exhaust(_MESSAGE_TYPES[role].validate_python(message, extra="forbid"))
     except pydantic.ValidationError as e:

@@ -68,6 +68,19 @@ class PromptEditorTest(WindowTest):
         tab.cells[-1].remove_button.click()
         self.assertEqual(len(tab.cells), 2)
 
+    def test_optional_cells(self):
+        tab = self.editor("blocks").templates["supertype"]
+        self.assertEqual(
+            [cell.optional.isChecked() for cell in tab.cells],
+            [False, False, True, False],
+        )
+        editor = self.editor("blocks")
+        editor.templates["supertype"].cells[1].optional.setChecked(True)
+        editor.accept()
+        self.assertIs(PARAMS.prompts.supertype[1]["only_if_filled"], True)
+        tab = self.editor("blocks").templates["supertype"]
+        self.assertTrue(tab.cells[1].optional.isChecked())
+
     def test_what_cells_can_not_show_is_kept(self):
         PARAMS.prompts = PromptParameters(note_compression=PARTS)
         editor = self.editor("blocks")
