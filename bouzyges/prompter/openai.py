@@ -293,8 +293,13 @@ A prompter that interfaces with the OpenAI API using Azure.
     DEFAULT_VERSION = "2024-06-01"
 
     def _init_client(
-        self, http_client: httpx2.AsyncClient, api_key: str, azure_endpoint: str
+        self,
+        http_client: httpx2.AsyncClient,
+        api_key: str,
+        azure_endpoint: str,
+        **kwargs,
     ):
+        _ = kwargs  # Settings of the base classes, passed along
         self.logger.info("Initializing the Azure API client...")
         self._client = openai.AsyncAzureOpenAI(
             api_key=api_key,
