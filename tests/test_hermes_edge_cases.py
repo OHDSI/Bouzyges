@@ -216,9 +216,8 @@ class TestRouting(HermesCase):
                 raise httpx2.ConnectError("refused", request=request)
             return httpx2.Response(200, json={"version": "1", "releases": []})
 
-        self.assertTrue(
-            await self.make_api(FakeHermes({"status": flaky})).ping()
-        )
+        # Not ping, which gives up sooner
+        await self.make_api(FakeHermes({"status": flaky})).get_release_date()
         self.assertEqual(len(attempts), 3)
 
     async def test_error_status_raises_with_response(self):

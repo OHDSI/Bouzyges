@@ -26,6 +26,8 @@ from bouzyges.utils.decorators import (
     SNOMED_RETRIES,
     TRANSIENT_STATUSES,
     bounded_retry,
+    fail_fast,
+    request_timeout,
 )
 from bouzyges.parameters import PARAMS
 from bouzyges.utils.exceptions import SnomedRequestError
@@ -141,7 +143,9 @@ and raises an exception on non-200 responses.
 
     @bounded_retry(SNOMED_RETRIES)
     async def _get_with_retries(self, *args, **kwargs) -> httpx2.Response:
-        response = await self.async_client.get(*args, **kwargs, timeout=120)
+        response = await self.async_client.get(
+            *args, **kwargs, timeout=request_timeout(120)
+        )
         if response.status_code in TRANSIENT_STATUSES:
             raise SnomedRequestError(
                 f"SNOMED server returned {response.status_code} status code",
@@ -152,7 +156,8 @@ and raises an exception on non-200 responses.
 
     async def ping(self) -> bool:
         self.logger.debug("Getting Hermes status")
-        status = (await self._get("status")).json()
+        with fail_fast():
+            status = (await self._get("status")).json()
         self.logger.info(
             f"Hermes {status['version']}: " + "; ".join(status["releases"])
         )

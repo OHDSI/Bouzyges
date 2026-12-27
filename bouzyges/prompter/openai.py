@@ -13,7 +13,9 @@ from bouzyges.utils.logger import LOGGER
 from bouzyges.utils.types import EscapeHatch
 from bouzyges.utils.decorators import (
     LLM_RETRIES,
+    PING_TIMEOUT,
     bounded_retry,
+    fail_fast,
 )
 
 from .base import Prompter
@@ -128,13 +130,18 @@ A prompter that interfaces with the OpenAI API using.
         )
         self._ping_headers = {}
 
+    @bounded_retry(LLM_RETRIES, is_transient_api_error)
+    async def _list_models(self):
+        return await self._client.models.list(
+            extra_headers=self._ping_headers, timeout=PING_TIMEOUT
+        )
+
     async def _ping(self):
         try:
-            return await self._client.models.list(
-                extra_headers=self._ping_headers, timeout=5
-            )
+            with fail_fast():
+                return await self._list_models()
         except Exception as e:
-            self.logger.warning(f"Connection timed out: {e}", exc_info=e)
+            self.logger.warning(f"Connection failed: {e}", exc_info=e)
             raise
 
     def ping(self) -> bool:
@@ -142,26 +149,66 @@ A prompter that interfaces with the OpenAI API using.
         # Ping by retrieving the list of models
         try:
             models = asyncio.run(self._ping())
+            self._check_model(models)
+            return True
         except Exception as e:
             self.logger.warning(f"API is not available: {e}")
             return False
 
-        response: dict = models.model_dump()
-        success = response.get("data", []) != []
-        if success:
-            self.logger.info("API is available")
-            self.logger.debug(
-                f"Models: {json.dumps(response['data'], indent=2)}"
-            )
-            if not any(self._model_id == obj["id"] for obj in response["data"]):
-                self.logger.warning(
-                    f"'{self._model_id}' is not present in the API response!"
-                )
-                return False
-            return True
+    async def check_connection(self) -> None:
+        """\
+Raise if the endpoint can not serve a run: it is unreachable, is not this API,
+turns the credentials down, or does not offer the model. Where that can not be
+told, as from an empty list, only warn.
+"""
+        self.logger.info("Checking the connection to the OpenAI API...")
+        not_a_list = (
+            "The endpoint did not list its models: is it an "
+            "OpenAI-compatible API?"
+        )
+        try:
+            models = await self._ping()
+            if not isinstance(getattr(models, "data", None), list):
+                raise PrompterInitError(not_a_list)
+            self._check_model(models)
+        except openai.APIStatusError as e:
+            status = e.status_code
+            if status not in (401, 403, 404) and status < 500:
+                return  # The server is there, leave it to the run
+            raise PrompterInitError(f"API is not available: {e}") from e
+        except openai.APIError as e:
+            raise PrompterInitError(f"API is not available: {e}") from e
+        except (AttributeError, KeyError, TypeError, ValueError) as e:
+            # What a reply of some other shape or format raises
+            raise PrompterInitError(not_a_list) from e
 
-        self.logger.warning("API is not available")
-        return False
+    def _check_model(self, models) -> None:
+        """\
+Raise if the server lists models, but not the configured one.
+"""
+        data = models.model_dump()["data"]
+        self.logger.info("API is available")
+        self.logger.debug(f"Models: {json.dumps(data, indent=2)}")
+        offered = [obj["id"] for obj in data]
+        if not offered:
+            self.logger.warning(
+                f"The API listed no models, so '{self._model_id}' can not be "
+                "checked"
+            )
+            return
+        # Ollama lists the tag that a name without one stands for
+        if {self._model_id, f"{self._model_id}:latest"} & set(offered):
+            return
+        self._model_not_listed(offered)
+
+    def _model_not_listed(self, offered: list[str]) -> None:
+        raise PrompterInitError(
+            f"The server does not offer the model '{self._model_id}'. It "
+            f"offers: {', '.join(sorted(offered))}"
+        )
+
+    def _describe_api_error(self, error: openai.APIError) -> str:
+        return f"Failed to get a response from the API: {error}"
 
     async def _prompt_bool_answer(
         self, prompt: Prompt, record_attempt: int
@@ -247,9 +294,7 @@ A prompter that interfaces with the OpenAI API using.
             )
         except openai.APIError as e:
             self.logger.error(f"API error: {e}", exc_info=e)
-            raise PrompterError(
-                f"Failed to get a response from the API: {e}"
-            ) from e
+            raise PrompterError(self._describe_api_error(e)) from e
 
         response_message = brain_answer.choices[0].message.content
         if self._estimation_encoding:
@@ -359,3 +404,19 @@ A prompter that interfaces with the OpenAI API using Azure.
             max_retries=0,  # Retries are our own, to count and bound them
         )
         self._ping_headers = {"api-key": self._client.api_key}
+
+    # Azure lists base models, while completions name a deployment
+    def _model_not_listed(self, offered: list[str]) -> None:
+        self.logger.warning(
+            f"Can not tell whether the deployment '{self._model_id}' exists: "
+            "Azure lists base models, not deployments"
+        )
+
+    def _describe_api_error(self, error: openai.APIError) -> str:
+        if getattr(error, "code", None) != "DeploymentNotFound":
+            return super()._describe_api_error(error)
+        return (
+            f"Azure has no deployment named '{self._model_id}'. For Azure, "
+            "llm_model_id is the name of your deployment, not of the model: "
+            f"{error}"
+        )

@@ -183,6 +183,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
 
             case _:
                 raise ValueError("Invalid prompter option")
+        await prompter.check_connection()
         prep_dict["prompter"] = prompter
         logger.info("PROMPTER INITIALIZED")
         ready_callback()

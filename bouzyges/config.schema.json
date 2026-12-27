@@ -49,7 +49,7 @@
         },
         "llm_model_id": {
           "default": "gpt-4o-mini",
-          "description": "Model, or Azure deployment, to ask",
+          "description": "Model to ask. For Azure, the name of your deployment, not of the model",
           "title": "Llm Model Id",
           "type": "string"
         },

@@ -1,13 +1,18 @@
 """Bounds of the retries around every request."""
 
+import asyncio
 import datetime
 import email.utils
+import os
 import unittest
 from unittest import mock
 
 import httpx2
 import openai
 
+from bouzyges.parameters import APIParameters
+from bouzyges.prompt import OpenAIPromptFormat, Prompt
+from bouzyges.prompter import OpenAIAzurePrompter, OpenAIPrompter
 from bouzyges.prompter.openai import is_transient_api_error
 from bouzyges.snomed import HermesAPI, SnowstormAPI
 from bouzyges.utils.decorators import (
@@ -17,7 +22,12 @@ from bouzyges.utils.decorators import (
     bounded_retry,
     is_transient_request_error,
 )
-from bouzyges.utils.exceptions import SnomedRequestError
+from bouzyges.utils.logger import LOGGER
+from bouzyges.utils.exceptions import (
+    PrompterError,
+    PrompterInitError,
+    SnomedRequestError,
+)
 
 
 def status_error(status: int, **headers: str) -> SnomedRequestError:
@@ -152,9 +162,170 @@ class TestBoundedRetry(unittest.IsolatedAsyncioTestCase):
                         await api._get("version")
                 self.assertEqual(len(seen), 12)
 
+    async def test_pings_give_up_soon(self):
+        for backend in (SnowstormAPI, HermesAPI):
+            with self.subTest(backend=backend.__name__):
+                seen = []
+
+                def down(request, seen=seen):
+                    seen.append(request)
+                    raise httpx2.ConnectError("down", request=request)
+
+                transport = httpx2.MockTransport(down)
+                async with httpx2.AsyncClient(transport=transport) as client:
+                    api = backend("http://server.test/", client)
+                    with self.assertRaises(httpx2.ConnectError):
+                        await api.ping()
+                self.assertEqual(len(seen), 2)
+                self.assertEqual(seen[0].extensions["timeout"]["connect"], 5)
+
+    async def test_slow_server_has_a_minute_to_answer_each_check(self):
+        for backend in (SnowstormAPI, HermesAPI):
+            with self.subTest(backend=backend.__name__):
+                seen = []
+
+                def hung(request, seen=seen):
+                    seen.append(request)
+                    self.clock += request.extensions["timeout"]["read"]
+                    raise httpx2.ReadTimeout("slow", request=request)
+
+                transport = httpx2.MockTransport(hung)
+                async with httpx2.AsyncClient(transport=transport) as client:
+                    api = backend("http://server.test/", client)
+                    with self.assertRaises(httpx2.ReadTimeout):
+                        await api.ping()
+                timeouts = [r.extensions["timeout"] for r in seen]
+                self.assertEqual(
+                    [(t["connect"], t["read"]) for t in timeouts],
+                    [(5, 60), (5, 60)],
+                )
+
     def test_transient_statuses(self):
         for status in (408, 429, 500, 502, 503, 504):
             self.assertTrue(is_transient_request_error(status_error(status)))
+
+
+class TestCheckConnection(unittest.IsolatedAsyncioTestCase):
+    MODEL = {"id": "listed", "object": "model"}
+    LIST = {"object": "list", "data": [MODEL]}
+
+    def setUp(self):
+        self.clock = 0.0
+
+        async def sleep(seconds):
+            self.clock += seconds
+
+        for patch in (
+            mock.patch("asyncio.sleep", sleep),
+            mock.patch("time.monotonic", lambda: self.clock),
+            mock.patch.dict(os.environ, {"OPENAI_API_KEY": "key"}),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def prompter(self, answer, model="listed", cls=OpenAIPrompter, **kwargs):
+        client = httpx2.AsyncClient(transport=httpx2.MockTransport(answer))
+        self.addAsyncCleanup(client.aclose)
+        return cls(
+            api_parameters=APIParameters(cache_db=None),
+            prompt_format=OpenAIPromptFormat(),
+            http_client=client,
+            model=model,
+            **kwargs,
+        )
+
+    async def check(self, answer, **kwargs) -> None:
+        await self.prompter(answer, **kwargs).check_connection()
+
+    def listing(self, *ids: str):
+        data = [{"id": i, "object": "model"} for i in ids]
+        return lambda request: httpx2.Response(
+            200, json={"object": "list", "data": data}
+        )
+
+    async def test_model_the_server_does_not_offer(self):
+        with self.assertRaisesRegex(
+            PrompterInitError, "'absent'.*first, second"
+        ):
+            await self.check(self.listing("first", "second"), model="absent")
+
+    async def test_untagged_name_of_a_latest_model(self):
+        await self.check(self.listing("llama:latest"), model="llama")
+
+    async def test_azure_deployment_is_only_warned_about(self):
+        with self.assertLogs(LOGGER, "WARNING") as logs:
+            await self.check(
+                self.listing("base-model"),
+                model="deployment",
+                cls=OpenAIAzurePrompter,
+                api_key="key",
+                azure_endpoint="https://azure.test/",
+            )
+        self.assertIn("'deployment'", "".join(logs.output))
+
+    def azure(self, answer, model="my-deployment"):
+        return self.prompter(
+            answer,
+            model=model,
+            cls=OpenAIAzurePrompter,
+            api_key="key",
+            azure_endpoint="https://azure.test/",
+        )
+
+    async def test_azure_warning_says_that_deployments_are_not_listed(self):
+        prompter = self.azure(self.listing("base-model"))
+        with self.assertLogs(LOGGER, "WARNING") as logs:
+            await prompter.check_connection()
+        self.assertIn("deployment 'my-deployment'", "".join(logs.output))
+        self.assertIn("base models", "".join(logs.output))
+        self.assertTrue(await asyncio.to_thread(prompter.ping))
+
+    async def test_missing_azure_deployment_is_named(self):
+        body = {"error": {"code": "DeploymentNotFound", "message": "gone"}}
+        prompter = self.azure(lambda r: httpx2.Response(404, json=body))
+        with self.assertRaisesRegex(
+            PrompterError,
+            "no deployment named 'my-deployment'.*llm_model_id",
+        ):
+            await prompter._prompt_answer(Prompt(()), str, 1)
+
+    async def test_empty_list_is_only_warned_about(self):
+        with self.assertLogs(LOGGER, "WARNING") as logs:
+            await self.check(self.listing())
+        self.assertIn("listed no models", "".join(logs.output))
+        self.assertNotIn("not available", "".join(logs.output))
+
+    async def test_ping_agrees_with_the_check(self):
+        for ids, expected in (
+            (("listed",), True),
+            ((), True),
+            (("other",), False),
+        ):
+            with self.subTest(ids=ids):
+                prompter = self.prompter(self.listing(*ids))
+                # ping runs an event loop of its own
+                self.assertIs(await asyncio.to_thread(prompter.ping), expected)
+
+    async def test_reply_that_is_no_list_of_models(self):
+        for body in ([self.MODEL], "models", {"data": ["listed"]}, {}):
+            with self.subTest(body=body):
+                with self.assertRaisesRegex(PrompterInitError, "list"):
+                    await self.check(
+                        lambda r, body=body: httpx2.Response(200, json=body)
+                    )
+
+    async def test_loading_server_is_waited_for(self):
+        def loading(request):
+            if self.clock < 120:
+                return httpx2.Response(503)
+            return httpx2.Response(200, json=self.LIST)
+
+        await self.check(loading)
+
+    async def test_server_that_stays_unavailable_is_given_up(self):
+        with self.assertRaises(PrompterInitError):
+            await self.check(lambda request: httpx2.Response(503))
+        self.assertTrue(120 < self.clock <= 300, self.clock)
 
 
 if __name__ == "__main__":

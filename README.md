@@ -156,7 +156,7 @@ Bouzyges relies on outputting LLM prompts and parsing their input; currently, th
 
 - Manual input: the user is prompted to input the desired LLM prompt and is expected to provide the input manually. This can be used to debug the script or test different LLMs interactively.
 - [OpenAI](https://platform.openai.com/docs/api-reference/introduction): to use this API, you will need to ensure that a valid `OPENAI_API_KEY` is set either as environment variable or (recommended) in `env` file (see below). You can also set environment variables in Bouzyges GUI.
-- Azure: [Azure OpenAI](https://platform.openai.com/docs/libraries/azure-openai-libraries) API is also supported. To use this API, you will need to provide the API information either an by explicitly setting environment variables or (preferred way) inside `.env` file.
+- Azure: [Azure OpenAI](https://platform.openai.com/docs/libraries/azure-openai-libraries) API is also supported. To use this API, you will need to provide the API information either an by explicitly setting environment variables or (preferred way) inside `.env` file. With Azure, the `llm_model_id` setting ("Model ID" in the GUI) takes the name of your deployment, not of the model it serves.
 
 
 ### Implementing new interfaces
@@ -202,6 +202,10 @@ uv run bouzyges --print-config > run.yaml      # a config with every default
 - `2` if the command line, the `--env` file or the config file is wrong.
 
 A request that fails for a passing reason (no connection, timeout, throttling, server error) is retried with growing pauses, honouring `Retry-After`: at most 12 attempts, none started later than 10 minutes after the first, with pauses of up to a minute (at least 10 s when throttled). An LLM answer that does not come within `request_timeout` is asked for again with twice the time, up to 6 times and 10 minutes, so a slow local model is waited for. Bad credentials, exhausted quota and invalid requests are not retried. A job deadline, if you need one, is for your scheduler to set.
+
+Before any term is processed, the SNOMED server and the LLM API (by listing its models) are checked. These checks try only twice, so a wrong endpoint or a rejected key ends the run within seconds. A server that accepts the connection has 60 s to answer each try. A server that answers `503`, as one still loading a model does, is waited for up to 5 minutes.
+
+The list of models has to include `llm_model_id` (a name without a tag also matches its `:latest`), or the run does not start, and the error names what the server offers. An empty list only gives a warning, and so does Azure, which lists base models, while `llm_model_id` is a deployment name there. A deployment that does not exist is found out by the first questions, which fail with an error naming it.
 
 ## Configuration file
 

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.util import find_spec
@@ -46,7 +47,21 @@ class FakeLLM(BaseHTTPRequestHandler):
 
     keys: list[str] = []
     status = 200
+    models_status = 200
+    models_body: str | None = None  # Instead of the list of models
     report_usage = True
+
+    def do_GET(self):
+        model = {"id": "gpt-4o-mini", "object": "model"}
+        body = self.models_body or json.dumps(
+            {"object": "list", "data": [model]}
+        )
+        body = body.encode()
+        self.send_response(self.models_status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         length = int(self.headers["Content-Length"])
@@ -180,7 +195,9 @@ class HeadlessRunTest(CliTestCase):
         self.addCleanup(server.shutdown)
         FakeLLM.keys = []
         FakeLLM.status = 200
+        FakeLLM.models_status = 200
         FakeLLM.report_usage = True
+        FakeLLM.models_body = None
 
         self.write(
             "terms.tsv", '"code"\t"term"\t"vocab"\n"1"\t"Sore bellows"\t"x"\n'
@@ -244,11 +261,40 @@ class HeadlessRunTest(CliTestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Could not complete the run", self.logs()[0].read_text())
 
+    def assert_fails_fast(self, message: str) -> None:
+        start = time.monotonic()
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(message, result.stderr)
+        self.assertLess(time.monotonic() - start, 30)
+        self.assertNotIn("Run: ", result.stderr)
+
+    def test_unreachable_llm(self):
+        self.config["api"]["openai_endpoint"] = "http://127.0.0.1:1/v1"
+        self.assert_fails_fast("API is not available")
+
+    def test_bad_credentials(self):
+        FakeLLM.models_status = 401
+        self.assert_fails_fast("API is not available")
+        self.assertEqual(FakeLLM.keys, [])
+
+    def test_unreachable_snomed_server(self):
+        for schema in ("snowstorm", "hermes"):
+            with self.subTest(schema=schema):
+                self.config["api"]["snomed_api_schema"] = schema
+                self.config["api"]["snomed_url"] = "http://127.0.0.1:1/"
+                self.assert_fails_fast("Could not connect to SNOMED server")
+
     def test_failed_run(self):
         FakeLLM.status = 400  # not retried
         result = self.headless(OPENAI_API_KEY="key")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("The run failed", result.stderr)
+
+    def test_wrong_model_name(self):
+        self.config["api"]["llm_model_id"] = "no-such-model"
+        self.assert_fails_fast("does not offer the model 'no-such-model'")
+        self.assertEqual(FakeLLM.keys, [])
 
 
 @unittest.skipIf(QtWidgets is None, "PyQt6 is not installed")
