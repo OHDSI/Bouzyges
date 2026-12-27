@@ -114,9 +114,17 @@ Main logic host for the Bouzyges system.
         self.guide = guide
         self.snomed = snomed
         self.prompter = prompter
-        self.portraits = {p.source_term: p for p in portraits}
-
         self.logger = LOGGER.getChild(self.__class__.__name__)
+
+        self.portraits: dict[str, SemanticPortrait] = {}
+        for portrait in portraits:
+            if portrait.job_id in self.portraits:
+                self.logger.warning(
+                    "Duplicate input row, processed once: "
+                    f"'{portrait.source_term}' {dict(portrait.metadata)}"
+                )
+                continue
+            self.portraits[portrait.job_id] = portrait
 
         self.results: list[WrappedResult] = []
         self.failures: list[FailedTerm] = []

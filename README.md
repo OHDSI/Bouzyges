@@ -295,6 +295,8 @@ Contains options to enable logging to a file (default to true) and logging level
 ### `read`
 The input file name, and the CSV options passed to the `pandas.read_csv` function.
 
+Each distinct row, by `vocab`, `code`, `term` and the other columns, is processed on its own, even if rows share a term. Exact duplicates are processed once, with a warning.
+
 ### `write`
 The output file name, relative to `out_dir`, and the CSV options passed to the `DataFrame.to_csv` method. If JSON format is chosen for output, options will be ignored.
 

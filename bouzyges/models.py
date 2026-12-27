@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -295,6 +297,20 @@ Represents an interactively built semantic portrait of a source concept."""
         self.relevant_constraints: dict[SCTID, AttributeConstraints] = {}
 
         self.metadata: frozendict[str, JsonPrimitive] = metadata
+
+    @property
+    def job_id(self) -> str:
+        """\
+Identifies the input row by its vocabulary, code, term and context: equal rows
+are one job.
+"""
+        row = [
+            self.metadata.get("vocab"),
+            self.metadata.get("code"),
+            self.source_term,
+            list(self.context or ()),
+        ]
+        return hashlib.sha256(json.dumps(row).encode()).hexdigest()[:16]
 
     def to_scg(self: SemanticPortrait) -> SCGExpression:
         """\
