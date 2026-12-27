@@ -105,6 +105,12 @@
           "title": "Editorial Guide",
           "type": "boolean"
         },
+        "editorial_guide_repo": {
+          "default": "SNOMED-Documents/snomed-editorial-guide",
+          "description": "GitHub repository of the guide, as owner/name, e.g. a fork",
+          "title": "Editorial Guide Repo",
+          "type": "string"
+        },
         "editorial_guide_tag": {
           "anyOf": [
             {

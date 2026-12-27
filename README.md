@@ -138,9 +138,12 @@ The guide is downloaded from GitHub for the SNOMED release of your server and
 saved in `editorial_guide_cache/`, unless another directory is set. Available editions are checked on every run;
 if GitHub can not be reached after a few attempts, a saved copy is used.
 
-Four settings in the `api` section of the config file, also in the GUI:
+Five settings in the `api` section of the config file, all but `editorial_guide_repo` also in the GUI:
 
 - `editorial_guide` (default `true`): set to `false` to ask without definitions.
+- `editorial_guide_repo`: the GitHub repository of the guide, as `owner/name`,
+  if not the official one, e.g. a fork. Its editions are kept in a subdirectory
+  of their own.
 - `editorial_guide_tag`: use this guide tag instead of the one matching the
   release.
 - `editorial_guide_dir`: keep downloaded editions in this directory. The text

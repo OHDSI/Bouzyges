@@ -14,5 +14,8 @@ DEFAULT_REPEAT_PROMPTS: int = 3
 ### Default LLM request timeout, in seconds
 DEFAULT_REQUEST_TIMEOUT: float = 15
 
+### GitHub repository of the SNOMED CT Editorial Guide
+DEFAULT_GUIDE_REPOSITORY = "SNOMED-Documents/snomed-editorial-guide"
+
 ### Downloaded SNOMED CT Editorial Guide editions
 DEFAULT_GUIDE_CACHE_DIR = "editorial_guide_cache"

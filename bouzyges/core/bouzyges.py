@@ -187,6 +187,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                 http_client,
                 PARAMS.api.editorial_guide_dir or DEFAULT_GUIDE_CACHE_DIR,
                 PARAMS.api.editorial_guide_tag,
+                PARAMS.api.editorial_guide_repo,
             )
         except Exception as e:
             logger.error(
