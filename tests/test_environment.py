@@ -80,3 +80,20 @@ class GuiEnvironmentTest(EnvironmentTest):
         dialog.save()
         PARAMS.update(PARAMS.model_dump())
         self.assertEqual(PARAMS.env.AZURE_API_KEY, "typed")
+
+    def test_cancelled_config_dialogs_do_nothing(self):
+        before = PARAMS.model_dump()
+        for dialog, handler in (
+            ("getOpenFileName", self.window.load_config),
+            ("getSaveFileName", self.window.save_config),
+        ):
+            with (
+                self.subTest(dialog=dialog),
+                mock.patch.object(
+                    QtWidgets.QFileDialog, dialog, return_value=("", "")
+                ),
+                mock.patch.object(QtWidgets.QMessageBox, "information") as box,
+            ):
+                handler()
+                box.assert_not_called()
+        self.assertEqual(PARAMS.model_dump(), before)
