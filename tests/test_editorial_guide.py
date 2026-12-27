@@ -540,11 +540,12 @@ class TestSettings(SettingsCase):
     def test_on_by_default_in_older_configs(self):
         old = PARAMS.api.model_dump()
         del old["editorial_guide"], old["editorial_guide_tag"]
-        del old["editorial_guide_compress"]
+        del old["editorial_guide_compress"], old["editorial_guide_dir"]
         api = type(PARAMS.api).model_validate(old)
         self.assertTrue(api.editorial_guide)
         self.assertIsNone(api.editorial_guide_tag)
         self.assertFalse(api.editorial_guide_compress)
+        self.assertIsNone(api.editorial_guide_dir)
 
     def get_guide(self, snomed):
         return asyncio.run(Bouzyges.get_guide(LOGGER, mock.sentinel.c, snomed))
@@ -566,6 +567,23 @@ class TestSettings(SettingsCase):
             DEFAULT_GUIDE_CACHE_DIR,
             "2026-11-02",
         )
+
+    def test_directory_can_be_set(self):
+        self.addCleanup(
+            setattr,
+            PARAMS.api,
+            "editorial_guide_dir",
+            PARAMS.api.editorial_guide_dir,
+        )
+        snomed = mock.Mock(get_release_date=mock.AsyncMock())
+        for setting, used in (
+            (None, DEFAULT_GUIDE_CACHE_DIR),
+            ("elsewhere/guide", "elsewhere/guide"),
+        ):
+            PARAMS.api.editorial_guide_dir = setting
+            with mock.patch.object(EditorialGuide, "load") as load:
+                self.get_guide(snomed)
+            self.assertEqual(load.await_args.args[2], used)
 
     def test_failure_to_load_stops_preparation(self):
         snomed = mock.Mock(get_release_date=mock.AsyncMock())
@@ -605,6 +623,22 @@ class TestGuideOptions(SettingsCase):
         self.assertEqual(PARAMS.api.editorial_guide_tag, "2026-11-02")
         window.guide_tag_input.setText("")
         self.assertIsNone(PARAMS.api.editorial_guide_tag)
+
+        self.addCleanup(
+            setattr,
+            PARAMS.api,
+            "editorial_guide_dir",
+            PARAMS.api.editorial_guide_dir,
+        )
+        window.guide_dir_input.setText(" elsewhere ")
+        self.assertEqual(PARAMS.api.editorial_guide_dir, "elsewhere")
+        with mock.patch.object(
+            QtWidgets.QFileDialog, "getExistingDirectory", return_value=""
+        ):
+            window.select_guide_dir()
+        self.assertEqual(PARAMS.api.editorial_guide_dir, "elsewhere")
+        window.guide_dir_input.setText("")
+        self.assertIsNone(PARAMS.api.editorial_guide_dir)
 
         # A loaded configuration is shown
         PARAMS.api.editorial_guide = True

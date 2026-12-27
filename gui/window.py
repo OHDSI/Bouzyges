@@ -7,7 +7,11 @@ from utils.constants import (
     AVAILABLE_PROMPTERS,
     AVAILABLE_SNOMED_SCHEMAS,
 )
-from parameters.defaults import DEFAULT_MODEL, DEFAULT_SNOMED_URLS
+from parameters.defaults import (
+    DEFAULT_GUIDE_CACHE_DIR,
+    DEFAULT_MODEL,
+    DEFAULT_SNOMED_URLS,
+)
 from parameters import PARAMS
 
 from core import Bouzyges
@@ -233,6 +237,14 @@ Main window and start config for the Bouzyges system.
             PARAMS.out_dir = dir
             self.logger.info(f"Output directory changed to {dir}")
 
+    def select_guide_dir(self):
+        dir = QtWidgets.QFileDialog.getExistingDirectory(
+            self,
+            "Select directory for the Editorial Guide",
+        )
+        if dir:
+            self.guide_dir_input.setText(dir)
+
     def select_cache_db(self):
         file = QtWidgets.QFileDialog.getOpenFileName(
             self,
@@ -303,6 +315,7 @@ Main window and start config for the Bouzyges system.
         )
         self.guide_compress_checkbox.setEnabled(PARAMS.api.editorial_guide)
         self.guide_tag_input.setText(PARAMS.api.editorial_guide_tag or "")
+        self.guide_dir_input.setText(PARAMS.api.editorial_guide_dir or "")
         self.options_container.setEnabled(True)
         self.io_container.setEnabled(True)
         self.run_button.setEnabled(True)
@@ -506,9 +519,23 @@ Main window and start config for the Bouzyges system.
         )
         guide_tag_layout.addWidget(guide_tag_label)
         guide_tag_layout.addWidget(self.guide_tag_input)
+        guide_dir_layout = QtWidgets.QHBoxLayout()
+        guide_dir_label = QtWidgets.QLabel("Editorial Guide directory:")
+        self.guide_dir_input = QtWidgets.QLineEdit()
+        self.guide_dir_input.setPlaceholderText(DEFAULT_GUIDE_CACHE_DIR)
+        self.guide_dir_input.setText(PARAMS.api.editorial_guide_dir or "")
+        self.guide_dir_input.textChanged.connect(
+            self.editorial_guide_dir_changed
+        )
+        guide_dir_select = QtWidgets.QPushButton("Select")
+        guide_dir_select.clicked.connect(self.select_guide_dir)
+        guide_dir_layout.addWidget(guide_dir_label)
+        guide_dir_layout.addWidget(self.guide_dir_input)
+        guide_dir_layout.addWidget(guide_dir_select)
         guide_layout.addWidget(self.guide_checkbox)
         guide_layout.addWidget(self.guide_compress_checkbox)
         guide_layout.addLayout(guide_tag_layout)
+        guide_layout.addLayout(guide_dir_layout)
 
         # Developer options
         prof_label = QtWidgets.QLabel("Profiling:")
@@ -583,6 +610,10 @@ Main window and start config for the Bouzyges system.
     def editorial_guide_compress_changed(self, state) -> None:
         PARAMS.api.editorial_guide_compress = state == 2
         self.logger.debug(f"Definition compression changed to: {state == 2}")
+
+    def editorial_guide_dir_changed(self, text) -> None:
+        PARAMS.api.editorial_guide_dir = text.strip() or None
+        self.logger.debug(f"Editorial Guide directory set to: {text}")
 
     def editorial_guide_tag_changed(self, text) -> None:
         PARAMS.api.editorial_guide_tag = text.strip() or None

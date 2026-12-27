@@ -130,7 +130,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             guide = await EditorialGuide.load(
                 await snomed.get_release_date(),
                 http_client,
-                DEFAULT_GUIDE_CACHE_DIR,
+                PARAMS.api.editorial_guide_dir or DEFAULT_GUIDE_CACHE_DIR,
                 PARAMS.api.editorial_guide_tag,
             )
         except Exception as e:

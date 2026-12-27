@@ -67,6 +67,8 @@ from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
     editorial_guide_tag: str | None = None
     # Have the LLM distil the definition from the whole section of the guide
     editorial_guide_compress: bool = False
+    # Directory for downloaded guide editions, if not the default one
+    editorial_guide_dir: str | None = None
 
     @pydantic.model_validator(mode="before")
     @classmethod
