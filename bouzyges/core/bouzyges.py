@@ -266,7 +266,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         """\
 Run the Bouzyges system.
 """
-        if PARAMS.prof:
+        if PARAMS.prof.enabled:
             with cProfile.Profile() as prof:
                 try:
                     return await self._run(progress_callback)

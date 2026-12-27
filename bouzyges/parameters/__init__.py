@@ -39,7 +39,7 @@ Parameters to control profiling of the program.
     enabled: bool = False
     """Profile the run and write the results to stats.prof"""
     stop_profiling_after_seconds: int | None = None
-    """Stop a profiled run after this many seconds, null to let it finish"""
+    """Not implemented yet: a profiled run always finishes"""
 
 
 class LoggingParameters(ConfigModel):

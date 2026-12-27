@@ -273,7 +273,7 @@
             }
           ],
           "default": null,
-          "description": "Stop a profiled run after this many seconds, null to let it finish",
+          "description": "Not implemented yet: a profiled run always finishes",
           "title": "Stop Profiling After Seconds"
         }
       },
