@@ -139,7 +139,7 @@ run at the end of it.
         self.log_panel = QtWidgets.QWidget()
         log_layout = QtWidgets.QVBoxLayout(self.log_panel)
         log_layout.setContentsMargins(0, 0, 0, 0)
-        log_layout.addWidget(QtWidgets.QLabel("Log"))
+        log_layout.addWidget(QtWidgets.QLabel("Run log"))
         log_layout.addWidget(self.log_display.widget)
 
         split = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
@@ -150,7 +150,7 @@ run at the end of it.
         split.setStretchFactor(0, 1)
         split.setSizes([590, 170])
 
-        self.log_action = QtGui.QAction("Show log", self)
+        self.log_action = QtGui.QAction("Toggle run log", self)
         self.log_action.setCheckable(True)
         self.log_action.setChecked(True)
         self.log_action.setShortcut(QtGui.QKeySequence("Ctrl+L"))
