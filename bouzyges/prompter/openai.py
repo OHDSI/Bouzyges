@@ -10,7 +10,7 @@ from bouzyges.prompt import Prompt
 from bouzyges.utils.exceptions import PrompterError, PrompterInitError
 from bouzyges.utils.logger import LOGGER
 from bouzyges.utils.types import EscapeHatch
-from bouzyges.utils.decorators import retry_exponential
+from bouzyges.utils.decorators import LLM_RETRIES, bounded_retry
 
 from .base import Prompter
 import os
@@ -91,7 +91,7 @@ A prompter that interfaces with the OpenAI API using.
         self._client = openai.AsyncOpenAI(
             base_url=self._endpoint,
             http_client=http_client,
-            max_retries=1,  # Retry only once, as we have our own retry logic
+            max_retries=0,  # Retries are our own, to count and bound them
         )
         self._ping_headers = {}
 
@@ -256,7 +256,7 @@ A prompter that interfaces with the OpenAI API using.
                 )
             raise PrompterError("Failed to parse the answer")
 
-    @retry_exponential(is_transient_api_error)
+    @bounded_retry(LLM_RETRIES, is_transient_api_error)
     async def _get_completion(self, messages, **kwargs):
         return await self._client.chat.completions.create(
             messages=messages,  # type: ignore
@@ -301,5 +301,6 @@ A prompter that interfaces with the OpenAI API using Azure.
             azure_endpoint=azure_endpoint,
             api_version=self.DEFAULT_VERSION,
             http_client=http_client,
+            max_retries=0,  # Retries are our own, to count and bound them
         )
         self._ping_headers = {"api-key": self._client.api_key}

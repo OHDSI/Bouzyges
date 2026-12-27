@@ -22,7 +22,11 @@ from bouzyges.utils.constants.sctid import (
     MRCM_ATTRIBUTE_RANGE_REFSET,
     WHITELISTED_SUPERTYPES,
 )
-from bouzyges.utils.decorators import retry_fixed
+from bouzyges.utils.decorators import (
+    SNOMED_RETRIES,
+    TRANSIENT_STATUSES,
+    bounded_retry,
+)
 from bouzyges.parameters import PARAMS
 from bouzyges.utils.exceptions import SnomedRequestError
 from bouzyges.utils.types import SCTID, JsonPrimitive, SCTDescription, Url
@@ -120,7 +124,7 @@ and raises an exception on non-200 responses.
                 response = await self._get_with_retries(url, **kwargs)
             except Exception as e:
                 self.logger.error(
-                    f"Could not connect to Hermes API: {e}", exc_info=e
+                    f"Request to Hermes API failed: {e}", exc_info=e
                 )
                 raise
 
@@ -135,9 +139,14 @@ and raises an exception on non-200 responses.
 
         return response
 
-    @retry_fixed
+    @bounded_retry(SNOMED_RETRIES)
     async def _get_with_retries(self, *args, **kwargs) -> httpx2.Response:
         response = await self.async_client.get(*args, **kwargs, timeout=120)
+        if response.status_code in TRANSIENT_STATUSES:
+            raise SnomedRequestError(
+                f"SNOMED server returned {response.status_code} status code",
+                response,
+            )
         self.logger.debug("Success for %s", response.url)
         return response
 
