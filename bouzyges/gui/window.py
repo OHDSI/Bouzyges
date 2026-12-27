@@ -306,16 +306,19 @@ the objects they write to.
                     self.logger.error(
                         "Could not prepare Bouzyges. Check the configuration."
                     )
-                    self.reset_ui(fail=True)
-                    return
 
             await self.__start_job("Preparation", prepare)
+            if "success" not in bouzyges_capture:
+                self.reset_ui(fail=True)
+                return
             bouzyges = bouzyges_capture["success"]
 
             run_success = await self.__start_job("Run", bouzyges.run)
             if not run_success:
                 self.reset_ui(fail=True)
                 return
+            self.reset_ui()
+            self.run_status.setText("Status: Finished")
 
     def reset_ui(self, fail=False) -> None:
         self.input_options_widget.set_values()
