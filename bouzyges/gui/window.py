@@ -255,7 +255,7 @@ the objects they write to.
             self,
             "Select input CSV file",
         )
-        if file:
+        if file[0]:  # empty if the dialog was cancelled
             self.input_options_widget.update_file(
                 file[0], self.input_file.setText
             )
@@ -283,7 +283,7 @@ the objects they write to.
             self,
             "Select cache database file",
         )
-        if file:
+        if file[0]:  # empty if the dialog was cancelled
             PARAMS.api.cache_db = file[0]
 
     @qasync.asyncSlot()

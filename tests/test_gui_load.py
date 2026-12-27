@@ -96,3 +96,15 @@ class LoadConfigTest(unittest.TestCase):
         ):
             widget.sep_cb.setCurrentIndex(list(CSV_SEPARATORS).index(";"))
             self.assertEqual(parameters().sep, ";")
+
+    def test_cancelled_file_selection_keeps_the_value(self):
+        for select in (self.window.select_input, self.window.select_cache_db):
+            with mock.patch.object(
+                QtWidgets.QFileDialog,
+                "getOpenFileName",
+                return_value=("", ""),
+            ):
+                select()
+        self.assertEqual(PARAMS.read.file, "loaded.tsv")
+        self.assertEqual(PARAMS.api.cache_db, "loaded.db")
+        self.assertEqual(self.window.input_file.text(), "loaded.tsv")
