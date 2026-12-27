@@ -201,7 +201,7 @@ uv run bouzyges --print-config > run.yaml      # a config with every default
 - `1` if preparing or running the job failed;
 - `2` if the command line, the `--env` file or the config file is wrong.
 
-An unreachable SNOMED server is retried indefinitely, so such a run does not exit by itself.
+A request that fails for a passing reason (no connection, timeout, throttling, server error) is retried with growing pauses, honouring `Retry-After`: at most 12 attempts, none started later than 10 minutes after the first, with pauses of up to a minute (at least 10 s when throttled). Bad credentials, exhausted quota and invalid requests are not retried. A job deadline, if you need one, is for your scheduler to set.
 
 ## Configuration file
 
