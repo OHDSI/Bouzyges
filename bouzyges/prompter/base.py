@@ -300,6 +300,11 @@ Compress a text as instructed. Only LLM prompters can do that.
 """
         raise PrompterError(f"{type(self).__name__} can not compress texts")
 
+    async def check_connection(self) -> None:
+        """\
+Raise if a run can not get answers. Unlike `ping`, to be awaited before a run.
+"""
+
     def cache_remember(self, prompt: Prompt, answer: str, attempt: int) -> None:
         if self.cache:
             self.cache.remember(self._model_id, prompt, answer, attempt)

@@ -203,6 +203,8 @@ uv run bouzyges --print-config > run.yaml      # a config with every default
 
 A request that fails for a passing reason (no connection, timeout, throttling, server error) is retried with growing pauses, honouring `Retry-After`: at most 6 attempts, none started later than 5 minutes after the first. Bad credentials, exhausted quota and invalid requests are not retried. A job deadline, if you need one, is for your scheduler to set.
 
+Before any term is processed, the SNOMED server and the LLM API (by listing its models) are checked. These checks try only twice, so a wrong endpoint or a rejected key ends the run within seconds.
+
 ## Configuration file
 
 All settings of a run are in one YAML file, apart from secrets: API keys and Azure endpoints come from the environment or the `.env` file. The GUI edits the same settings, and `File > Save configuration` and `Load configuration` write and read them. JSON files saved by earlier versions still load.

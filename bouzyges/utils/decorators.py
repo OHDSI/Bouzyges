@@ -5,10 +5,12 @@ Every retry is bounded, by the number of attempts and by the total time. Once
 it gives up, the error of the last attempt is raised.
 """
 
+import contextlib
+import contextvars
 import datetime
 import email.utils
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import NamedTuple
 
 import httpx2
@@ -30,6 +32,31 @@ class RetryPolicy(NamedTuple):
 SNOMED_RETRIES = RetryPolicy(attempts=6, budget=300, max_wait=30)
 LLM_RETRIES = RetryPolicy(attempts=6, budget=300, max_wait=30)
 GUIDE_RETRIES = RetryPolicy(attempts=4, budget=60, max_wait=8)
+# Connection checks: a wrong endpoint has to be reported within seconds
+PING_RETRIES = RetryPolicy(attempts=2, budget=15, max_wait=1)
+PING_TIMEOUT = httpx2.Timeout(10, connect=5)
+
+_failing_fast = contextvars.ContextVar("failing_fast", default=False)
+
+
+@contextlib.contextmanager
+def fail_fast() -> Iterator[None]:
+    """\
+Make the requests of the block, and of the tasks started in it, give up soon.
+"""
+    token = _failing_fast.set(True)
+    try:
+        yield
+    finally:
+        _failing_fast.reset(token)
+
+
+def request_timeout(usual: float) -> float | httpx2.Timeout:
+    return PING_TIMEOUT if _failing_fast.get() else usual
+
+
+def _active(policy: RetryPolicy) -> RetryPolicy:
+    return PING_RETRIES if _failing_fast.get() else policy
 
 
 def is_transient_request_error(error: BaseException) -> bool:
@@ -89,12 +116,17 @@ Retry with exponential backoff and jitter, only for exceptions accepted by
 `retry_if`. Any other exception is raised at once. A Retry-After header is
 obeyed; if it asks to wait beyond the budget, give up immediately.
 """
-    # Giving up before the sleep that would exceed the budget
-    stop = tenacity.stop_after_attempt(
-        policy.attempts
-    ) | tenacity.stop_before_delay(policy.budget)
+
+    def stop(state: tenacity.RetryCallState) -> bool:
+        active = _active(policy)
+        # Giving up before the sleep that would exceed the budget
+        return (
+            tenacity.stop_after_attempt(active.attempts)
+            | tenacity.stop_before_delay(active.budget)
+        )(state)
+
     return tenacity.retry(
-        wait=lambda state: _backoff(policy, state),
+        wait=lambda state: _backoff(_active(policy), state),
         stop=stop,
         retry=tenacity.retry_if_exception(retry_if),
         before_sleep=_log_retry,

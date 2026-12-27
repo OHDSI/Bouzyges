@@ -10,7 +10,12 @@ from bouzyges.prompt import Prompt
 from bouzyges.utils.exceptions import PrompterError, PrompterInitError
 from bouzyges.utils.logger import LOGGER
 from bouzyges.utils.types import EscapeHatch
-from bouzyges.utils.decorators import LLM_RETRIES, bounded_retry
+from bouzyges.utils.decorators import (
+    LLM_RETRIES,
+    PING_TIMEOUT,
+    bounded_retry,
+    fail_fast,
+)
 
 from .base import Prompter
 import os
@@ -95,13 +100,18 @@ A prompter that interfaces with the OpenAI API using.
         )
         self._ping_headers = {}
 
+    @bounded_retry(LLM_RETRIES, is_transient_api_error)
+    async def _list_models(self):
+        return await self._client.models.list(
+            extra_headers=self._ping_headers, timeout=PING_TIMEOUT
+        )
+
     async def _ping(self):
         try:
-            return await self._client.models.list(
-                extra_headers=self._ping_headers, timeout=5
-            )
+            with fail_fast():
+                return await self._list_models()
         except Exception as e:
-            self.logger.warning(f"Connection timed out: {e}", exc_info=e)
+            self.logger.warning(f"Connection failed: {e}", exc_info=e)
             raise
 
     def ping(self) -> bool:
@@ -112,7 +122,33 @@ A prompter that interfaces with the OpenAI API using.
         except Exception as e:
             self.logger.warning(f"API is not available: {e}")
             return False
+        return self._has_model(models)
 
+    async def check_connection(self) -> None:
+        """\
+Raise if the endpoint can not serve a run: it is unreachable, is not this API,
+or turns the credentials down. A model missing from the list is only warned
+about, as some servers do not list all they accept.
+"""
+        self.logger.info("Checking the connection to the OpenAI API...")
+        try:
+            models = await self._ping()
+        except openai.APIStatusError as e:
+            status = e.status_code
+            if status not in (401, 403, 404) and status < 500:
+                return  # The server is there, leave it to the run
+            raise PrompterInitError(f"API is not available: {e}") from e
+        except openai.APIError as e:
+            raise PrompterInitError(f"API is not available: {e}") from e
+
+        if not isinstance(getattr(models, "data", None), list):
+            raise PrompterInitError(
+                "The endpoint did not list its models: is it an "
+                "OpenAI-compatible API?"
+            )
+        self._has_model(models)
+
+    def _has_model(self, models) -> bool:
         response: dict = models.model_dump()
         success = response.get("data", []) != []
         if success:

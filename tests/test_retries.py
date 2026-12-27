@@ -112,6 +112,23 @@ class TestBoundedRetry(unittest.IsolatedAsyncioTestCase):
                         await api._get("version")
                 self.assertEqual(len(seen), 6)
 
+    async def test_pings_give_up_soon(self):
+        for backend in (SnowstormAPI, HermesAPI):
+            with self.subTest(backend=backend.__name__):
+                seen = []
+
+                def down(request, seen=seen):
+                    seen.append(request)
+                    raise httpx2.ConnectError("down", request=request)
+
+                transport = httpx2.MockTransport(down)
+                async with httpx2.AsyncClient(transport=transport) as client:
+                    api = backend("http://server.test/", client)
+                    with self.assertRaises(httpx2.ConnectError):
+                        await api.ping()
+                self.assertEqual(len(seen), 2)
+                self.assertEqual(seen[0].extensions["timeout"]["connect"], 5)
+
     def test_transient_statuses(self):
         for status in (408, 429, 500, 502, 503, 504):
             self.assertTrue(is_transient_request_error(status_error(status)))

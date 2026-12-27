@@ -19,6 +19,8 @@ from bouzyges.utils.decorators import (
     SNOMED_RETRIES,
     TRANSIENT_STATUSES,
     bounded_retry,
+    fail_fast,
+    request_timeout,
 )
 from bouzyges.utils.exceptions import (
     SnomedAPIError,
@@ -51,8 +53,10 @@ class SnowstormAPI(SnomedAPI):
         self.logger.debug("Getting Snowstorm version and branch path")
         # Get the main branch path (and try connecting)
         try:
-            self.logger.info("Snowstorm Version: " + await self.get_version())
-            self.branch_path: BranchPath = await self.get_main_branch_path()
+            with fail_fast():
+                version = await self.get_version()
+                self.logger.info("Snowstorm Version: " + version)
+                self.branch_path: BranchPath = await self.get_main_branch_path()
         except Exception as e:
             self.logger.error(
                 f"Could not get branch from Snowstorm API: {e}", exc_info=e
@@ -102,7 +106,9 @@ raises an exception on non-200 responses.
 
     @bounded_retry(SNOMED_RETRIES)
     async def _get_with_retries(self, *args, **kwargs) -> httpx2.Response:
-        response = await self.async_client.get(*args, **kwargs, timeout=120)
+        response = await self.async_client.get(
+            *args, **kwargs, timeout=request_timeout(120)
+        )
         if response.status_code in TRANSIENT_STATUSES:
             raise SnomedRequestError(
                 f"SNOMED server returned {response.status_code} status code",
