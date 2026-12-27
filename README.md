@@ -219,7 +219,7 @@ The list of models has to include `llm_model_id` (a name without a tag also matc
 
 ## Configuration file
 
-All settings of a run are in one YAML file, apart from secrets: API keys and Azure endpoints come from the environment or the `.env` file. The GUI edits the same settings, and `File > Save configuration` and `Load configuration` write and read them. JSON files saved by earlier versions still load.
+All settings of a run are in one YAML file, apart from secrets: API keys come from the environment or the `.env` file. So do endpoints, unless the file sets them: `openai_endpoint` overrides `OPENAI_BASE_URL`, and `azure_endpoint` overrides `AZURE_API_ENDPOINT`. The GUI edits the same settings, and `File > Save configuration` and `Load configuration` write and read them. JSON files saved by earlier versions still load.
 
 Any setting may be omitted and takes its default, and unknown settings are rejected. Relative paths are resolved against the current directory. `bouzyges --print-config` lists every setting with its default and a description. [`bouzyges/config.schema.json`](bouzyges/config.schema.json) is the JSON Schema of the file; editors with a YAML language server use it if the file starts with a line like:
 

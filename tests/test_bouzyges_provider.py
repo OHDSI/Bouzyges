@@ -134,6 +134,36 @@ class TestPrompterSelection(ParamsCase):
         self.assertIn("prompter", prep)
 
 
+class TestAzureEndpoint(ParamsCase):
+    async def built_with(self, setting: str | None) -> str:
+        PARAMS.api.prompter = "azure"
+        PARAMS.api.cache_db = None
+        endpoint, variable = PARAMS.api.azure_endpoint, PARAMS.env
+        self.addCleanup(setattr, PARAMS.api, "azure_endpoint", endpoint)
+        self.addCleanup(setattr, PARAMS, "env", variable)
+        PARAMS.api.azure_endpoint = setting
+        PARAMS.env = variable.model_copy(
+            update={
+                "AZURE_API_KEY": "key",
+                "AZURE_API_ENDPOINT": "https://variable.test/",
+            }
+        )
+        with mock.patch.object(
+            OpenAIAzurePrompter, "check_connection", mock.AsyncMock()
+        ):
+            prep = {}
+            async with httpx2.AsyncClient() as client:
+                await Bouzyges.get_prompter(LOGGER, client, prep, mock.Mock())
+        return str(prep["prompter"]._client.base_url)
+
+    async def test_setting_overrides_the_variable(self):
+        url = await self.built_with("https://setting.test/")
+        self.assertIn("setting.test", url)
+
+    async def test_variable_is_used_without_the_setting(self):
+        self.assertIn("variable.test", await self.built_with(None))
+
+
 class TestAzurePrompter(unittest.TestCase):
     def test_can_be_constructed(self):
         prompter = OpenAIAzurePrompter(

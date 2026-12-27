@@ -66,6 +66,19 @@
           "description": "OpenAI-compatible server for the \"openai\" prompter. If unset, the client\nfalls back to `OPENAI_BASE_URL`, then to the OpenAI API",
           "title": "Openai Endpoint"
         },
+        "azure_endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Azure OpenAI resource for the \"azure\" prompter. If unset, it is read from\n`AZURE_API_ENDPOINT`",
+          "title": "Azure Endpoint"
+        },
         "cache_db": {
           "anyOf": [
             {
