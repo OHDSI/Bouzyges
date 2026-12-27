@@ -18,6 +18,33 @@ FORMAT_NAMES = {
 }
 
 
+FORMAT_DESCRIPTIONS = {
+    "SCG": (
+        "A CSV table with one row for each term: the term; a column for each "
+        "attribute, headed by its SNOMED identifier and holding the "
+        "identifier of the value; the post-coordinated expression "
+        "(<code>scg</code>); and the proximal ancestors, both as JSON "
+        "(<code>ancestors_json</code>) and as an expression "
+        "(<code>ancestors_scg</code>). Source vocabularies and codes are not "
+        "included. Expressions are neither normalised nor validated."
+    ),
+    "CRS": (
+        "A CSV table laid out as OMOP <code>CONCEPT_RELATIONSHIP_STAGE</code>: "
+        "one <i>Is a</i> row from the source code to each proximal SNOMED "
+        "ancestor, valid from today until 2099-12-31. Attributes are not "
+        "included, and terms without an ancestor are left out. Standard status "
+        "and vocabulary versions are not checked, so process it further before "
+        "loading it."
+    ),
+    "JSON": (
+        "Recommended, the most complete. A list of <code>items</code>, one for "
+        "each term: its attributes and proximal ancestors with identifiers and "
+        "preferred terms, the post-coordinated expression, and the source "
+        "<code>vocab</code> and <code>code</code>."
+    ),
+}
+
+
 class OutputPage(StepPage):
     title = "Output"
     intro = "Where to write the results, and in which format."
@@ -39,7 +66,9 @@ class OutputPage(StepPage):
         self.format_options.addItems(
             FORMAT_NAMES[f] for f in FileWriter.get_formats()
         )
-        self.add_field("Format", self.format_options)
+        format_box = self.add_field("Format", self.format_options)
+        self.format_description = hint()
+        format_box.layout().addWidget(self.format_description)
 
         self.csv_options = CsvOptionsWidget(lambda: PARAMS.write, "Write")
         self.csv_options.changed.connect(self.changed)
@@ -62,7 +91,11 @@ class OutputPage(StepPage):
             FileWriter.get_formats().index(PARAMS.format)
         )
         self.csv_options.load()
+        self._show_format()
+
+    def _show_format(self) -> None:
         self.csv_options.setEnabled(PARAMS.format != "JSON")
+        self.format_description.setText(FORMAT_DESCRIPTIONS[PARAMS.format])
 
     def dir_changed(self, text: str) -> None:
         PARAMS.out_dir = text
@@ -74,7 +107,7 @@ class OutputPage(StepPage):
 
     def format_changed(self, index: int) -> None:
         PARAMS.format = FileWriter.get_formats()[index]
-        self.csv_options.setEnabled(PARAMS.format != "JSON")
+        self._show_format()
         self.logger.info(f"Output format changed to {PARAMS.format}")
 
     def check(self) -> list[Problem]:
@@ -92,7 +125,10 @@ class OutputPage(StepPage):
 
     def show_problems(self, problems: list[Problem]) -> None:
         super().show_problems(problems)
-        self.destination.setText(f"Results go to {self._path()}")
+        self.destination.setText(
+            f"Results go to {self._path()}. An existing file is added to, not "
+            "replaced."
+        )
         self.destination.setVisible(not problems)
 
     def _path(self) -> str:
