@@ -80,7 +80,10 @@ falls back to `OPENAI_BASE_URL`, then to the OpenAI API
     max_concurrent_workers: int = pydantic.Field(8, ge=1)
     """Number of terms processed at the same time"""
     request_timeout: float = pydantic.Field(DEFAULT_REQUEST_TIMEOUT, ge=0)
-    """Seconds to wait for a single LLM completion, 0 to wait indefinitely"""
+    """\
+Seconds to wait for a single LLM completion, 0 to wait indefinitely. Doubled
+for every answer that does not come in time
+"""
     hermes_upstream_only: bool = False
     """\
 NOTE: Hidden from the GUI: build attribute suggestions from routes of
