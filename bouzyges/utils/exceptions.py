@@ -35,6 +35,10 @@ class SnomedRequestError(SnomedAPIError):
         )
 
 
+class OutputError(BouzygesError):
+    """Raised when the results can not be written: the run can not go on."""
+
+
 class EditorialGuideError(BouzygesError):
     """Raised when the SNOMED CT Editorial Guide can not be obtained."""
 

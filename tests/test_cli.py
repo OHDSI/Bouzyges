@@ -67,6 +67,7 @@ class FakeLLM(BaseHTTPRequestHandler):
         answer = next(
             (w for w in ("[NAY]", "[NONE]") if w in request), "[Sign]"
         )
+        status = 400 if "Broken" in request else self.status
         usage = {
             "prompt_tokens": 1,
             "completion_tokens": 1,
@@ -88,7 +89,7 @@ class FakeLLM(BaseHTTPRequestHandler):
                 ],
             }
         ).encode()
-        self.send_response(self.status)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -285,6 +286,62 @@ class HeadlessRunTest(CliTestCase):
         result = self.headless(OPENAI_API_KEY="key")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("The run failed", result.stderr)
+        output = json.loads((self.directory / "out.json").read_text())
+        self.assertEqual(output["items"], [])
+        [failed] = output["failed"]
+        self.assertEqual(failed["term"], "Sore bellows")
+        self.assertEqual(failed["metadata"], {"code": "1", "vocab": "x"})
+        self.assertIn("Error code: 400", failed["error"])
+
+    def write_terms(self, *terms: str) -> None:
+        rows = "".join(f'"{i}"\t"{t}"\t"x"\n' for i, t in enumerate(terms))
+        self.write("terms.tsv", '"code"\t"term"\t"vocab"\n' + rows)
+        self.config["api"]["max_concurrent_workers"] = 1
+
+    def test_failed_term_does_not_stop_the_run(self):
+        self.write_terms("Broken wing", "Sore bellows", "Sore wing")
+        for format_ in ("JSON", "SCG", "CRS"):
+            with self.subTest(format=format_):
+                self.config["format"] = format_
+                self.config["write"]["file"] = f"{format_}.out"
+                result = self.headless(OPENAI_API_KEY="key")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("1 of 3 terms failed", result.stderr)
+                self.assertIn("Run: 3/3", result.stderr)
+                output = (self.directory / f"{format_}.out").read_text()
+                if format_ == "JSON":
+                    data = json.loads(output)
+                    self.assertEqual(
+                        [i["term"] for i in data["items"]],
+                        ["Sore bellows", "Sore wing"],
+                    )
+                    [failed] = data["failed"]
+                    self.assertEqual(failed["term"], "Broken wing")
+                else:
+                    self.assertNotIn("Broken", output)
+                    header, failed = (
+                        (self.directory / f"{format_}.failed.out")
+                        .read_text()
+                        .splitlines()
+                    )
+                    self.assertEqual(header, "vocab\tcode\tterm\terror")
+                    self.assertTrue(failed.startswith("x\t0\tBroken wing\t"))
+
+    def test_server_failing_again_and_again_stops_the_run(self):
+        self.write_terms(*(f"Broken wing {i}" for i in range(9)))
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Run aborted: 5 terms in a row", result.stderr)
+        self.assertIn("(4 terms were not processed)", result.stderr)
+        output = json.loads((self.directory / "out.json").read_text())
+        self.assertEqual(len(output["failed"]), 5)
+
+    def test_unwritable_output_stops_the_run(self):
+        self.write_terms("Sore bellows", "Sore wing")
+        self.config["write"]["file"] = "absent/out.json"
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Run aborted: Could not write", result.stderr)
 
 
 @unittest.skipIf(QtWidgets is None, "PyQt6 is not installed")

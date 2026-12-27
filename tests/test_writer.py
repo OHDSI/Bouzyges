@@ -8,7 +8,7 @@ import unittest
 from frozendict import frozendict
 
 from bouzyges.file_io import FileWriter
-from bouzyges.models import SemanticPortrait, WrappedResult
+from bouzyges.models import FailedTerm, SemanticPortrait, WrappedResult
 from bouzyges.parameters import IOParameters
 from tests.fakes import HierarchyBackend, make_concept
 from bouzyges.utils.exceptions import BouzygesError
@@ -217,6 +217,45 @@ class TestConceptRelationshipOutput(WriterCase):
             [r[header.index("concept_code_1")] for r in rows], ["C9"]
         )
         self.assertEqual(len(logs.records), 3)
+
+
+class TestFailures(WriterCase):
+    def failure(self, term="Gout") -> FailedTerm:
+        portrait = SemanticPortrait(
+            term, metadata=frozendict({"code": "C9", "vocab": "SRC"})
+        )
+        return FailedTerm(portrait, "Error:\tfirst,\nsecond")
+
+    async def test_json_keeps_failures_apart_from_results(self):
+        writer = self.writer("JSON", append=True)
+        writer.write_failures([self.failure()])
+        await writer.write_chosen([make_result()], self.snomed)
+        writer.write_failures([self.failure("Cough")])
+        content = self.read_json()
+        self.assertEqual(len(content["items"]), 1)
+        self.assertEqual(
+            [f["term"] for f in content["failed"]], ["Gout", "Cough"]
+        )
+
+    async def test_csv_failures_go_to_a_table_of_their_own(self):
+        for quoting in (0, 3):
+            with self.subTest(quoting=quoting):
+                params = IOParameters(file="unused", sep=",", quoting=quoting)
+                path = f"{self.path}{quoting}.csv"
+                writer = FileWriter(path, params, append=True)
+                writer.write_failures([self.failure()])
+                writer.write_failures([self.failure()])
+                self.assertEqual(
+                    writer.failures_path, f"{self.path}{quoting}.failed.csv"
+                )
+                self.assertFalse(os.path.exists(path))
+                with open(writer.failures_path, newline="") as f:
+                    rows = list(csv.reader(f, quoting=quoting, escapechar="\\"))
+                self.assertEqual(rows[0], ["vocab", "code", "term", "error"])
+                self.assertEqual(
+                    rows[1:],
+                    [["SRC", "C9", "Gout", "Error: first, second"]] * 2,
+                )
 
 
 if __name__ == "__main__":

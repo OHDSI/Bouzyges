@@ -1,13 +1,14 @@
 import asyncio
 import datetime
 import logging
+import os
 from bouzyges.snomed import AVAILABLE_SCHEMAS, SnomedAPI
 from bouzyges.snomed.editorial_guide import EditorialGuide
 from bouzyges.parameters import PARAMS
 
 from bouzyges.utils.logger import LOGGER
 from .worker import BouzygesWorker
-from bouzyges.file_io import FileReader
+from bouzyges.file_io import FileReader, FileWriter
 
 from typing import (
     Callable,
@@ -16,9 +17,12 @@ from typing import (
 )
 from bouzyges.utils.exceptions import (
     BouzygesError,
+    OutputError,
+    SnomedAPIError,
 )
 
 import httpx2
+import openai
 from bouzyges.prompt import (
     OpenAIPromptFormat,
     PromptFormat,
@@ -36,9 +40,31 @@ from bouzyges.prompter import (
     HumanPrompter,
 )
 from bouzyges.models import (
+    FailedTerm,
     SemanticPortrait,
     WrappedResult,
 )
+
+
+# This many terms failing in a row means that a server is down
+MAX_CONSECUTIVE_FAILURES = 5
+
+
+class _ServerDownError(BouzygesError):
+    """Raised to abandon the run."""
+
+
+def _is_server_failure(error: BaseException | None) -> bool:
+    """\
+Did a request to a server fail, as opposed to the handling of the answer?
+"""
+    while error is not None:
+        if isinstance(
+            error, (httpx2.HTTPError, openai.APIError, SnomedAPIError)
+        ):
+            return True
+        error = error.__cause__
+    return False
 
 
 # Main logic host
@@ -62,6 +88,7 @@ Main logic host for the Bouzyges system.
         self.logger = LOGGER.getChild(self.__class__.__name__)
 
         self.results: list[WrappedResult] = []
+        self.failures: list[FailedTerm] = []
 
     @staticmethod
     async def read_file(
@@ -238,16 +265,70 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             progress_callback(len(done), len(workers))
 
         semaphore = asyncio.Semaphore(PARAMS.api.max_concurrent_workers)
+        writer = FileWriter(
+            os.path.join(PARAMS.out_dir, PARAMS.write.file),
+            write_parameters=PARAMS.write,
+            format=PARAMS.format,
+            append=True,
+            logger=self.logger,
+        )
+        self.failures = []
+        consecutive_failures = 0
 
-        async def run_limited(worker: BouzygesWorker) -> WrappedResult:
+        async def run_limited(worker: BouzygesWorker) -> WrappedResult | None:
+            nonlocal consecutive_failures
             async with semaphore:
-                return await worker.run(report_progress)
+                try:
+                    result = await worker.run(report_progress)
+                except OutputError:
+                    raise
+                except Exception as e:  # noqa: BLE001, logged by the worker
+                    failure = FailedTerm(
+                        worker.portrait, f"{type(e).__name__}: {e}"
+                    )
+                    self.failures.append(failure)
+                    writer.write_failures([failure])
+                    report_progress(worker)
+                    if not _is_server_failure(e):
+                        consecutive_failures = 0
+                        return None
+                    consecutive_failures += 1
+                    if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+                        raise _ServerDownError(
+                            f"{consecutive_failures} terms in a row got no "
+                            f"answer from a server, the last one: {e}"
+                        ) from e
+                    return None
+                consecutive_failures = 0
+                return result
 
+        tasks: list[asyncio.Task[WrappedResult | None]] = []
+        completed = True
         try:
-            self.results = await asyncio.gather(*map(run_limited, workers))
-        except Exception as e:
-            self.logger.error(f"An error occurred: {e}")
-            return False
+            async with asyncio.TaskGroup() as group:
+                tasks = [group.create_task(run_limited(w)) for w in workers]
+        except* Exception as errors:
+            completed = False
+            self.logger.error(
+                f"Run aborted: {errors.exceptions[0]} "
+                f"({len(workers) - len(done)} terms were not processed)"
+            )
+        finally:
+            self.logger.info("Closing SNOMED server connection")
+            await self.snomed.async_client.aclose()
+
+        self.results = [
+            result
+            for task in tasks
+            if not task.cancelled()
+            and task.exception() is None
+            and (result := task.result()) is not None
+        ]
+        if self.failures:
+            self.logger.error(
+                f"{len(self.failures)} of {len(workers)} terms failed; "
+                f"recorded in {writer.failures_path}"
+            )
 
         self.logger.info("Routine finished")
         self.logger.info(
@@ -255,13 +336,10 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             f"{(datetime.datetime.now() - start_time).total_seconds()}"
         )
 
-        self.logger.info("Closing SNOMED server connection")
-        await self.snomed.async_client.aclose()
-
-        return True
+        return completed and not self.failures
 
     async def run(self, progress_callback) -> bool:
         """\
-Run the Bouzyges system.
+Run the Bouzyges system. Return whether every term got a result.
 """
         return await self._run(progress_callback)

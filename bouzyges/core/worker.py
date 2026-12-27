@@ -1,6 +1,7 @@
 import asyncio
 import dataclasses
 import datetime
+import json
 import os
 import re
 from collections.abc import Iterable
@@ -17,6 +18,7 @@ from bouzyges.parameters import PARAMS
 from bouzyges.snomed.editorial_guide import EditorialGuide
 from bouzyges.utils.exceptions import (
     BouzygesError,
+    OutputError,
 )
 from bouzyges.utils.types import (
     SCTID,
@@ -160,7 +162,11 @@ Run the worker thread.
 
         result = WrappedResult(self.portrait, anchors)
         self.logger.info("Worker finished, writing result")
-        await self.writer.write_chosen([result], self.snomed)
+        try:
+            await self.writer.write_chosen([result], self.snomed)
+        except (OSError, json.JSONDecodeError) as e:
+            # No fault of the term: the output itself can not be written
+            raise OutputError(f"Could not write to the output: {e}") from e
         report_progress(self)
         return result
 
