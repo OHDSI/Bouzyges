@@ -6,6 +6,7 @@ import pydantic
 import yaml
 from pydantic.json_schema import SkipJsonSchema
 
+from bouzyges.history import HISTORY_FILE
 from bouzyges.parameters.defaults import (
     DEFAULT_GUIDE_REPOSITORY,
     DEFAULT_MODEL,
@@ -45,6 +46,15 @@ Parameters to control logging.
     def update(self, level):
         self.logging_level = level
         LOGGER.setLevel(level=self.logging_level)
+
+
+class HistoryParameters(ConfigModel):
+    """\
+Parameters of the history of each run, `history.jsonl` in its directory.
+"""
+
+    enabled: bool = True
+    """Record the decisions about every term as they are made"""
 
 
 class APIParameters(ConfigModel):
@@ -247,6 +257,8 @@ def file_name_problem(name: str) -> str | None:
         return "Name the output file."
     if "/" in name or "\\" in name or name in (".", ".."):
         return "The output file is named without a directory."
+    if name == HISTORY_FILE:
+        return f"{HISTORY_FILE} is the history of the run."
     return None
 
 
@@ -302,6 +314,10 @@ Parameters for the run of the program.
     )
     log: LoggingParameters = pydantic.Field(default_factory=LoggingParameters)
     """Logging"""
+    history: HistoryParameters = pydantic.Field(
+        default_factory=HistoryParameters
+    )
+    """History of each run"""
     prompts: PromptParameters = pydantic.Field(default_factory=PromptParameters)
     """Custom prompts, only those that differ from the default ones"""
     read: InputParameters = pydantic.Field(default_factory=InputParameters)

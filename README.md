@@ -211,11 +211,22 @@ A term that gets no result, after retries, is recorded as failed and the run goe
 - `JSON`: in the output file, in a `failed` list beside `items`, each entry with `term`, `metadata` and `error`;
 - `SCG` and `CRS`: in a table next to the output, named like it with `.failed` before the extension (`out.csv` gives `out.failed.csv`), with the columns `vocab`, `code`, `term` and `error`.
 
-Each run, headless or not, makes a directory of its own in `out_dir`, named like `brave-otter-20261227`, and writes everything about the run there: the log, the results and the failed terms. Only the prompt cache and the Editorial Guide downloads live elsewhere.
+Each run, headless or not, makes a directory of its own in `out_dir`, named like `brave-otter-20261227`, and writes everything about the run there: the log, the results, the failed terms and the [history](#run-history). Only the prompt cache and the Editorial Guide downloads live elsewhere.
 
 Before any term is processed, the SNOMED server and the LLM API (by listing its models) are checked. These checks try only twice, so a wrong endpoint or a rejected key ends the run within seconds. A server that accepts the connection has 60 s to answer each try. A server that answers `503`, as one still loading a model does, is waited for up to 5 minutes.
 
 The list of models has to include `llm_model_id` (a name without a tag also matches its `:latest`), or the run does not start, and the error names what the server offers. An empty list only gives a warning, and so does Azure, which lists base models, while `llm_model_id` is a deployment name there. A deployment that does not exist is found out by the first questions, and the run is aborted with an error naming it.
+
+## Run history
+
+Every run records `history.jsonl` in its directory, one JSON object to a line, appended as it happens, so that it holds up to the moment a run stops or breaks. Each line has an `event` and a `time`, and all but the first a `job`, which identifies an input row by a hash of its `vocab`, `code`, `term` and context:
+
+- `run`, the first line: what is needed to judge whether the history is stale, namely the SNOMED release, model, prompts, application version and configuration (secrets are never part of it);
+- `job`: an input row and its identifier;
+- `decision`: an answer of the LLM. `question` is `supertype`, `attribute` or `value`, with `accepted`, the `attribute` or `concept` in question, its `parents`, and the `options` there were;
+- `done`, `failed` or `stopped`: how a term ended, with its result, the error, or the `reason` (`cancelled` or `aborted`).
+
+`history.enabled: false` turns it off.
 
 ## Graphical interface
 
@@ -291,6 +302,9 @@ In the graphical interface, the Advanced step edits them "as blocks", a cell wit
 
 ### `log`
 Contains options to enable logging to a file (default to true) and logging level (default to DEBUG -- 10).
+
+### `history`
+The [history of each run](#run-history): `enabled` (default true).
 
 ### `read`
 The input file name, and the CSV options passed to the `pandas.read_csv` function.

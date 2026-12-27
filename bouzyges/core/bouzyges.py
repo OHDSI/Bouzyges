@@ -1,10 +1,20 @@
 import asyncio
+import dataclasses
+import contextlib
 import datetime
+import importlib.metadata
 import logging
 import os
+import sys
 from bouzyges.snomed import AVAILABLE_SCHEMAS, SnomedAPI
 from bouzyges.snomed.editorial_guide import EditorialGuide
 from bouzyges.parameters import PARAMS
+from bouzyges.history import (
+    HISTORY_FILE,
+    HISTORY_FORMAT,
+    History,
+    concept_ref,
+)
 
 from bouzyges.utils.logger import LOGGER
 from .worker import BouzygesWorker
@@ -114,6 +124,7 @@ Main logic host for the Bouzyges system.
         run_dir: str,
     ):
         self.run_dir = run_dir
+        self.history = History()
         self.guide = guide
         self.snomed = snomed
         self.prompter = prompter
@@ -300,10 +311,68 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         await self.snomed.check_server()
         await self.prompter.check_connection()
 
+    async def _record_start(self) -> None:
+        """Head the history with what its staleness is judged by, and jobs."""
+        if self.history.path is None:
+            return
+        prompt_format = self.prompter.prompt_format
+        prompts = None
+        if isinstance(prompt_format, OpenAIPromptFormat):
+            prompts = {
+                "templates": {
+                    name: [dict(message) for message in template]
+                    for name, template in prompt_format.templates.items()
+                },
+                "words": dataclasses.asdict(prompt_format.words),
+                "api_options": dict(prompt_format.default_api_options),
+            }
+        release = await self.snomed.get_release_date()
+        self.history.write(
+            "run",
+            format=HISTORY_FORMAT,
+            run=os.path.basename(self.run_dir),
+            app_version=importlib.metadata.version("Bouzyges"),
+            snomed_release=release and release.isoformat(),
+            model=self.prompter.model_id,
+            repeat_prompts=self.prompter.min_attempts,
+            editorial_guide_tag=self.guide and self.guide.tag,
+            prompts=prompts,
+            # Holds no secrets: those are not part of a config
+            config=PARAMS.model_dump(),
+        )
+        for job_id, portrait in self.portraits.items():
+            self.history.for_job(job_id).write(
+                "job",
+                vocab=portrait.metadata.get("vocab"),
+                code=portrait.metadata.get("code"),
+                term=portrait.source_term,
+                context=list(portrait.context or ()),
+            )
+
+    def _record_done(self, job_id: str, result: WrappedResult) -> None:
+        if self.history.path is None:
+            return
+        portrait = result.portrait
+        self.history.for_job(job_id).write(
+            "done",
+            anchors=[concept_ref(*item) for item in result.name_map.items()],
+            attributes=[
+                {"attribute": attribute, "value": value}
+                for attribute, value in portrait.attributes.items()
+            ],
+            scg=portrait.to_scg(),
+        )
+
     async def _run(self, progress_callback) -> bool:
         """Main routine"""
         start_time = datetime.datetime.now()
         self.logger.info(f"Started at: {start_time}")
+
+        if PARAMS.history.enabled:
+            path = os.path.join(self.run_dir, HISTORY_FILE)
+            self.history = History(path)
+        # Jobs that have no terminal event yet
+        unfinished = set(self.portraits)
 
         workers = [
             BouzygesWorker(i, portrait, self)
@@ -364,6 +433,11 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                     )
                     self.failures.append(failure)
                     writer.write_failures([failure])
+                    job_id = worker.portrait.job_id
+                    self.history.for_job(job_id).write(
+                        "failed", error=failure.error
+                    )
+                    unfinished.discard(job_id)
                     report_progress(worker)
                     if not _is_server_failure(e):
                         consecutive_failures = 0
@@ -373,11 +447,15 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                         await abort_if_down(e)
                     return None
                 consecutive_failures = 0
+                job_id = worker.portrait.job_id
+                self._record_done(job_id, result)
+                unfinished.discard(job_id)
                 return result
 
         tasks: list[asyncio.Task[WrappedResult | None]] = []
         completed = True
         try:
+            await self._record_start()
             async with asyncio.TaskGroup() as group:
                 tasks = [group.create_task(run_limited(w)) for w in workers]
         except* Exception as errors:
@@ -387,6 +465,13 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                 f"({len(workers) - len(done)} terms were not processed)"
             )
         finally:
+            stopped = isinstance(sys.exception(), asyncio.CancelledError)
+            # An unwritable history must not hide why the run ended
+            with contextlib.suppress(OutputError):
+                for job_id in sorted(unfinished):
+                    self.history.for_job(job_id).write(
+                        "stopped", reason="cancelled" if stopped else "aborted"
+                    )
             self.logger.info("Closing SNOMED server connection")
             await self.snomed.async_client.aclose()
 

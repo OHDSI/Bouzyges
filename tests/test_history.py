@@ -1,0 +1,196 @@
+"""The history of a run."""
+
+import asyncio
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from frozendict import frozendict
+
+from bouzyges.core.bouzyges import Bouzyges
+from bouzyges.core.worker import BouzygesWorker
+from bouzyges.history import HISTORY_FILE, History
+from bouzyges.models import SemanticPortrait, WrappedResult
+from bouzyges.parameters import PARAMS, OutputParameters
+from bouzyges.utils.exceptions import OutputError
+from tests.test_worker_attribute_refresh import (
+    BASE_ATTR,
+    DISEASE,
+    FINDING,
+    LEAF,
+    FakePrompter,
+    FakeSnomed,
+    make_worker,
+)
+
+
+class HistoryCase(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
+        self.path = self.directory / HISTORY_FILE
+
+    def events(self, *kinds: str) -> list[dict]:
+        if not self.path.exists():
+            return []
+        lines = self.path.read_text(encoding="utf-8").splitlines()
+        events = [json.loads(line) for line in lines]
+        return [e for e in events if not kinds or e["event"] in kinds]
+
+
+class TestHistory(HistoryCase):
+    def test_events_are_appended_as_lines(self):
+        history = History(str(self.path))
+        history.write("run", model="m")
+        history.for_job("abc").decision("llm", "attribute", False)
+        first, second = self.events()
+        self.assertEqual((first["event"], first["model"]), ("run", "m"))
+        self.assertNotIn("job", first)
+        self.assertEqual((second["job"], second["accepted"]), ("abc", False))
+        self.assertIn("time", second)
+
+    def test_unwritable_history_is_an_output_error(self):
+        with self.assertRaises(OutputError):
+            History(str(self.directory / "absent" / "h")).write("run")
+
+    def test_output_can_not_take_the_name_of_the_history(self):
+        with self.assertRaises(ValueError):
+            OutputParameters(file=HISTORY_FILE)
+
+
+class TestDecisions(HistoryCase):
+    async def decisions(self, prompter=None) -> list[dict]:
+        worker = make_worker(FakeSnomed(), prompter or FakePrompter())
+        worker.history = History(str(self.path), "job")
+        await worker._run(lambda w: None)
+        return self.events("decision")
+
+    async def test_llm_answers_with_concept_and_parents(self):
+        decisions = await self.decisions(FakePrompter(present=(BASE_ATTR,)))
+        llm = [d for d in decisions if d["by"] == "llm"]
+        self.assertEqual({d["job"] for d in llm}, {"job"})
+        self.assertEqual(llm[0]["question"], "supertype")
+        self.assertEqual(llm[0]["concept"]["id"], FINDING)
+        attributes = {
+            d["attribute"]["id"]: d["accepted"]
+            for d in llm
+            if d["question"] == "attribute"
+        }
+        self.assertTrue(attributes[BASE_ATTR])
+        value = next(d for d in llm if d["question"] == "value")
+        self.assertEqual(value["attribute"]["id"], BASE_ATTR)
+        self.assertTrue(value["accepted"])
+
+    async def test_asked_supertype_has_the_anchor_it_is_under(self):
+        snomed = FakeSnomed()
+
+        async def primitive(sctids):
+            concepts = await FakeSnomed.get_concepts(snomed, sctids)
+            for concept in concepts.values():
+                concept.defined = False
+            return concepts
+
+        snomed.get_concepts = primitive
+        worker = make_worker(snomed, FakePrompter())
+        worker.history = History(str(self.path), "job")
+        await worker._run(lambda w: None)
+        asked = {
+            d["concept"]["id"]: d["parents"]
+            for d in self.events("decision")
+            if d["question"] == "supertype"
+        }
+        self.assertEqual(asked[DISEASE], [FINDING])
+        self.assertEqual(asked[LEAF], [DISEASE])
+
+
+class TestTerminalEvents(HistoryCase):
+    def job(self, *terms: str) -> Bouzyges:
+        snomed = mock.Mock()
+        snomed.async_client.aclose = mock.AsyncMock()
+        snomed.get_release_date = mock.AsyncMock(return_value=None)
+        prompter = mock.Mock(model_id="model", min_attempts=3)
+        portraits = [
+            SemanticPortrait(t, ["left"], frozendict(vocab="v", code=t))
+            for t in terms
+        ]
+        return Bouzyges(
+            snomed, prompter, portraits, run_dir=str(self.directory)
+        )
+
+    async def run_job(self, job, run) -> None:
+        with mock.patch.object(BouzygesWorker, "run", run):
+            await job.run(lambda *_: None)
+
+    async def test_header_jobs_and_outcomes(self):
+        async def run(worker, report_progress):
+            if worker.source_term == "bad":
+                raise ValueError("no")
+            worker.portrait.ancestor_anchors.add(DISEASE)
+            return WrappedResult(worker.portrait, {DISEASE: "Disease"})
+
+        job = self.job("good", "bad")
+        await self.run_job(job, run)
+        header = self.events()[0]
+        self.assertEqual(header["event"], "run")
+        self.assertEqual(header["model"], "model")
+        self.assertIsNone(header["snomed_release"])
+        self.assertEqual(header["run"], self.directory.name)
+        self.assertIn("app_version", header)
+        self.assertNotIn("env", header["config"])
+
+        jobs = {e["job"]: e for e in self.events("job")}
+        self.assertEqual(list(jobs), list(job.portraits))
+        first = next(iter(jobs.values()))
+        self.assertEqual(
+            (first["vocab"], first["code"], first["term"], first["context"]),
+            ("v", "good", "good", ["left"]),
+        )
+        ended = {
+            jobs[e["job"]]["term"]: e
+            for e in self.events("done", "failed", "stopped")
+        }
+        self.assertEqual(ended["good"]["event"], "done")
+        self.assertEqual(
+            ended["good"]["anchors"], [{"id": DISEASE, "term": "Disease"}]
+        )
+        self.assertEqual(ended["bad"]["error"], "ValueError: no")
+
+    async def test_cancelled_terms_are_stopped(self):
+        async def hang(worker, report_progress):
+            await asyncio.Event().wait()
+
+        with mock.patch.object(PARAMS.api, "max_concurrent_workers", 1):
+            running = asyncio.create_task(
+                self.run_job(self.job("a", "b"), hang)
+            )
+            await asyncio.sleep(0.05)
+            running.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await running
+        stopped = self.events("stopped")
+        self.assertEqual(len(stopped), 2)
+        self.assertEqual({e["reason"] for e in stopped}, {"cancelled"})
+
+    async def test_abandoned_terms_are_stopped(self):
+        async def run(worker, report_progress):
+            raise OutputError("disk full")
+
+        await self.run_job(self.job("a", "b"), run)
+        stopped = self.events("stopped")
+        self.assertEqual(len(stopped), 2)
+        self.assertEqual({e["reason"] for e in stopped}, {"aborted"})
+
+    async def test_turned_off(self):
+        async def run(worker, report_progress):
+            raise ValueError("no")
+
+        with mock.patch.object(PARAMS.history, "enabled", False):
+            await self.run_job(self.job("a"), run)
+        self.assertFalse(self.path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

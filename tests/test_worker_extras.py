@@ -6,6 +6,7 @@ import unittest
 from types import SimpleNamespace
 
 from bouzyges.core.worker import BouzygesWorker
+from bouzyges.history import History
 from bouzyges.models import SemanticPortrait
 from tests.test_worker_attribute_refresh import (
     BASE_ATTR,
@@ -201,6 +202,7 @@ class TestConstruction(unittest.TestCase):
             prompter=None,
             guide=None,
             run_dir="",
+            history=History(),
         )
 
     def test_agent_refusals_start_from_the_portrait_and_are_copied(self):

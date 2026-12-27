@@ -73,6 +73,13 @@ class AdvancedPage(StepPage):
             self.log_to_file,
             "Writes a bouzyges-<time>.log to the directory of each run.",
         )
+        self.history = QtWidgets.QCheckBox("Record run history")
+        self.add_field(
+            "",
+            self.history,
+            "Writes the decisions about every term to history.jsonl in the "
+            "directory of each run.",
+        )
 
         buttons = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(buttons)
@@ -98,6 +105,7 @@ class AdvancedPage(StepPage):
         self.on(self.cache_input.textChanged, self.cache_changed)
         self.on(self.level_options.currentIndexChanged, self.level_changed)
         self.on(self.log_to_file.toggled, self.log_to_file_changed)
+        self.on(self.history.toggled, self.history_changed)
 
     def edit_prompts(self, mode: Mode) -> None:
         if PromptEditor(self, mode).exec():
@@ -118,6 +126,7 @@ class AdvancedPage(StepPage):
             list(LOG_LEVELS.values()).index(PARAMS.log.logging_level)
         )
         self.log_to_file.setChecked(PARAMS.log.log_to_file)
+        self.history.setChecked(PARAMS.history.enabled)
 
     def workers_changed(self, value: int) -> None:
         PARAMS.api.max_concurrent_workers = value
@@ -143,6 +152,9 @@ class AdvancedPage(StepPage):
     def log_to_file_changed(self, checked: bool) -> None:
         PARAMS.log.log_to_file = checked
         self.logger.debug(f"Logging to file changed to: {checked}")
+
+    def history_changed(self, checked: bool) -> None:
+        PARAMS.history.enabled = checked
 
     def check(self) -> list[Problem]:
         prompts = [

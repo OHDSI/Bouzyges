@@ -53,6 +53,10 @@ Interfaces prompts to the LLM agent and parses answers.
     _model_id: str = "UNKNOWN"
     min_attempts: int = DEFAULT_REPEAT_PROMPTS
 
+    @property
+    def model_id(self) -> str:
+        return self._model_id
+
     def __init__(
         self,
         api_parameters: APIParameters,

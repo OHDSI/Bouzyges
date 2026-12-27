@@ -5,6 +5,7 @@ from unittest import IsolatedAsyncioTestCase, TestCase, mock
 from frozendict import frozendict
 
 from bouzyges.core.bouzyges import Bouzyges
+from bouzyges.history import History
 from bouzyges.models import SemanticPortrait
 from bouzyges.parameters import PARAMS
 
@@ -16,6 +17,7 @@ class TestWorkerConcurrency(IsolatedAsyncioTestCase):
         class FakeWorker:
             def __init__(self, idx, portrait, bouzyges):
                 self.idx = idx
+                self.portrait = SimpleNamespace(job_id=portrait)
 
             async def run(self, report_progress):
                 nonlocal running, peak
@@ -28,10 +30,12 @@ class TestWorkerConcurrency(IsolatedAsyncioTestCase):
         bouzyges = Bouzyges.__new__(Bouzyges)
         bouzyges.logger = mock.Mock()
         bouzyges.run_dir = ""
-        bouzyges.portraits = dict.fromkeys(range(5))
+        bouzyges.history = History()
+        bouzyges.portraits = {i: i for i in range(5)}
         bouzyges.snomed = SimpleNamespace(async_client=mock.AsyncMock())
 
         with (
+            mock.patch.object(PARAMS.history, "enabled", False),
             mock.patch("bouzyges.core.bouzyges.BouzygesWorker", FakeWorker),
             mock.patch.object(PARAMS.api, "max_concurrent_workers", 2),
         ):

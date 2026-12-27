@@ -104,6 +104,7 @@ class RunTest(WindowTest):
 
         snomed = mock.Mock()
         snomed.async_client.aclose = mock.AsyncMock()
+        snomed.get_release_date = mock.AsyncMock(return_value=None)
         job = Bouzyges(
             snomed=snomed,
             prompter=mock.Mock(),

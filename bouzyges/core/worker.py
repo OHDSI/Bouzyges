@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from bouzyges.file_io import FileWriter
+from bouzyges.history import History, concept_ref
 from bouzyges.models import (
     AttributeConstraints,
     Concept,
@@ -58,6 +59,7 @@ source term.
 
     # Source of attribute definitions, if turned on
     __guide: EditorialGuide | None = None
+    history = History()
 
     def __init__(
         self, idx: int, portrait: SemanticPortrait, bouzyges: Bouzyges
@@ -81,6 +83,7 @@ source term.
         self.snomed = bouzyges.snomed
         self.prompter = bouzyges.prompter
         self.__guide = bouzyges.guide
+        self.history = bouzyges.history.for_job(portrait.job_id)
         self.__mrcm_entries = bouzyges.snomed.mrcm_entries
 
         self.logger.info(f"Worker for '{self.source_term}' is ready")
@@ -214,6 +217,14 @@ Initialize supertypes for all terms to start building portraits.
                     f"Assuming {self.source_term} is {answer_term}"
                 )
                 self.portrait.ancestor_anchors.add(supertype)
+                self.history.decision(
+                    "llm",
+                    "supertype",
+                    True,
+                    concept=concept_ref(supertype, answer_term),
+                    parents=[],
+                    options=sorted(supertypes_decode.values()),
+                )
 
     async def populate_attribute_candidates(self) -> set[SCTID]:
         """\
@@ -265,6 +276,13 @@ whose range changed with the current anchors.
                 else "Not present"
             )
 
+            self.history.decision(
+                "llm",
+                "attribute",
+                accept,
+                attribute=concept_ref(attribute.sctid, attribute.pt),
+                parents=sorted(self.portrait.ancestor_anchors),
+            )
             self.portrait.asked_attributes.add(attribute.sctid)
             if accept:
                 self.portrait.unchecked_attributes.add(attribute.sctid)
@@ -345,7 +363,19 @@ ones. Return True if the chosen attribute values changed.
                 allow_escape=True,
             )
 
+            attribute_ref = concept_ref(
+                attribute, self.portrait.relevant_constraints[attribute].pt
+            )
             if _is_null_answer(value_term):
+                self.history.decision(
+                    "llm",
+                    "value",
+                    False,
+                    attribute=attribute_ref,
+                    concept=None,
+                    parents=[],
+                    options=sorted(values_options),
+                )
                 # Choosing no attribute on initial prompt
                 # means rejection
                 rejected.add(attribute)
@@ -367,6 +397,15 @@ ones. Return True if the chosen attribute values changed.
                             f"{attribute}, which is not among the options"
                         )
                     self.portrait.attributes[attribute] = sctid
+                    self.history.decision(
+                        "llm",
+                        "value",
+                        True,
+                        attribute=attribute_ref,
+                        concept=concept_ref(sctid, answer_term),
+                        parents=[],
+                        options=sorted(values_options),
+                    )
 
         self.portrait.rejected_attributes |= rejected
         # All are seen by now
@@ -412,7 +451,22 @@ Limited to the `only` attributes if given.
                     allow_escape=True,
                 )
 
-                if isinstance(value_term, EscapeHatch):
+                accepted = not isinstance(value_term, EscapeHatch)
+                self.history.decision(
+                    "llm",
+                    "value",
+                    accepted,
+                    attribute=concept_ref(
+                        attribute,
+                        self.portrait.relevant_constraints[attribute].pt,
+                    ),
+                    concept=concept_ref(descriptions[value_term], value_term)
+                    if accepted
+                    else None,
+                    parents=[new_attributes[attribute]],
+                    options=sorted(children),
+                )
+                if not accepted:
                     # None of the children are correct
                     break
 
@@ -441,12 +495,16 @@ otherwise.
 
         # Gather all children of currently known descendants:
         all_children: set[SCTID] = set()
+        # The anchors that each is a child of
+        parents: dict[SCTID, list[SCTID]] = {}
         for anchor in self.portrait.ancestor_anchors:
             # Get all immediate descendants
             children_set: set[SCTID] = set(
                 await self.snomed.get_concept_children(anchor)
             )
             all_children |= children_set
+            for child_id in children_set:
+                parents.setdefault(child_id, []).append(anchor)
 
         self.logger.debug(f"Filtering {len(all_children)} children")
         # Remove verbatim known ancestors
@@ -493,11 +551,19 @@ otherwise.
                     else None
                 )
 
-                if not await self.prompter.prompt_subsumption(
+                accepted = await self.prompter.prompt_subsumption(
                     self.portrait.source_term,
                     prospective_supertype=child.pt,
                     term_context=source_term_context,
-                ):
+                )
+                self.history.decision(
+                    "llm",
+                    "supertype",
+                    accepted,
+                    concept=concept_ref(child.sctid, child.pt),
+                    parents=sorted(parents[child.sctid]),
+                )
+                if not accepted:
                     self.logger.debug(
                         f"{child.sctid} {child.pt} is not a supertype of "
                         f"{self.source_term} according to the agent"

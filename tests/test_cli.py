@@ -266,6 +266,18 @@ class HeadlessRunTest(CliTestCase):
         self.assertIn("Run: 1/1", log.read_text())
         self.assertEqual(log.parent, self.in_run_directory("out.json").parent)
 
+        lines = self.in_run_directory("history.jsonl").read_text().splitlines()
+        events = [json.loads(line) for line in lines]
+        header = events[0]
+        self.assertEqual(
+            header["model"], header["config"]["api"]["llm_model_id"]
+        )
+        self.assertIn("supertype", header["prompts"]["templates"])
+        self.assertIn("snomed_release", header)
+        self.assertEqual(events[-1]["event"], "done")
+        self.assertIn("decision", [e["event"] for e in events])
+        self.assertNotIn("from-default-file", "".join(lines))
+
         # The next run writes to a directory of its own
         self.assertEqual(self.headless().returncode, 0)
         self.assertEqual(len(self.logs()), 2)
