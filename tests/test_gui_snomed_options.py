@@ -16,10 +16,12 @@ class TestSnomedOptions(WindowTest):
         self.url = self.window.snomed.url_input
 
     def choose(self, schema: str) -> None:
-        self.combo.setCurrentIndex(self.combo.findText(schema.capitalize()))
+        self.combo.setCurrentIndex(
+            self.combo.findText(f"{schema.capitalize()} API")
+        )
 
     def test_starts_on_the_configured_schema(self):
-        self.assertEqual(self.combo.currentText(), "Snowstorm")
+        self.assertEqual(self.combo.currentText(), "Snowstorm API")
         self.assertEqual(self.url.text(), DEFAULT_SNOMED_URLS["snowstorm"])
         self.assertEqual(
             self.url.placeholderText(), DEFAULT_SNOMED_URLS["snowstorm"]
@@ -53,7 +55,7 @@ class TestSnomedOptions(WindowTest):
         )
 
     def test_rf2_asks_for_a_directory(self):
-        self.combo.setCurrentIndex(self.combo.findText("RF2"))
+        self.combo.setCurrentIndex(self.combo.findText("RF2 files"))
         self.assertEqual(PARAMS.api.snomed_api_schema, "rf2")
         self.assertEqual(
             self.window.snomed.url_label.text(), "RF2 Snapshot directory"
@@ -87,7 +89,7 @@ class TestSnomedOptions(WindowTest):
         PARAMS.api.snomed_api_schema = "hermes"
         PARAMS.api.snomed_url = "http://kept.host:9/"
         self.window.load_pages()
-        self.assertEqual(self.combo.currentText(), "Hermes")
+        self.assertEqual(self.combo.currentText(), "Hermes API")
         self.assertEqual(self.url.text(), "http://kept.host:9/")
         self.assertEqual(
             self.url.placeholderText(), DEFAULT_SNOMED_URLS["hermes"]

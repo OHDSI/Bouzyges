@@ -64,7 +64,7 @@ class LoadConfigTest(WindowTest):
             "WARNING",
             "loaded.tsv",
             "loaded.json",
-            "SCG",
+            "SNOMED CT Compositional Grammar (SCG)",
             "loaded-dir",
         ):
             with self.subTest(text=text):
@@ -125,7 +125,7 @@ class LoadConfigTest(WindowTest):
         self.assertEqual(self.window.advanced.cache_input.text(), "chosen.db")
 
     def test_saved_file_has_the_settings_and_no_secrets(self):
-        self.window.model.credentials["AZURE_API_KEY"].setText("sEcReT")
+        PARAMS.env.AZURE_API_KEY = "sEcReT"
         path = self.directory / "saved.yaml"
         with mock.patch.object(
             QtWidgets.QFileDialog,

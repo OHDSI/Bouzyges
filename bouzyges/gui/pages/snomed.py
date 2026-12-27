@@ -14,6 +14,12 @@ from ..widgets import PathEdit
 from .base import Problem, StepPage
 
 
+SOURCE_NAMES = {
+    schema: "RF2 files" if schema == "rf2" else f"{name} API"
+    for schema, name in AVAILABLE_SNOMED_SCHEMAS.items()
+}
+
+
 class SnomedPage(StepPage):
     title = "SNOMED source"
     intro = (
@@ -25,8 +31,8 @@ class SnomedPage(StepPage):
         super().__init__()
 
         self.schema_options = QtWidgets.QComboBox()
-        self.schema_options.addItems(AVAILABLE_SNOMED_SCHEMAS.values())
-        self.add_field("Schema", self.schema_options)
+        self.schema_options.addItems(SOURCE_NAMES.values())
+        self.add_field("Source", self.schema_options)
 
         self.url_row = PathEdit(self._choose_snapshot)
         self.url_input = self.url_row.edit
@@ -102,5 +108,5 @@ class SnomedPage(StepPage):
         self.connection.reset()
 
     def summary(self) -> str:
-        schema = AVAILABLE_SNOMED_SCHEMAS[PARAMS.api.snomed_api_schema]
+        schema = SOURCE_NAMES[PARAMS.api.snomed_api_schema]
         return f"{schema}: {PARAMS.api.snomed_url}"

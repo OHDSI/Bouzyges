@@ -11,6 +11,13 @@ from ..widgets import CsvOptionsWidget, PathEdit, hint
 from .base import Problem, StepPage
 
 
+FORMAT_NAMES = {
+    "SCG": "SNOMED CT Compositional Grammar (SCG)",
+    "CRS": "OMOP Concept Relationship Stage (CRS)",
+    "JSON": "JSON",
+}
+
+
 class OutputPage(StepPage):
     title = "Output"
     intro = "Where to write the results, and in which format."
@@ -29,7 +36,9 @@ class OutputPage(StepPage):
         self.file_box.layout().addWidget(self.destination)
 
         self.format_options = QtWidgets.QComboBox()
-        self.format_options.addItems(FileWriter.get_formats())
+        self.format_options.addItems(
+            FORMAT_NAMES[f] for f in FileWriter.get_formats()
+        )
         self.add_field("Format", self.format_options)
 
         self.csv_options = CsvOptionsWidget(lambda: PARAMS.write, "Write")
@@ -93,4 +102,4 @@ class OutputPage(StepPage):
         return os.path.abspath(os.path.join(PARAMS.out_dir, PARAMS.write.file))
 
     def summary(self) -> str:
-        return f"{PARAMS.format} to {self._path()}"
+        return f"{FORMAT_NAMES[PARAMS.format]} to {self._path()}"
