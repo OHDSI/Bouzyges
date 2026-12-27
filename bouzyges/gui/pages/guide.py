@@ -1,14 +1,22 @@
 """Step: attribute definitions from the SNOMED CT Editorial Guide."""
 
 import os
+import re
 
 from PyQt6 import QtWidgets
 
 from bouzyges.parameters import PARAMS
-from bouzyges.parameters.defaults import DEFAULT_GUIDE_CACHE_DIR
+from bouzyges.parameters.defaults import (
+    DEFAULT_GUIDE_CACHE_DIR,
+    DEFAULT_GUIDE_REPOSITORY,
+)
 
 from ..widgets import PathEdit
 from .base import Problem, StepPage
+
+
+_REPOSITORY = re.compile(r"[\w.-]+/[\w.-]+")
+_GITHUB_URL = re.compile(r"\Ahttps://github\.com/(.*?)(\.git)?/?\Z")
 
 
 class GuidePage(StepPage):
@@ -22,7 +30,9 @@ class GuidePage(StepPage):
     def __init__(self) -> None:
         super().__init__()
 
-        self.enabled = QtWidgets.QCheckBox("Give attribute definitions to LLM")
+        self.enabled = QtWidgets.QCheckBox(
+            "Include attribute definitions with prompts"
+        )
         self.add_field("", self.enabled)
         self.compress = QtWidgets.QCheckBox("Compress definitions with LLM")
         compress_box = self.add_field(
@@ -31,21 +41,32 @@ class GuidePage(StepPage):
             "The configured LLM distils each definition from the whole section "
             "of the guide, once, instead of taking its first sentence.",
         )
+        self.repo_input = QtWidgets.QLineEdit()
+        self.repo_input.setPlaceholderText(DEFAULT_GUIDE_REPOSITORY)
+        self.repo_box = self.add_field(
+            "Guide repository",
+            self.repo_input,
+            "GitHub repository as owner/name, or its address. Editions are "
+            "its date-named tags.",
+        )
         self.tag_input = QtWidgets.QLineEdit()
-        self.tag_input.setPlaceholderText("Match the SNOMED release")
+        self.tag_input.setPlaceholderText("Auto (matches the SNOMED release)")
         tag_box = self.add_field("Guide tag", self.tag_input)
         self.dir_row = PathEdit(self._choose_dir, DEFAULT_GUIDE_CACHE_DIR)
         self.dir_input = self.dir_row.edit
         self.dir_box = self.add_field(
-            "Directory for downloaded editions", self.dir_row
+            "Directory for downloaded editions",
+            self.dir_row,
+            "Shared between runs.",
         )
         # Set off under the checkbox they depend on
-        for box in (compress_box, tag_box, self.dir_box):
+        for box in (compress_box, self.repo_box, tag_box, self.dir_box):
             box.layout().setContentsMargins(24, 0, 0, 0)
 
         self.load()
         self.on(self.enabled.toggled, self.enabled_changed)
         self.on(self.compress.toggled, self.compress_changed)
+        self.on(self.repo_input.textChanged, self.repo_changed)
         self.on(self.tag_input.textChanged, self.tag_changed)
         self.on(self.dir_input.textChanged, self.dir_changed)
 
@@ -57,12 +78,21 @@ class GuidePage(StepPage):
     def _load(self) -> None:
         self.enabled.setChecked(PARAMS.api.editorial_guide)
         self.compress.setChecked(PARAMS.api.editorial_guide_compress)
+        repository = PARAMS.api.editorial_guide_repo
+        self.repo_input.setText(
+            "" if repository == DEFAULT_GUIDE_REPOSITORY else repository
+        )
         self.tag_input.setText(PARAMS.api.editorial_guide_tag or "")
         self.dir_input.setText(PARAMS.api.editorial_guide_dir or "")
         self._enable_dependents()
 
     def _enable_dependents(self) -> None:
-        for widget in (self.compress, self.tag_input, self.dir_row):
+        for widget in (
+            self.compress,
+            self.repo_input,
+            self.tag_input,
+            self.dir_row,
+        ):
             widget.setEnabled(PARAMS.api.editorial_guide)
 
     def enabled_changed(self, checked: bool) -> None:
@@ -74,6 +104,13 @@ class GuidePage(StepPage):
         PARAMS.api.editorial_guide_compress = checked
         self.logger.debug(f"Definition compression changed to: {checked}")
 
+    def repo_changed(self, text: str) -> None:
+        repository = text.strip()
+        if address := _GITHUB_URL.match(repository):
+            repository = address[1]
+        PARAMS.api.editorial_guide_repo = repository or DEFAULT_GUIDE_REPOSITORY
+        self.logger.debug(f"Editorial Guide repository set to: {repository}")
+
     def tag_changed(self, text: str) -> None:
         PARAMS.api.editorial_guide_tag = text.strip() or None
         self.logger.debug(f"Editorial Guide tag set to: {text}")
@@ -83,15 +120,22 @@ class GuidePage(StepPage):
         self.logger.debug(f"Editorial Guide directory set to: {text}")
 
     def check(self) -> list[Problem]:
+        if not PARAMS.api.editorial_guide:
+            return []
+        problems: list[Problem] = []
+        repository = PARAMS.api.editorial_guide_repo
+        if not _REPOSITORY.fullmatch(repository):
+            message = f"{repository} is not a GitHub repository (owner/name)."
+            problems.append((self.repo_box, message))
         directory = PARAMS.api.editorial_guide_dir
         if (
-            PARAMS.api.editorial_guide
-            and directory
+            directory
             and os.path.exists(directory)
             and not os.path.isdir(directory)
         ):
-            return [(self.dir_box, f"{directory} is a file, not a directory.")]
-        return []
+            message = f"{directory} is a file, not a directory."
+            problems.append((self.dir_box, message))
+        return problems
 
     def summary(self) -> str:
         if not PARAMS.api.editorial_guide:
@@ -100,4 +144,10 @@ class GuidePage(StepPage):
         compressed = (
             ", compressed" if PARAMS.api.editorial_guide_compress else ""
         )
-        return f"Definitions from the guide {tag}{compressed}"
+        repository = PARAMS.api.editorial_guide_repo
+        source = (
+            ""
+            if repository == DEFAULT_GUIDE_REPOSITORY
+            else f" of {repository}"
+        )
+        return f"Definitions from the guide {tag}{source}{compressed}"

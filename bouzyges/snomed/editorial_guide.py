@@ -29,16 +29,14 @@ import httpx2
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
+from bouzyges.parameters.defaults import DEFAULT_GUIDE_REPOSITORY
 from bouzyges.utils.exceptions import EditorialGuideError
 from bouzyges.utils.logger import LOGGER
 
-REPOSITORY = "SNOMED-Documents/snomed-editorial-guide"
 # The listing that `git ls-remote` reads: needs neither git nor authentication,
 # and is not subject to the rate limits of the GitHub API
-REFS_URL = (
-    f"https://github.com/{REPOSITORY}.git/info/refs?service=git-upload-pack"
-)
-RAW_URL = f"https://raw.githubusercontent.com/{REPOSITORY}"
+REFS_URL = "https://github.com/{}.git/info/refs?service=git-upload-pack"
+RAW_URL = "https://raw.githubusercontent.com/{}"
 
 # Editions are tagged a few days around the release they belong to
 EDITION_DRIFT = datetime.timedelta(days=7)
@@ -282,21 +280,24 @@ async def _get(http_client: httpx2.AsyncClient, url: str) -> httpx2.Response:
     return response
 
 
-async def _fetch_tags(http_client: httpx2.AsyncClient) -> set[str]:
-    listing = (await _get(http_client, REFS_URL)).text
+async def _fetch_tags(
+    http_client: httpx2.AsyncClient, repository: str
+) -> set[str]:
+    url = REFS_URL.format(repository)
+    listing = (await _get(http_client, url)).text
     tags = set(re.findall(r"refs/tags/([^\x00\n^]+)", listing))
     if not tags:
-        raise EditorialGuideError(f"No tags listed at {REFS_URL}")
+        raise EditorialGuideError(f"No tags listed at {url}")
     return tags
 
 
 async def _download(
-    http_client: httpx2.AsyncClient, tag: str
+    http_client: httpx2.AsyncClient, tag: str, repository: str
 ) -> dict[str, str]:
     """\
 Markdown of the attribute pages of an edition, in the order of its contents.
 """
-    base = f"{RAW_URL}/{tag}"
+    base = f"{RAW_URL.format(repository)}/{tag}"
     contents = (await _get(http_client, f"{base}/SUMMARY.md")).text
     paths = list(dict.fromkeys(_ATTRIBUTE_PAGE.findall(contents)))
     if not paths:
@@ -445,6 +446,7 @@ section is compressed once; if that fails, its opening sentence is used.
         http_client: httpx2.AsyncClient,
         cache_dir: str | os.PathLike,
         forced_tag: str | None = None,
+        repository: str = DEFAULT_GUIDE_REPOSITORY,
     ) -> Self:
         """\
 Load the edition for the SNOMED release, or the forced one. Editions are listed
@@ -452,8 +454,11 @@ online every time, but downloaded only if not saved yet. A saved copy is used
 if the listing can not be reached.
 """
         cache = Path(cache_dir)
+        if repository != DEFAULT_GUIDE_REPOSITORY:
+            # Repositories may use the same tags: keep their editions apart
+            cache /= repository.replace("/", "_")
         try:
-            tags, offline = await _fetch_tags(http_client), None
+            tags, offline = await _fetch_tags(http_client, repository), None
         except EditorialGuideError as e:
             logger.warning(f"Could not check Editorial Guide editions: {e}")
             tags, offline = _saved_tags(cache), e
@@ -482,7 +487,7 @@ if the listing can not be reached.
         pages = _read_cache(cache, tag)
         downloaded = pages is None
         if pages is None:
-            pages = await _download(http_client, tag)
+            pages = await _download(http_client, tag, repository)
         guide = cls(tag, pages)
         if downloaded:
             _write_cache(cache, tag, pages)

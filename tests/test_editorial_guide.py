@@ -252,10 +252,23 @@ class TestLoad(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(directory.cleanup)
         self.cache = Path(directory.name) / "cache"
 
-    async def load(self, server, release=RELEASE, tag=None):
+    async def load(self, server, release=RELEASE, tag=None, **kwargs):
         transport = httpx2.MockTransport(server)
         async with httpx2.AsyncClient(transport=transport) as client:
-            return await EditorialGuide.load(release, client, self.cache, tag)
+            return await EditorialGuide.load(
+                release, client, self.cache, tag, **kwargs
+            )
+
+    async def test_another_repository_has_a_cache_of_its_own(self):
+        server = FakeGitHub()
+        await self.load(server)
+        await self.load(server, repository="me/fork")
+        self.assertIn(
+            "https://github.com/me/fork.git/info/refs?service=git-upload-pack",
+            server.urls,
+        )
+        self.assertIn("/me/fork/2026-12-01/SUMMARY.md", " ".join(server.urls))
+        self.assertTrue((self.cache / "me_fork" / "2026-12-01.json").is_file())
 
     async def test_downloads_once_but_lists_tags_every_time(self):
         server = FakeGitHub()
@@ -541,6 +554,7 @@ class TestSettings(SettingsCase):
         old = PARAMS.api.model_dump()
         del old["editorial_guide"], old["editorial_guide_tag"]
         del old["editorial_guide_compress"], old["editorial_guide_dir"]
+        del old["editorial_guide_repo"]
         api = type(PARAMS.api).model_validate(old)
         self.assertTrue(api.editorial_guide)
         self.assertIsNone(api.editorial_guide_tag)
@@ -566,6 +580,7 @@ class TestSettings(SettingsCase):
             mock.sentinel.c,
             DEFAULT_GUIDE_CACHE_DIR,
             "2026-11-02",
+            PARAMS.api.editorial_guide_repo,
         )
 
     def test_directory_can_be_set(self):

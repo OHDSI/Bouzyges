@@ -7,6 +7,7 @@ import yaml
 from pydantic.json_schema import SkipJsonSchema
 
 from bouzyges.parameters.defaults import (
+    DEFAULT_GUIDE_REPOSITORY,
     DEFAULT_MODEL,
     DEFAULT_REQUEST_TIMEOUT,
     DEFAULT_SNOMED_URLS,
@@ -88,6 +89,8 @@ upstream Hermes only, assuming `/mrcm-domain-attributes` not YET exists
 """
     editorial_guide: bool = True
     """Give the LLM the Editorial Guide definition of the attribute asked about"""
+    editorial_guide_repo: str = DEFAULT_GUIDE_REPOSITORY
+    """GitHub repository of the guide, as owner/name, e.g. a fork"""
     editorial_guide_tag: str | None = None
     """Guide tag to use instead of the one matching the SNOMED release"""
     editorial_guide_compress: bool = False
