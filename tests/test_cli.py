@@ -328,13 +328,21 @@ class HeadlessRunTest(CliTestCase):
                     self.assertTrue(failed.startswith("x\t0\tBroken wing\t"))
 
     def test_server_failing_again_and_again_stops_the_run(self):
-        self.write_terms(*(f"Broken wing {i}" for i in range(9)))
+        self.write_terms(*(f"Sore wing {i}" for i in range(9)))
+        FakeLLM.status = 401
         result = self.headless(OPENAI_API_KEY="key")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Run aborted: 5 terms in a row", result.stderr)
         self.assertIn("(4 terms were not processed)", result.stderr)
         output = json.loads((self.directory / "out.json").read_text())
         self.assertEqual(len(output["failed"]), 5)
+
+    def test_rejected_terms_do_not_stop_the_run(self):
+        self.write_terms(*(f"Broken wing {i}" for i in range(9)))
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertNotIn("Run aborted", result.stderr)
+        self.assertIn("9 of 9 terms failed", result.stderr)
 
     def test_unwritable_output_stops_the_run(self):
         self.write_terms("Sore bellows", "Sore wing")

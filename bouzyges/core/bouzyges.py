@@ -18,8 +18,9 @@ from typing import (
 from bouzyges.utils.exceptions import (
     BouzygesError,
     OutputError,
-    SnomedAPIError,
+    SnomedRequestError,
 )
+from bouzyges.utils.decorators import TRANSIENT_STATUSES
 
 import httpx2
 import openai
@@ -50,17 +51,30 @@ from bouzyges.models import (
 MAX_CONSECUTIVE_FAILURES = 5
 
 
+# Trouble that may pass, and rejected credentials
+SERVER_FAILURE_STATUSES = TRANSIENT_STATUSES | {401, 403, 409}
+
+
 class _ServerDownError(BouzygesError):
     """Raised to abandon the run."""
 
 
 def _is_server_failure(error: BaseException | None) -> bool:
     """\
-Did a request to a server fail, as opposed to the handling of the answer?
+Is a server in trouble, or turning us down altogether? Not so if it only
+rejected a request, as one about a term too long for the model.
 """
     while error is not None:
         if isinstance(
-            error, (httpx2.HTTPError, openai.APIError, SnomedAPIError)
+            error,
+            (openai.APIStatusError, SnomedRequestError, httpx2.HTTPStatusError),
+        ):
+            return (
+                isinstance(error, openai.InternalServerError)
+                or error.response.status_code in SERVER_FAILURE_STATUSES
+            )
+        if isinstance(
+            error, (httpx2.TransportError, openai.APIConnectionError)
         ):
             return True
         error = error.__cause__

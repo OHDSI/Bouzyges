@@ -8,6 +8,7 @@ from unittest import mock
 import httpx2
 import openai
 
+from bouzyges.core.bouzyges import _is_server_failure
 from bouzyges.prompter.openai import is_transient_api_error
 from bouzyges.snomed import HermesAPI, SnowstormAPI
 from bouzyges.utils.decorators import (
@@ -15,7 +16,7 @@ from bouzyges.utils.decorators import (
     bounded_retry,
     is_transient_request_error,
 )
-from bouzyges.utils.exceptions import SnomedRequestError
+from bouzyges.utils.exceptions import PrompterError, SnomedRequestError
 
 
 def status_error(status: int, **headers: str) -> SnomedRequestError:
@@ -154,6 +155,44 @@ class TestBoundedRetry(unittest.IsolatedAsyncioTestCase):
     def test_transient_statuses(self):
         for status in (408, 429, 500, 502, 503, 504):
             self.assertTrue(is_transient_request_error(status_error(status)))
+
+
+class TestServerFailure(unittest.TestCase):
+    """What counts toward giving up on the run."""
+
+    @staticmethod
+    def llm_error(status: int) -> PrompterError:
+        request = httpx2.Request("POST", "http://openai.test/")
+        response = httpx2.Response(status, request=request)
+        try:
+            raise PrompterError("Failed to get a response") from (
+                openai.APIStatusError("no", response=response, body=None)
+            )
+        except PrompterError as e:
+            return e
+
+    def test_server_trouble_counts(self):
+        request = httpx2.Request("GET", "http://server.test/")
+        errors = [
+            httpx2.ConnectError("down"),
+            openai.APIConnectionError(request=request),
+        ]
+        for status in (401, 403, 408, 429, 500, 502, 503, 504):
+            errors += [status_error(status), self.llm_error(status)]
+        for error in errors:
+            with self.subTest(error=error, cause=error.__cause__):
+                self.assertTrue(_is_server_failure(error))
+
+    def test_rejected_term_does_not_count(self):
+        errors = [
+            PrompterError("Failed to parse the answer"),
+            KeyError(1),
+        ]
+        for status in (400, 404, 413, 422):
+            errors += [status_error(status), self.llm_error(status)]
+        for error in errors:
+            with self.subTest(error=error, cause=error.__cause__):
+                self.assertFalse(_is_server_failure(error))
 
 
 if __name__ == "__main__":

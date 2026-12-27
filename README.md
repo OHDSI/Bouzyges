@@ -203,7 +203,7 @@ uv run bouzyges --print-config > run.yaml      # a config with every default
 
 A request that fails for a passing reason (no connection, timeout, throttling, server error) is retried with growing pauses, honouring `Retry-After`: at most 6 attempts, none started later than 5 minutes after the first. Bad credentials, exhausted quota and invalid requests are not retried. A job deadline, if you need one, is for your scheduler to set.
 
-A term that gets no result, after retries, is recorded as failed and the run goes on. It exits with `1` at the end. If 5 terms in a row fail on requests to a server, the server is taken to be down and the run is aborted; the remaining terms are neither processed nor recorded. Where failed terms are recorded depends on `format`:
+A term that gets no result, after retries, is recorded as failed and the run goes on. It exits with `1` at the end. If 5 terms in a row fail because a server is unreachable, keeps erring or rejects the credentials (a request rejected on its own account, such as a term too long for the model, does not count), the server is taken to be down and the run is aborted; the remaining terms are neither processed nor recorded. Where failed terms are recorded depends on `format`:
 
 - `JSON`: in the output file, in a `failed` list beside `items`, each entry with `term`, `metadata` and `error`;
 - `SCG` and `CRS`: in a table next to the output, named like it with `.failed` before the extension (`out.csv` gives `out.failed.csv`), with the columns `vocab`, `code`, `term` and `error`.
