@@ -2,7 +2,7 @@
 
 import os
 
-from PyQt6 import QtWidgets
+from PyQt6 import QtCore, QtWidgets
 
 from bouzyges.parameters import PARAMS
 from bouzyges.parameters.defaults import (
@@ -12,7 +12,6 @@ from bouzyges.parameters.defaults import (
 from bouzyges.utils.constants import AVAILABLE_PROMPTERS
 
 from ..connection import LLM_TIMEOUT, ConnectionTest, ping_model
-from ..widgets import hint
 from .base import Problem, StepPage
 
 # The "human" prompter asks on the command line: headless runs only
@@ -38,6 +37,8 @@ AZURE_FALLBACKS = {
 class ModelPage(StepPage):
     title = "Language model"
     intro = "The model that answers the questions, and how to reach it."
+
+    environment_requested = QtCore.pyqtSignal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -65,16 +66,22 @@ class ModelPage(StepPage):
             "Leave empty for OPENAI_BASE_URL or the OpenAI API.",
         )
 
-        self.credentials: dict[str, QtWidgets.QLineEdit] = {}
-        self.credential_boxes: dict[str, QtWidgets.QWidget] = {}
-        for name in (n for names in CREDENTIALS.values() for n in names):
-            edit = QtWidgets.QLineEdit()
-            edit.setPlaceholderText("Unset")
-            edit.setEchoMode(QtWidgets.QLineEdit.EchoMode.PasswordEchoOnEdit)
-            self.credentials[name] = edit
-            self.credential_boxes[name] = self.add_field(name, edit)
-        self.credential_note = hint()
-        self.body.addWidget(self.credential_note)
+        self.environment_button = QtWidgets.QPushButton(
+            "Environment variables..."
+        )
+        self.environment_button.clicked.connect(self.environment_requested)
+        self.credential_status = QtWidgets.QLabel()
+        credentials = QtWidgets.QWidget()
+        row = QtWidgets.QHBoxLayout(credentials)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.environment_button)
+        row.addWidget(self.credential_status, 1)
+        self.credential_box = self.add_field(
+            "Credentials",
+            credentials,
+            "Keys and Azure endpoints come from environment variables or a "
+            ".env file, never from the configuration file.",
+        )
 
         self.connection = ConnectionTest(ping_model, lambda: LLM_TIMEOUT)
         self.body.addWidget(self.connection)
@@ -86,11 +93,6 @@ class ModelPage(StepPage):
         )
         self.on(self.model_input.textChanged, self.model_id_changed)
         self.on(self.endpoint_input.textChanged, self.endpoint_changed)
-        for name, edit in self.credentials.items():
-            self.on(
-                edit.textChanged,
-                lambda text, name=name: self.credential_changed(name, text),
-            )
 
     def _load(self) -> None:
         keys = list(GUI_PROMPTERS)
@@ -100,8 +102,6 @@ class ModelPage(StepPage):
         )
         self.model_input.setText(PARAMS.api.llm_model_id)
         self.endpoint_input.setText(PARAMS.api.openai_endpoint or "")
-        for name, edit in self.credentials.items():
-            edit.setText(getattr(PARAMS.env, name) or "")
         self._show_relevant()
 
     def _show_relevant(self) -> None:
@@ -109,15 +109,27 @@ class ModelPage(StepPage):
         self.warning.setVisible(prompter == "human")
         self.connection.setVisible(prompter != "human")
         self.endpoint_box.setVisible(prompter == "openai")
-        for name, box in self.credential_boxes.items():
-            box.setVisible(name in CREDENTIALS.get(prompter, ()))
-        self.credential_note.setVisible(prompter in CREDENTIALS)
-        azure = prompter == "azure"
-        self.model_box.label.setText("Deployment name" if azure else "Model ID")
-        what = "Key and endpoint are" if azure else "The key is"
-        self.credential_note.setText(
-            f"{what} not saved or logged, and forgotten when Bouzyges closes. "
-            "A .env file keeps environment variables."
+        self.credential_box.setVisible(prompter in CREDENTIALS)
+        self.model_box.label.setText(
+            "Deployment name" if prompter == "azure" else "Model ID"
+        )
+
+    def _is_set(self, name: str) -> bool:
+        """Is the variable known to the client that is going to need it?"""
+        if name not in AZURE_FALLBACKS:
+            return bool(os.getenv(name))
+        return bool(
+            getattr(PARAMS.env, name) or os.getenv(AZURE_FALLBACKS[name])
+        )
+
+    def show_problems(self, problems: list[Problem]) -> None:
+        super().show_problems(problems)
+        # Whether they are set, never what they are
+        self.credential_status.setText(
+            ", ".join(
+                f"{name}: {'set' if self._is_set(name) else 'not set'}"
+                for name in CREDENTIALS.get(PARAMS.api.prompter, ())
+            )
         )
 
     def prompter_changed(self, index: int) -> None:
@@ -133,37 +145,22 @@ class ModelPage(StepPage):
         PARAMS.api.openai_endpoint = text.strip() or None
         self.logger.debug(f"OpenAI endpoint set to: {text}")
 
-    def credential_changed(self, name: str, value: str) -> None:
-        # The value is a secret: never log it
-        setattr(PARAMS.env, name, value or None)
-        # The client libraries read the environment
-        if value:
-            os.environ[name] = value
-        else:
-            os.environ.pop(name, None)
-
     def check(self) -> list[Problem]:
-        boxes = self.credential_boxes
-        match PARAMS.api.prompter:
-            case "human":
-                # The banner at the top says it
-                return [(None, HUMAN_MESSAGE)]
-            case "openai":
-                if not os.getenv("OPENAI_API_KEY"):
-                    message = "OPENAI_API_KEY is not set."
-                    if PARAMS.api.openai_endpoint:
-                        message += (
-                            " It is required with your own endpoint too: enter "
-                            "any value if the server does not check it."
-                        )
-                    return [(boxes["OPENAI_API_KEY"], message)]
-            case "azure":
-                return [
-                    (boxes[name], f"{name} is not set.")
-                    for name, fallback in AZURE_FALLBACKS.items()
-                    if not (getattr(PARAMS.env, name) or os.getenv(fallback))
-                ]
-        return []
+        prompter = PARAMS.api.prompter
+        if prompter == "human":
+            # The banner at the top says it
+            return [(None, HUMAN_MESSAGE)]
+        problems: list[Problem] = []
+        for name in CREDENTIALS[prompter]:
+            if not self._is_set(name):
+                message = f"{name} is not set."
+                if prompter == "openai" and PARAMS.api.openai_endpoint:
+                    message += (
+                        " It is required with your own endpoint too: enter "
+                        "any value if the server does not check it."
+                    )
+                problems.append((self.credential_box, message))
+        return problems
 
     def reset(self) -> None:
         self.connection.reset()

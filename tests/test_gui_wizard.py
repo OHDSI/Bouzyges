@@ -99,21 +99,21 @@ class ValidationTest(WindowTest):
         self.assert_invalid(self.window.guide)
 
     def test_missing_key(self):
-        self.window.model.credentials["OPENAI_API_KEY"].setText("")
-        self.assertNotIn("OPENAI_API_KEY", os.environ)
-        self.assert_invalid(self.window.model)
-
-    def test_entered_key_reaches_the_environment(self):
-        self.window.model.credentials["OPENAI_API_KEY"].setText("new-key")
-        self.assertEqual(os.environ["OPENAI_API_KEY"], "new-key")
-        self.assertEqual(PARAMS.env.OPENAI_API_KEY, "new-key")
+        del os.environ["OPENAI_API_KEY"]
+        self.window.environment_changed()
+        model = self.window.model
+        self.assert_invalid(model)
+        self.assertEqual(
+            model.credential_status.text(), "OPENAI_API_KEY: not set"
+        )
 
     def test_azure_needs_key_and_endpoint(self):
         model = self.window.model
         model.prompter_options.setCurrentIndex(1)
         self.assertEqual(len(model.problems()), 2)
-        model.credentials["AZURE_API_KEY"].setText("key")
-        model.credentials["AZURE_API_ENDPOINT"].setText("https://a.example/")
+        PARAMS.env.AZURE_API_KEY = "key"
+        PARAMS.env.AZURE_API_ENDPOINT = "https://a.example/"
+        self.window.environment_changed()
         self.assertEqual(model.problems(), [])
 
     def test_missing_input_file(self):

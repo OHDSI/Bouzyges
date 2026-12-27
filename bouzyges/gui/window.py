@@ -8,6 +8,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 from bouzyges.parameters import PARAMS, read_config
 from bouzyges.utils.logger import LOGGER
 
+from .environment import EnvironmentDialog
 from .pages import (
     AdvancedPage,
     GuidePage,
@@ -101,6 +102,7 @@ run at the end of it.
         for page in settings:
             page.changed.connect(self.settings_changed)
         self.review.step_requested.connect(self.go_to)
+        self.model.environment_requested.connect(self.edit_environment)
         self.review.running_changed.connect(self.running_changed)
 
         self.resize(980, 720)
@@ -187,6 +189,7 @@ run at the end of it.
             if page is not self.review:
                 page.setEnabled(not running)
         self.load_action.setEnabled(not running)
+        self.environment_action.setEnabled(not running)
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         for page in self.steps:
@@ -208,12 +211,21 @@ run at the end of it.
                 self, "Prompter not available here", HUMAN_MESSAGE
             )
 
+    def edit_environment(self) -> None:
+        if EnvironmentDialog(self).exec():
+            self.environment_changed()
+
+    def environment_changed(self) -> None:
+        self.model.connection.reset()
+        self.settings_changed()
+
     ## Menu
     def populate_menu(self, menubar: QtWidgets.QMenuBar) -> None:
         file_menu = menubar.addMenu("File")
+        edit_menu = menubar.addMenu("Edit")
         help_menu = menubar.addMenu("Help")
 
-        if file_menu is None or help_menu is None:
+        if file_menu is None or edit_menu is None or help_menu is None:
             raise RuntimeError("Could not create menu bar")
 
         def action(menu, icon, text, slot, shortcut=None):
@@ -242,6 +254,13 @@ run at the end of it.
             keys.Save,
         )
         action(file_menu, "application-exit", "Quit", self.close, keys.Quit)
+
+        self.environment_action = action(
+            edit_menu,
+            "preferences-system",
+            "Environment variables",
+            self.edit_environment,
+        )
 
         action(help_menu, "help-about", "About", self.about)
         action(help_menu, "help-about", "License", self.license)
