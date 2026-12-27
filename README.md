@@ -55,15 +55,35 @@ In current form, Bouzyges serves as a proof-of-concept of a novel approach to au
 
 # Installation
 
-Bouzyges requires Python 3.12 or later. To install the script, clone the repository, initialize a virtual environment and install the required packages:
+Bouzyges requires Python 3.14 or later. With [uv](https://docs.astral.sh/uv/):
 
 ```bash
 git clone https://github.com/OHDSI/Bouzyges.git
 cd Bouzyges
+uv sync
+uv run bouzyges
+```
+
+With pip, run it from the clone as `python -m bouzyges`:
+
+```bash
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+python -m bouzyges
 ```
+
+## Installing without Qt
+
+The graphical interface needs PyQt6 and qasync, which are in the `gui` dependency group. uv installs it by default. For headless runs only, leave it out:
+
+```bash
+uv sync --no-group gui
+export UV_NO_GROUP=gui  # or `uv run` installs the group again
+uv run bouzyges --headless --config run.yaml
+```
+
+The group is not part of the package metadata, so `pip install .` installs no Qt either; `requirements.txt` includes it.
 
 # Prerequisites
 
@@ -82,11 +102,12 @@ Set `snomed_url` in the config file, or the "Endpoint URL" field in the GUI, to 
 
 ### The `rf2` backend
 
-Install its optional dependencies with `uv sync --extra rf2` (with pip: `pip install rustworkx` on top of `requirements.txt`). Run with `uv run --extra rf2 main.py`, then choose "RF2" in the "Schema" box, or set in the config file:
+Install its optional dependencies with `uv sync --extra rf2` (with pip: `pip install rustworkx` on top of `requirements.txt`). Run with `uv run --extra rf2 bouzyges`, then choose "RF2" in the "Schema" box, or set in the config file:
 
-```json
-"snomed_api_schema": "rf2",
-"snomed_url": "/path/to/SnomedCT_InternationalRF2_PRODUCTION_.../Snapshot"
+```yaml
+api:
+  snomed_api_schema: rf2
+  snomed_url: /path/to/SnomedCT_InternationalRF2_PRODUCTION_.../Snapshot
 ```
 
 It serves active concepts of the International Edition with en-US terms. The release is parsed at every start, which takes several seconds; no cache is written.
@@ -144,13 +165,14 @@ export OPENAI_API_KEY="sk-abc...def"
 
 # Azure OpenAI interface requirements
 # Attainable at your organization's infrastructure team
-export AZURE_OPENAI_API_KEY="123abcd...789"
-export AZURE_OPENAI_API_VERSION="2024-06-01"  # Most recent version
-export AZURE_OPENAI_ENDPOINT="https://example.openai.azure.com/
+export AZURE_API_KEY="123abcd...789"
+export AZURE_API_ENDPOINT="https://example.openai.azure.com/"
 ```
 
+Variables already set in the shell win over the file. `--env PATH` loads another file instead of `./.env`.
+
 ## Caching of results
-Bouzyges will cache all calls to LLM APIs in an SQLite database `prompt_cache.db`. Prompts to the same model with the same API options will be reused across runs. Database file can be read and analyzed by any tool supporting sqlite3 APIs. Schema DDL is stored in `init_prompt_cache.sql` file.
+Bouzyges will cache all calls to LLM APIs in an SQLite database `prompt_cache.db`. Prompts to the same model with the same API options will be reused across runs. Database file can be read and analyzed by any tool supporting sqlite3 APIs. Schema DDL is stored in `bouzyges/init_prompt_cache.sql` file.
 
 
 # Usage
@@ -158,38 +180,52 @@ Bouzyges will cache all calls to LLM APIs in an SQLite database `prompt_cache.db
 > [!WARNING]
 > Bouzyges makes a lot of API calls and may consume a LOT of tokens. Currently, processing one concept consumes tokens on magnitude of 150,000 (3 cents with gpt-4o-mini). Performant models like GPT-4o or GPT-1o will be more expensive by orders of magnitude.
 
-To run the script, execute the following command:
-
 ```bash
-$ python bouzyges.py
+uv run bouzyges                                # the GUI
+uv run bouzyges --config run.yaml              # the GUI, filled in from a file
+uv run bouzyges --headless --config run.yaml   # run the job and exit
+uv run bouzyges --print-config > run.yaml      # a config with every default
 ```
-This will start the GUI interface.
 
-Bouzyges can be configured either interactively in GUI or by editing `default_config.json` file.
+`--headless` needs `--config`. It logs its progress, imports no Qt, and exits with:
 
-## `default_config.json` file
+- `0` if the run succeeded;
+- `1` if preparing or running the job failed;
+- `2` if the command line, the `--env` file or the config file is wrong.
 
-Note that sensitive data should not be stored in the configuration file. API keys and Azure endpoints should be stored in `.env` file.
+An unreachable SNOMED server is retried indefinitely, so such a run does not exit by itself.
 
-The configuration file is divided into several blocks:
+## Configuration file
 
-### API block
-API options contain fields to configure connections to OpenAI API. There is also an option to set the number of prompt repeats (each query is repeated several times to get "best of N" answer) and the number of concurrent threads to allow for parallel processing.
+All settings of a run are in one YAML file, apart from secrets: API keys and Azure endpoints come from the environment or the `.env` file. The GUI edits the same settings, and `File > Save configuration` and `Load configuration` write and read them. JSON files saved by earlier versions still load.
 
-### Log block
-Contatains options to enable logging to a file (default to true) and logging level (default to DEBUG -- 10).
+Any setting may be omitted and takes its default, and unknown settings are rejected. Relative paths are resolved against the current directory. `bouzyges --print-config` lists every setting with its default and a description. [`bouzyges/config.schema.json`](bouzyges/config.schema.json) is the JSON Schema of the file; editors with a YAML language server use it if the file starts with a line like:
 
-### Profile block
+```yaml
+# yaml-language-server: $schema=/path/to/Bouzyges/bouzyges/config.schema.json
+```
+
+After changing the settings models, regenerate the schema with `python -m bouzyges.parameters.schema`.
+
+The file is divided into several sections:
+
+### `api`
+Configures the SNOMED server, the prompt cache and the connection to the LLM. There is also an option to set the number of prompt repeats (each query is repeated several times to get "best of N" answer) and the number of concurrent threads to allow for parallel processing.
+
+### `log`
+Contains options to enable logging to a file (default to true) and logging level (default to DEBUG -- 10).
+
+### `prof`
 Contains options to enable profiling of the script with default cProfile module. Should be considered deprecated, as it is not informative about multithreaded performance.
 
-### Read block
-Contains options to enable reading from a file, and the file name to read from. Contains fields that will be passed to `pandas.read_csv` function.
+### `read`
+The input file name, and the CSV options passed to the `pandas.read_csv` function.
 
-### Write block
-Contains options to enable writing to a file, and the file name to write to. Contains fields that will be passed to `DataFrame.to_csv` method. If JSON format is chosen for output, options will be ignored.
+### `write`
+The output file name, relative to `out_dir`, and the CSV options passed to the `DataFrame.to_csv` method. If JSON format is chosen for output, options will be ignored.
 
-### Format field
-Can be either "JSON", "CSV" or "SCG". "JSON" option is recommended.
+### `format` and `out_dir`
+`format` can be either "JSON", "CRS" or "SCG". "JSON" option is recommended.
 
 
 # License
