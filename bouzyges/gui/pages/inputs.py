@@ -5,7 +5,7 @@ import os
 from typing import NamedTuple
 
 import pandas as pd
-from PyQt6 import QtWidgets
+from PyQt6 import QtGui, QtWidgets
 
 from bouzyges.file_io import FileReader
 from bouzyges.parameters import PARAMS
@@ -18,6 +18,12 @@ REQUIRED_COLUMNS = ("vocab", "code", "term")
 # The window never reads more of the file than the lower of these
 PREVIEW_ROWS = 50
 PREVIEW_BYTES = 64 * 1024
+# Wider columns are cut short, so that the others stay in sight
+COLUMN_WIDTH = 320
+WARNING_STYLE = (
+    "background: #fdf0d5; color: #7a4b00; border: 1px solid #d99a1b;"
+    "border-radius: 4px; padding: 6px; font-weight: bold;"
+)
 # pandas unpacks these by the file name
 COMPRESSED = (".gz", ".bz2", ".zip", ".xz", ".zst")
 
@@ -95,6 +101,11 @@ class InputPage(StepPage):
         self.table.setAlternatingRowColors(True)
         self.table.setMinimumHeight(180)
         self.preview_box = self.add_field("Preview", self.table)
+        self.column_warning = QtWidgets.QLabel()
+        self.column_warning.setWordWrap(True)
+        self.column_warning.setStyleSheet(WARNING_STYLE)
+        # Above the table it is about
+        self.preview_box.layout().insertWidget(1, self.column_warning)
         self.body.setStretchFactor(self.preview_box, 1)
         self.body.addStretch()
         self._shown: Preview | None = None
@@ -127,14 +138,22 @@ class InputPage(StepPage):
         found = self._inspect()
         if isinstance(found, str):
             return [(self.file_box, found)]
-        missing = [c for c in REQUIRED_COLUMNS if c not in found.rows.columns]
-        if missing:
-            message = (
-                f"The file lacks the columns {', '.join(missing)}. Is the "
-                "separator right?"
-            )
-            return [(self.file_box, message)]
+        if missing := self._missing(found):
+            # Said by the warning over the preview
+            return [(None, self._missing_message(missing))]
         return []
+
+    @staticmethod
+    def _missing(preview: Preview) -> list[str]:
+        columns = preview.rows.columns
+        return [c for c in REQUIRED_COLUMNS if c not in columns]
+
+    @staticmethod
+    def _missing_message(missing: list[str]) -> str:
+        return (
+            f"Missing required columns: {', '.join(missing)}. Is the "
+            "separator right?"
+        )
 
     def show_problems(self, problems: list[Problem]) -> None:
         super().show_problems(problems)
@@ -150,6 +169,9 @@ class InputPage(StepPage):
         self.contents.setVisible(preview is not None and not problems)
         if preview is None:
             return
+        missing = self._missing(preview)
+        self.column_warning.setVisible(bool(missing))
+        self.column_warning.setText(f"\u26a0 {self._missing_message(missing)}")
         rows = len(preview.rows)
         self.contents.setText(
             f"{rows} terms in the file."
@@ -169,7 +191,16 @@ class InputPage(StepPage):
             for x, value in enumerate(values):
                 item = QtWidgets.QTableWidgetItem(str(value))
                 self.table.setItem(y, x, item)
+        for x, name in enumerate(rows.columns):
+            if name in REQUIRED_COLUMNS:
+                header = self.table.horizontalHeaderItem(x)
+                font = QtGui.QFont(self.table.font())
+                font.setBold(True)
+                header.setFont(font)
         self.table.resizeColumnsToContents()
+        for x in range(len(rows.columns)):
+            width = min(self.table.columnWidth(x), COLUMN_WIDTH)
+            self.table.setColumnWidth(x, width)
 
     def _inspect(self) -> Preview | str:
         """The first rows of the file, or why it can not be read."""
