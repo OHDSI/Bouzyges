@@ -155,11 +155,11 @@ A prompter that interfaces with the OpenAI API using.
             self.logger.warning(f"API is not available: {e}")
             return False
 
-    async def check_connection(self) -> None:
+    async def check_connection(self) -> str | None:
         """\
 Raise if the endpoint can not serve a run: it is unreachable, is not this API,
 turns the credentials down, or does not offer the model. Where that can not be
-told, as from an empty list, only warn.
+told, as from an empty list, only warn, and return it as a sentence.
 """
         self.logger.info("Checking the connection to the OpenAI API...")
         not_a_list = (
@@ -170,11 +170,15 @@ told, as from an empty list, only warn.
             models = await self._ping()
             if not isinstance(getattr(models, "data", None), list):
                 raise PrompterInitError(not_a_list)
-            self._check_model(models)
+            return self._check_model(models)
         except openai.APIStatusError as e:
             status = e.status_code
             if status not in (401, 403, 404) and status < 500:
-                return  # The server is there, leave it to the run
+                # The server is there, leave it to the run
+                return (
+                    f"The server answered the check with status {status}, so "
+                    f"the model '{self._model_id}' was not checked: {e}"
+                )
             raise PrompterInitError(f"API is not available: {e}") from e
         except openai.APIError as e:
             raise PrompterInitError(f"API is not available: {e}") from e
@@ -182,23 +186,25 @@ told, as from an empty list, only warn.
             # What a reply of some other shape or format raises
             raise PrompterInitError(not_a_list) from e
 
-    def _check_model(self, models) -> None:
+    def _check_model(self, models) -> str | None:
         """\
-Raise if the server lists models, but not the configured one.
+Raise if the server lists models, but not the configured one. Return what could
+not be checked, if anything.
 """
         data = models.model_dump()["data"]
         self.logger.info("API is available")
         self.logger.debug(f"Models: {json.dumps(data, indent=2)}")
         offered = [obj["id"] for obj in data]
         if not offered:
-            self.logger.warning(
+            unchecked = (
                 f"The API listed no models, so '{self._model_id}' can not be "
                 "checked"
             )
-            return
+            self.logger.warning(unchecked)
+            return f"{unchecked}."
         # Ollama lists the tag that a name without one stands for
         if {self._model_id, f"{self._model_id}:latest"} & set(offered):
-            return
+            return None
         self._model_not_listed(offered)
 
     def _model_not_listed(self, offered: list[str]) -> None:
@@ -406,6 +412,10 @@ A prompter that interfaces with the OpenAI API using Azure.
         self._ping_headers = {"api-key": self._client.api_key}
 
     # Azure lists base models, while completions name a deployment
+    def _check_model(self, models) -> str:
+        super()._check_model(models)
+        return f"The deployment name {self._model_id} was not verified."
+
     def _model_not_listed(self, offered: list[str]) -> None:
         self.logger.warning(
             f"Can not tell whether the deployment '{self._model_id}' exists: "

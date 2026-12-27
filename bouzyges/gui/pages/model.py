@@ -11,6 +11,7 @@ from bouzyges.parameters.defaults import (
 )
 from bouzyges.utils.constants import AVAILABLE_PROMPTERS
 
+from ..connection import LLM_TIMEOUT, ConnectionTest, ping_model
 from ..widgets import hint
 from .base import Problem, StepPage
 
@@ -96,6 +97,10 @@ class ModelPage(StepPage):
             "the configuration file.",
         )
 
+        self.connection = ConnectionTest(ping_model, lambda: LLM_TIMEOUT)
+        self.body.addWidget(self.connection)
+        self.changed.connect(self.connection.reset)
+
         self.load()
         self.on(
             self.prompter_options.currentIndexChanged, self.prompter_changed
@@ -125,6 +130,7 @@ class ModelPage(StepPage):
         prompter = PARAMS.api.prompter
         usable = prompter in ENDPOINTS
         self.warning.setVisible(prompter == "human")
+        self.connection.setVisible(usable)
         self.credential_box.setVisible(usable)
         for name, box in self.endpoint_boxes.items():
             box.setVisible(name == prompter)
@@ -187,6 +193,9 @@ class ModelPage(StepPage):
                 )
             problems.append((self.credential_box, message))
         return problems
+
+    def reset(self) -> None:
+        self.connection.reset()
 
     def summary(self) -> str:
         repeats = PARAMS.api.repeat_prompts or DEFAULT_REPEAT_PROMPTS

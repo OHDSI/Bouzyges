@@ -11,6 +11,7 @@ from bouzyges.parameters.defaults import (
     DEFAULT_GUIDE_REPOSITORY,
 )
 
+from ..connection import SERVER_TIMEOUT, ConnectionTest, ping_guide
 from ..widgets import PathEdit
 from .base import Problem, StepPage
 
@@ -64,9 +65,14 @@ class GuidePage(StepPage):
             self.dir_row,
             "Shared between runs.",
         )
+        self.connection = ConnectionTest(ping_guide, lambda: SERVER_TIMEOUT)
+        self.body.addWidget(self.connection)
+        self.changed.connect(self.connection.reset)
+
         # Set off under the checkbox they depend on
         for box in (compress_box, self.repo_box, tag_box, self.dir_box):
             box.layout().setContentsMargins(24, 0, 0, 0)
+        self.connection.layout().setContentsMargins(24, 0, 0, 0)
 
         self.load()
         self.on(self.enabled.toggled, self.enabled_changed)
@@ -97,6 +103,7 @@ class GuidePage(StepPage):
             self.repo_input,
             self.tag_input,
             self.dir_row,
+            self.connection,
         ):
             widget.setEnabled(PARAMS.api.editorial_guide)
 
@@ -141,6 +148,9 @@ class GuidePage(StepPage):
             message = f"{directory} is a file, not a directory."
             problems.append((self.dir_box, message))
         return problems
+
+    def reset(self) -> None:
+        self.connection.reset()
 
     def summary(self) -> str:
         if not PARAMS.api.editorial_guide:

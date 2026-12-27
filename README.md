@@ -229,6 +229,8 @@ The window walks through a run in seven steps, listed on the left:
 6. Advanced: concurrency, prompt repetition, timeout, cache and logging
 7. Review and run, with the progress
 
+The "SNOMED source", "Editorial Guide" and "Language model" steps have a "Test connection" button, which asks the server without blocking the window, gives up after a while and can be cancelled. Changing a setting discards the result. The language model is checked as at the start of a run; the button says what could not be checked, such as an Azure deployment name.
+
 The run log is shown under every step; "Toggle run log" (`Ctrl+L`, also in the View menu) hides it.
 
 The "Language model" step has an endpoint field for each prompter: "OpenAI endpoint" overrides `OPENAI_BASE_URL` (`openai_endpoint` in the config file) and "Azure OpenAI endpoint" overrides `AZURE_API_ENDPOINT` (`azure_endpoint`). Left empty, the variable is used.

@@ -9,6 +9,7 @@ from bouzyges.parameters.defaults import DEFAULT_SNOMED_URLS
 from bouzyges.utils.constants import AVAILABLE_SNOMED_SCHEMAS
 from bouzyges.utils.types import Url
 
+from ..connection import ConnectionTest, ping_snomed, snomed_timeout
 from ..widgets import PathEdit
 from .base import Problem, StepPage
 
@@ -37,6 +38,10 @@ class SnomedPage(StepPage):
         self.url_input = self.url_row.edit
         self.url_box = self.add_field("Endpoint URL", self.url_row)
         self.url_label = self.url_box.label
+
+        self.connection = ConnectionTest(ping_snomed, snomed_timeout)
+        self.body.addWidget(self.connection)
+        self.changed.connect(self.connection.reset)
 
         self.load()
         self.on(self.schema_options.currentIndexChanged, self.schema_changed)
@@ -98,6 +103,9 @@ class SnomedPage(StepPage):
             message = "The endpoint URL must start with http:// or https://."
             return [(self.url_box, message)]
         return []
+
+    def reset(self) -> None:
+        self.connection.reset()
 
     def summary(self) -> str:
         schema = SOURCE_NAMES[PARAMS.api.snomed_api_schema]

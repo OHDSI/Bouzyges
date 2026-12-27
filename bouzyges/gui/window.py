@@ -218,6 +218,11 @@ run at the end of it.
         self.load_action.setEnabled(not running)
         self.environment_action.setEnabled(not running)
 
+    def closeEvent(self, event: QtGui.QCloseEvent) -> None:
+        for page in self.steps:
+            page.reset()
+        super().closeEvent(event)
+
     def load_pages(self) -> None:
         """Show PARAMS, after all of it was replaced."""
         for page in self.steps:
@@ -238,6 +243,7 @@ run at the end of it.
             self.environment_changed()
 
     def environment_changed(self) -> None:
+        self.model.connection.reset()
         self.settings_changed()
 
     ## Menu
