@@ -51,6 +51,17 @@ NICK_COLOURS = {
 }
 OTHER_COLOUR = "#b9770e"
 
+FIRST_CELL_NOTE = (
+    "The first cell is always the system message: its role can not be changed "
+    "and it can not be removed."
+)
+ESCAPE_NOTE = (
+    "{escape_instruction} is the instruction that allows to refuse every "
+    'option with "none of the above". It is empty when a question does not '
+    'allow that, and with "Only if filled" checked, this whole message is then '
+    "left out."
+)
+
 _TERM = "laparoscopic appendectomy"
 _TERM_CONTEXT = "Removal of the appendix through small incisions."
 _ATTRIBUTE = "Procedure site - Direct"
@@ -321,20 +332,44 @@ class Cell(QtWidgets.QFrame):
         self.optional.setChecked(message.get(ONLY_IF_FILLED, False))
         self.content = _editor(message["content"])
         self.content.setMinimumHeight(90)
+        self.first = first
+        self.mark = QtWidgets.QLabel()
+        self.mark.setStyleSheet("font-weight: bold; padding: 0 6px;")
 
         top = QtWidgets.QHBoxLayout()
         top.addWidget(self.role)
         top.addWidget(self.optional)
+        top.addWidget(self.mark)
         top.addStretch()
         top.addWidget(self.remove_button)
         layout = QtWidgets.QVBoxLayout(self)
         layout.addLayout(top)
         layout.addWidget(self.content)
+        # Shown after it has a parent, or it would be a window
+        self.show_mark()
 
+        self.content.textChanged.connect(self.show_mark)
         self.role.currentIndexChanged.connect(self.changed)
         self.content.textChanged.connect(self.changed)
         self.optional.toggled.connect(self.changed)
         self.remove_button.clicked.connect(self.removed)
+
+    def show_mark(self) -> None:
+        """Mark what is special about the cell, and explain it on hover."""
+        notes = []
+        if self.first:
+            notes.append(("?", "First cell", FIRST_CELL_NOTE))
+        if "{escape_instruction}" in self.content.toPlainText():
+            notes.append(("!", "Escape instruction", ESCAPE_NOTE))
+        explanation = [note for _, _, note in notes]
+        self.mark.setText("".join(mark for mark, _, _ in notes))
+        # As rich text, a long tooltip wraps
+        self.mark.setToolTip(
+            "".join(f"<p>{html.escape(note)}</p>" for note in explanation)
+        )
+        self.mark.setAccessibleName(", ".join(name for _, name, _ in notes))
+        self.mark.setAccessibleDescription("\n\n".join(explanation))
+        self.mark.setVisible(bool(notes))
 
     def message(self) -> dict:
         message = {

@@ -81,6 +81,33 @@ class PromptEditorTest(WindowTest):
         tab = self.editor("blocks").templates["supertype"]
         self.assertTrue(tab.cells[1].optional.isChecked())
 
+    def test_special_cells_are_explained(self):
+        editor = self.editor("blocks")
+        first, second = editor.templates["supertype"].cells[:2]
+        first_note = prompt_editor.FIRST_CELL_NOTE
+        escape_note = prompt_editor.ESCAPE_NOTE
+        self.assertEqual(first.mark.text(), "?!")
+        self.assertEqual(first.mark.toolTip().count("<p>"), 2)
+        self.assertEqual(
+            first.mark.accessibleName(), "First cell, Escape instruction"
+        )
+        self.assertEqual(
+            first.mark.accessibleDescription(),
+            f"{first_note}\n\n{escape_note}",
+        )
+        self.assertTrue(second.mark.isHidden())
+
+        second.content.insertPlainText("{escape_instruction}")
+        self.assertFalse(second.mark.isHidden())
+        self.assertEqual(second.mark.text(), "!")
+        self.assertEqual(second.mark.accessibleDescription(), escape_note)
+        second.content.setPlainText("{term}")
+        self.assertTrue(second.mark.isHidden())
+
+        first.content.setPlainText("Text")
+        self.assertEqual(first.mark.text(), "?")
+        self.assertEqual(first.mark.accessibleDescription(), first_note)
+
     def test_what_cells_can_not_show_is_kept(self):
         PARAMS.prompts = PromptParameters(note_compression=PARTS)
         editor = self.editor("blocks")

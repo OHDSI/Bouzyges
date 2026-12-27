@@ -287,7 +287,7 @@ prompts:
 
 The prompts are checked before every run.
 
-In the graphical interface, the Advanced step edits them "as blocks", a cell with a role for every message, or "as JSON", the whole list of messages, for what cells can not show. Each prompt can be reset to its default, and "Show example" shows the messages sent about a sample term. Save applies the prompts to the configuration; File > Save configuration keeps them.
+In the graphical interface, the Advanced step edits them "as blocks", a cell with a role for every message (hover the "?" or "!" mark to learn what is special about the first cell or one with `{escape_instruction}`), or "as JSON", the whole list of messages, for what cells can not show. Each prompt can be reset to its default, and "Show example" shows the messages sent about a sample term. Save applies the prompts to the configuration; File > Save configuration keeps them.
 
 ### `log`
 Contains options to enable logging to a file (default to true) and logging level (default to DEBUG -- 10).
