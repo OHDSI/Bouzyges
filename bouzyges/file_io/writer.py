@@ -117,7 +117,18 @@ Record the terms that have no result, appending like results are.
 
         path = path or self.path
 
+        content = self.content
+        if content.columns.empty:
+            self.logger.info(f"No rows to write to {path}")
+            return
+
         self.logger.info(f"Writing to {path}")
+        options = {
+            "sep": CSV_SEPARATORS[self.write_parameters.sep],
+            "quotechar": self.write_parameters.quotechar,
+            "quoting": self.write_parameters.quoting,
+            "escapechar": escapechar,
+        }
 
         # Header only when the file is new or empty, decided at write time
         header = not (
@@ -125,22 +136,39 @@ Record the terms that have no result, appending like results are.
         )
 
         try:
-            self.content.to_csv(
-                path,
+            target, mode = path, "a" if self.append else "w"
+            if not header:
+                # Rows have to follow the columns that the file already has
+                content = content.rename(columns=str)
+                columns = self._read_header(path, options)
+                if set(content.columns) <= set(columns):
+                    content = content.reindex(columns=columns)
+                else:
+                    # A new column: write the file anew, then swap it in
+                    existing = pd.read_csv(
+                        path, dtype=str, keep_default_na=False, **options
+                    )
+                    content = pd.concat([existing, content])
+                    target, mode, header = f"{path}.tmp", "w", True
+            content.to_csv(
+                target,
                 index=False,
                 header=header,
-                sep=CSV_SEPARATORS[self.write_parameters.sep],
-                quotechar=self.write_parameters.quotechar,
-                quoting=self.write_parameters.quoting,
-                escapechar=escapechar,
                 na_rep="",
-                mode="a" if self.append else "w",
+                mode=mode,
+                **options,
             )
+            if target != path:
+                os.replace(target, path)
         except Exception as e:
             self.logger.error(f"Could not write to {path}: {e}", exc_info=e)
             raise
 
         self.logger.info(f"Written to {path}")
+
+    @staticmethod
+    def _read_header(path: str, options: dict) -> list[str]:
+        return list(pd.read_csv(path, nrows=0, **options).columns)
 
     async def to_snomed_compositional_grammar(
         self, results: Iterable[WrappedResult], snomed: SnomedAPI
@@ -176,7 +204,8 @@ are not formally defined.
                 f"{k} |{map_.get(k, 'Unknown')}|"
                 for k in portrait.ancestor_anchors
             )
-            self.content = pd.DataFrame(dicts)
+        # Objects: identifiers stay integers where other rows have none
+        self.content = pd.DataFrame(dicts, dtype=object)
         self._write_csv()
 
     async def to_concept_relationship_stage(

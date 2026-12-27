@@ -180,6 +180,33 @@ class TestScgOutput(WriterCase):
         rows = self.read_rows()
         self.assertEqual([r[0] for r in rows], ["term", "a", "b"])
 
+    async def test_appended_rows_align_when_attributes_differ(self):
+        other = SCTID(116676008)
+        results = [
+            make_result("a"),
+            make_result("b", attributes=((other, VALUE),)),
+            make_result("c", attributes=()),
+            make_result("d", attributes=((other, VALUE), (ATTR, VALUE))),
+        ]
+        for result in results:
+            await self.writer("SCG", append=True).write_chosen(
+                [result], self.snomed
+            )
+        header, *rows = self.read_rows()
+        self.assertEqual({len(row) for row in rows}, {len(header)})
+        records = [dict(zip(header, row)) for row in rows]
+        self.assertEqual(
+            [(r["term"], r[str(ATTR)], r[str(other)]) for r in records],
+            [
+                ("a", str(VALUE), ""),
+                ("b", "", str(VALUE)),
+                ("c", "", ""),
+                ("d", str(VALUE), str(VALUE)),
+            ],
+        )
+        for record, result in zip(records, results):
+            self.assertEqual(record["scg"], result.portrait.to_scg())
+
 
 class TestConceptRelationshipOutput(WriterCase):
     async def test_one_row_per_ancestor(self):
