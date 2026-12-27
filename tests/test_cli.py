@@ -118,6 +118,24 @@ class UsageTest(CliTestCase):
         self.assertEqual(result.returncode, code, result.stderr)
         self.assertIn(message, result.stderr)
 
+    def test_gui_without_qt(self):
+        # A module set to None fails to import, as an absent one does
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys; sys.modules['qasync'] = None\n"
+                "from bouzyges.cli import main; main([])",
+            ],
+            cwd=self.directory,
+            env=os.environ | {"PYTHONPATH": str(ROOT_DIR)},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('Install the "gui" dependency group', result.stderr)
+
     def test_headless_needs_a_config(self):
         self.assert_fails(2, "--headless requires --config", "--headless")
 

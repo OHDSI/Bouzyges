@@ -30,14 +30,10 @@ dependencies = [
     "pydantic>=2.13.0",
     "pydantic-core>=2.46.0",
     "pygments>=2.20.0",
-    "pyqt6>=6.11.0",
-    "pyqt6-qt6>=6.11.0",
-    "pyqt6-sip>=13.11.1",
     "python-dateutil>=2.9.0.post0",
     "python-dotenv>=1.2.2",
     "pytz>=2026.1.post1",
     "pyyaml>=6.0.3",
-    "qasync>=0.28.0",
     "regex>=2026.4.4",
     "requests>=2.33.1",
     "rich>=15.0.0",
@@ -62,6 +58,19 @@ bouzyges = "bouzyges.cli:main"
 rf2 = [
     "rustworkx>=0.17.1",
 ]
+
+# The graphical interface. Leave it out of headless installs with
+# `uv sync --no-group gui`
+[dependency-groups]
+gui = [
+    "pyqt6>=6.11.0",
+    "pyqt6-qt6>=6.11.0",
+    "pyqt6-sip>=13.11.1",
+    "qasync>=0.28.0",
+]
+
+[tool.uv]
+default-groups = ["gui"]
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]

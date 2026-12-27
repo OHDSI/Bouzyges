@@ -71,6 +71,16 @@ def main(argv: list[str] | None = None) -> None:
 
         sys.exit(run_headless())
 
-    from bouzyges.gui.app import run_gui
+    try:
+        from bouzyges.gui.app import run_gui
+    except ImportError as e:
+        if (e.name or "").split(".")[0] not in ("PyQt6", "qasync"):
+            raise
+        parser.exit(
+            1,
+            f"Cannot start the graphical interface: {e}\n"
+            'Install the "gui" dependency group (`uv sync` installs it by '
+            "default), or run with --headless.\n",
+        )
 
     run_gui()
