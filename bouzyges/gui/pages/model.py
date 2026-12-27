@@ -23,9 +23,12 @@ HUMAN_MESSAGE = (
     "on the command line and works only with --headless. Choose another "
     "prompter here, or run this configuration headless."
 )
-CREDENTIALS = {
-    "openai": ("OPENAI_API_KEY",),
-    "azure": ("AZURE_API_KEY", "AZURE_API_ENDPOINT"),
+# The secret each prompter needs
+CREDENTIALS = {"openai": "OPENAI_API_KEY", "azure": "AZURE_API_KEY"}
+# The setting that holds the endpoint of each, and the variable it defaults to
+ENDPOINTS = {
+    "openai": ("openai_endpoint", "OPENAI_BASE_URL"),
+    "azure": ("azure_endpoint", "AZURE_API_ENDPOINT"),
 }
 # Also read by the Azure client, if ours is not set
 AZURE_FALLBACKS = {
@@ -57,14 +60,20 @@ class ModelPage(StepPage):
         self.model_input.setPlaceholderText(DEFAULT_MODEL)
         self.model_box = self.add_field("Model ID", self.model_input)
 
-        self.endpoint_input = QtWidgets.QLineEdit()
-        self.endpoint_input.setPlaceholderText("Default: OpenAI API")
-        self.endpoint_box = self.add_field(
-            "OpenAI endpoint",
-            self.endpoint_input,
-            "URL of an OpenAI-compatible server, e.g. a local llama.cpp. "
-            "Leave empty for OPENAI_BASE_URL or the OpenAI API.",
-        )
+        # One field for each prompter, all built alike
+        self.endpoints: dict[str, QtWidgets.QLineEdit] = {}
+        self.endpoint_boxes: dict[str, QtWidgets.QWidget] = {}
+        for prompter, (_, variable) in ENDPOINTS.items():
+            edit = QtWidgets.QLineEdit()
+            edit.setPlaceholderText(f"From {variable}")
+            fallback = ", else the OpenAI API" if prompter == "openai" else ""
+            self.endpoints[prompter] = edit
+            self.endpoint_boxes[prompter] = self.add_field(
+                f"{AVAILABLE_PROMPTERS[prompter]} endpoint",
+                edit,
+                f"Overrides {variable}. Leave empty to read it from the "
+                f"environment or a .env file{fallback}.",
+            )
 
         self.environment_button = QtWidgets.QPushButton(
             "Environment variables..."
@@ -79,8 +88,8 @@ class ModelPage(StepPage):
         self.credential_box = self.add_field(
             "Credentials",
             credentials,
-            "Keys and Azure endpoints come from environment variables or a "
-            ".env file, never from the configuration file.",
+            "Keys come from environment variables or a .env file, never from "
+            "the configuration file.",
         )
 
         self.connection = ConnectionTest(ping_model, lambda: LLM_TIMEOUT)
@@ -92,7 +101,13 @@ class ModelPage(StepPage):
             self.prompter_options.currentIndexChanged, self.prompter_changed
         )
         self.on(self.model_input.textChanged, self.model_id_changed)
-        self.on(self.endpoint_input.textChanged, self.endpoint_changed)
+        for prompter, edit in self.endpoints.items():
+            self.on(
+                edit.textChanged,
+                lambda text, prompter=prompter: self.endpoint_changed(
+                    prompter, text
+                ),
+            )
 
     def _load(self) -> None:
         keys = list(GUI_PROMPTERS)
@@ -101,36 +116,35 @@ class ModelPage(StepPage):
             keys.index(prompter) if prompter in keys else -1
         )
         self.model_input.setText(PARAMS.api.llm_model_id)
-        self.endpoint_input.setText(PARAMS.api.openai_endpoint or "")
+        for prompter, edit in self.endpoints.items():
+            setting, _ = ENDPOINTS[prompter]
+            edit.setText(getattr(PARAMS.api, setting) or "")
         self._show_relevant()
 
     def _show_relevant(self) -> None:
         prompter = PARAMS.api.prompter
+        usable = prompter in ENDPOINTS
         self.warning.setVisible(prompter == "human")
-        self.connection.setVisible(prompter != "human")
-        self.endpoint_box.setVisible(prompter == "openai")
-        self.credential_box.setVisible(prompter in CREDENTIALS)
+        self.connection.setVisible(usable)
+        self.credential_box.setVisible(usable)
+        for name, box in self.endpoint_boxes.items():
+            box.setVisible(name == prompter)
         self.model_box.label.setText(
             "Deployment name" if prompter == "azure" else "Model ID"
         )
 
-    def _is_set(self, name: str) -> bool:
-        """Is the variable known to the client that is going to need it?"""
-        if name not in AZURE_FALLBACKS:
-            return bool(os.getenv(name))
-        return bool(
-            getattr(PARAMS.env, name) or os.getenv(AZURE_FALLBACKS[name])
-        )
+    def _variable(self, name: str) -> str | None:
+        """What the client that is going to need it will find."""
+        if name in AZURE_FALLBACKS:
+            return getattr(PARAMS.env, name) or os.getenv(AZURE_FALLBACKS[name])
+        return os.getenv(name)
 
     def show_problems(self, problems: list[Problem]) -> None:
         super().show_problems(problems)
-        # Whether they are set, never what they are
-        self.credential_status.setText(
-            ", ".join(
-                f"{name}: {'set' if self._is_set(name) else 'not set'}"
-                for name in CREDENTIALS.get(PARAMS.api.prompter, ())
-            )
-        )
+        # Whether it is set, never what it is
+        if name := CREDENTIALS.get(PARAMS.api.prompter):
+            state = "set" if self._variable(name) else "not set"
+            self.credential_status.setText(f"{name}: {state}")
 
     def prompter_changed(self, index: int) -> None:
         PARAMS.api.prompter = list(GUI_PROMPTERS)[index]
@@ -141,9 +155,10 @@ class ModelPage(StepPage):
         PARAMS.api.llm_model_id = text or DEFAULT_MODEL
         self.logger.debug(f"LLM model_id set to: {PARAMS.api.llm_model_id}")
 
-    def endpoint_changed(self, text: str) -> None:
-        PARAMS.api.openai_endpoint = text.strip() or None
-        self.logger.debug(f"OpenAI endpoint set to: {text}")
+    def endpoint_changed(self, prompter: str, text: str) -> None:
+        setting, _ = ENDPOINTS[prompter]
+        setattr(PARAMS.api, setting, text.strip() or None)
+        self.logger.debug(f"{setting} set to: {text}")
 
     def check(self) -> list[Problem]:
         prompter = PARAMS.api.prompter
@@ -151,15 +166,24 @@ class ModelPage(StepPage):
             # The banner at the top says it
             return [(None, HUMAN_MESSAGE)]
         problems: list[Problem] = []
-        for name in CREDENTIALS[prompter]:
-            if not self._is_set(name):
-                message = f"{name} is not set."
-                if prompter == "openai" and PARAMS.api.openai_endpoint:
-                    message += (
-                        " It is required with your own endpoint too: enter "
-                        "any value if the server does not check it."
-                    )
-                problems.append((self.credential_box, message))
+        setting, variable = ENDPOINTS[prompter]
+        # The OpenAI API has an address of its own, Azure resources do not
+        if (
+            prompter == "azure"
+            and not getattr(PARAMS.api, setting)
+            and not self._variable(variable)
+        ):
+            message = f"Set the endpoint here or in {variable}."
+            problems.append((self.endpoint_boxes[prompter], message))
+        name = CREDENTIALS[prompter]
+        if not self._variable(name):
+            message = f"{name} is not set."
+            if prompter == "openai" and PARAMS.api.openai_endpoint:
+                message += (
+                    " It is required with your own endpoint too: enter any "
+                    "value if the server does not check it."
+                )
+            problems.append((self.credential_box, message))
         return problems
 
     def reset(self) -> None:
@@ -171,7 +195,13 @@ class ModelPage(StepPage):
             f"{AVAILABLE_PROMPTERS[PARAMS.api.prompter]}: "
             f"{PARAMS.api.llm_model_id}"
         ]
-        if PARAMS.api.prompter == "openai":
-            parts.append(PARAMS.api.openai_endpoint or "default endpoint")
+        if PARAMS.api.prompter in ENDPOINTS:
+            setting, variable = ENDPOINTS[PARAMS.api.prompter]
+            if endpoint := getattr(PARAMS.api, setting):
+                parts.append(endpoint)
+            elif self._variable(variable):
+                parts.append(f"endpoint from {variable}")
+            else:
+                parts.append("default endpoint")
         parts.append(f"each prompt asked up to {repeats} times")
         return ", ".join(parts)

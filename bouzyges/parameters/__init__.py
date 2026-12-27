@@ -76,6 +76,11 @@ snowstorm, "http://127.0.0.1:8090/" for hermes; rf2 has none.
 OpenAI-compatible server for the "openai" prompter. If unset, the client
 falls back to `OPENAI_BASE_URL`, then to the OpenAI API
 """
+    azure_endpoint: Url | None = None
+    """\
+Azure OpenAI resource for the "azure" prompter. If unset, it is read from
+`AZURE_API_ENDPOINT`
+"""
     cache_db: str | None = "prompt_cache.db"
     """SQLite file that caches LLM answers, null to disable"""
     max_concurrent_workers: int = pydantic.Field(8, ge=1)
@@ -128,6 +133,7 @@ Parameters that reflect the environment variables.
     OPENAI_API_KEY: str | None = None
     AZURE_API_KEY: str | None = None
     AZURE_API_ENDPOINT: str | None = None
+    OPENAI_BASE_URL: str | None = None
 
     def fill_from_env(self) -> None:
         """\

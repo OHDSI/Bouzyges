@@ -84,7 +84,8 @@ def _ping_model(params: APIParameters, env: EnvironmentParameters) -> str:
             case "azure":
                 prompter = OpenAIAzurePrompter(
                     api_key=env.AZURE_API_KEY,
-                    azure_endpoint=env.AZURE_API_ENDPOINT,
+                    azure_endpoint=params.azure_endpoint
+                    or env.AZURE_API_ENDPOINT,
                     **common,
                 )
             case _:

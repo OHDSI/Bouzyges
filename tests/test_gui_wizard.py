@@ -116,6 +116,28 @@ class ValidationTest(WindowTest):
         self.window.environment_changed()
         self.assertEqual(model.problems(), [])
 
+    def test_each_prompter_has_its_endpoint_field(self):
+        model = self.window.model
+        openai, azure = model.endpoints["openai"], model.endpoints["azure"]
+        self.assertTrue(openai.isVisibleTo(model))
+        self.assertFalse(azure.isVisibleTo(model))
+        openai.setText("http://local:1/v1")
+        model.prompter_options.setCurrentIndex(1)
+        self.assertFalse(openai.isVisibleTo(model))
+        self.assertTrue(azure.isVisibleTo(model))
+        azure.setText("https://a.example/")
+        self.assertEqual(PARAMS.api.azure_endpoint, "https://a.example/")
+        self.assertEqual(PARAMS.api.openai_endpoint, "http://local:1/v1")
+        azure.setText("")
+        self.assertIsNone(PARAMS.api.azure_endpoint)
+
+    def test_azure_endpoint_from_the_field_is_enough(self):
+        model = self.window.model
+        model.prompter_options.setCurrentIndex(1)
+        PARAMS.env.AZURE_API_KEY = "key"
+        model.endpoints["azure"].setText("https://a.example/")
+        self.assertEqual(model.problems(), [])
+
     def test_missing_input_file(self):
         self.window.inputs.file_input.setText("no such file")
         self.assert_invalid(self.window.inputs)

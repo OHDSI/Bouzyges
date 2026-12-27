@@ -172,7 +172,8 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                     http_client=http_client,
                     repeat_prompts=repeat_prompts,
                     api_key=PARAMS.env.AZURE_API_KEY,
-                    azure_endpoint=PARAMS.env.AZURE_API_ENDPOINT,
+                    azure_endpoint=PARAMS.api.azure_endpoint
+                    or PARAMS.env.AZURE_API_ENDPOINT,
                     model=PARAMS.api.llm_model_id,
                 )
             case "human":

@@ -60,7 +60,7 @@ class ModelTest(WindowTest):
         os.environ["NO_PROXY"] = "127.0.0.1"
         self.window = self.open_window()
         model = self.window.model
-        model.endpoint_input.setText(
+        model.endpoints["openai"].setText(
             f"http://127.0.0.1:{server.server_address[1]}/v1"
         )
         model.model_input.setText("local-model")
