@@ -96,9 +96,13 @@ Parameters that reflect the environment variables.
     AZURE_API_ENDPOINT: str | None = None
 
     def fill_from_env(self) -> None:
-        for env in self.model_fields:
-            env_value = os.getenv(env)
-            setattr(self, env, env_value or None)
+        """\
+Take values from the environment. An unset or empty variable keeps the current
+value, so nothing entered by the user is lost.
+"""
+        for env in type(self).model_fields:
+            if env_value := os.getenv(env):
+                setattr(self, env, env_value)
 
 
 class IOParameters(pydantic.BaseModel):
@@ -138,7 +142,11 @@ Parameters for the run of the program.
         return params
 
     def update(self, json_data: dict) -> None:
+        # Secrets are not part of a config file: carry them over
+        env = getattr(self, "env", EnvironmentParameters())
         self.__init__(**json_data)
+        self.env = env
+        self.env.fill_from_env()
         self.log.update(self.log.logging_level)
 
     def save(self, file: str) -> None:

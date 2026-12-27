@@ -121,7 +121,6 @@ A dialog to edit environment variables.
         master_layout.addWidget(warning_label)
 
         for envvar, value in variables.model_dump().items():
-            self.__dict[envvar] = value
             layout = QtWidgets.QHBoxLayout()
             label = QtWidgets.QLabel(envvar.upper())
             label.setFixedWidth(200)
@@ -131,6 +130,7 @@ A dialog to edit environment variables.
             edit.setPlaceholderText("Unset")
             edit.setEchoMode(QtWidgets.QLineEdit.EchoMode.PasswordEchoOnEdit)
             edit.setMinimumWidth(300)
+            self.__dict[envvar] = edit
             layout.addWidget(edit)
             master_layout.addLayout(layout)
         self.setLayout(master_layout)
@@ -146,7 +146,8 @@ A dialog to edit environment variables.
         master_layout.addLayout(buttons_layout)
 
     def save(self):
-        for envvar, value in self.__dict.items():
+        for envvar, edit in self.__dict.items():
+            value = edit.text()
             if value:
                 logging.debug(f"Setting {envvar} to a new value")
             else:

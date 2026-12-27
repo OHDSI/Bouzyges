@@ -44,6 +44,8 @@ Main window and start config for the Bouzyges system.
         self.logger = LOGGER.getChild("GUI")
         self.setWindowTitle("OHDSI Bouzyges")
         self.setWindowIcon(QtGui.QIcon("icon.png"))
+        # .env is loaded by now; secrets reach PARAMS from the environment
+        PARAMS.env.fill_from_env()
 
         layout = QtWidgets.QVBoxLayout()
         self.__populate_layout(layout)
