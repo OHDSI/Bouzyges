@@ -136,20 +136,24 @@ def _said(message: dict) -> str:
 
 
 def irc_html(messages) -> str:
-    """The messages as an excerpt of a chat, each role speaking in turn."""
-    lines = []
+    """\
+The messages as an excerpt of a chat: each is one entry under its role, and its
+further lines stay indented beside that name.
+"""
+    rows = []
     for message in messages:
         role = message["role"]
         colour = NICK_COLOURS.get(role, OTHER_COLOUR)
-        nick = (
-            f'<span style="color: {colour}; font-weight: bold;">'
-            f"&lt;{role}&gt;</span>"
+        said = "<br>".join(
+            html.escape(line)
+            for line in _said(message).rstrip("\r\n").splitlines()
         )
-        lines += [
-            f"{nick} {html.escape(line)}"
-            for line in _said(message).rstrip("\n").split("\n")
-        ]
-    return f'<div style="white-space: pre-wrap;">{"<br>".join(lines)}</div>'
+        rows.append(
+            '<tr><td align="right" style="white-space: nowrap; '
+            f'color: {colour}; font-weight: bold;">&lt;{role}&gt;</td>'
+            f'<td style="white-space: pre-wrap;">{said}</td></tr>'
+        )
+    return f'<table cellspacing="0" cellpadding="2">{"".join(rows)}</table>'
 
 
 class ExampleDialog(QtWidgets.QDialog):

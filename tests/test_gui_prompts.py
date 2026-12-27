@@ -138,8 +138,17 @@ class PromptEditorTest(WindowTest):
             lambda dialog: shown.append(dialog.view.toPlainText()),
         ):
             editor.templates["supertype"].example_button.click()
-        self.assertIn("<user> Options, in no particular order:", shown[0])
+        self.assertIn("Options, in no particular order:", shown[0])
         irc_html(PARTS)
+
+    def test_a_message_is_one_entry_of_the_example(self):
+        text = "one\r\ntwo\nthree\n"
+        document = QtGui.QTextDocument()
+        document.setHtml(irc_html([{"role": "user", "content": text}]))
+        said = document.toPlainText()
+        self.assertEqual(said.count("<user>"), 1)
+        # Line breaks within one cell of the table, not further entries
+        self.assertEqual(said.split(), ["<user>", "one", "two", "three"])
 
     def test_placeholders_are_bold(self):
         editor = self.editor("json")
