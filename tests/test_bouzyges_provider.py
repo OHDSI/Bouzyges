@@ -5,8 +5,12 @@ import typing
 import unittest
 from unittest import mock
 
+import httpx2
+
 from bouzyges.core.bouzyges import Bouzyges
-from bouzyges.parameters import PARAMS
+from bouzyges.parameters import PARAMS, APIParameters
+from bouzyges.prompt import OpenAIPromptFormat
+from bouzyges.prompter import OpenAIAzurePrompter
 from bouzyges.snomed import AVAILABLE_SCHEMAS, RF2API, HermesAPI, SnowstormAPI
 from bouzyges.parameters.defaults import DEFAULT_SNOMED_URLS
 from bouzyges.utils.constants import AVAILABLE_SNOMED_SCHEMAS
@@ -128,6 +132,20 @@ class TestPrompterSelection(ParamsCase):
         prep, ready = {}, mock.Mock()
         await Bouzyges.get_prompter(LOGGER, object(), prep, ready)  # type: ignore[arg-type]
         self.assertIn("prompter", prep)
+
+
+class TestAzurePrompter(unittest.TestCase):
+    def test_can_be_constructed(self):
+        prompter = OpenAIAzurePrompter(
+            prompt_format=OpenAIPromptFormat(),
+            api_parameters=APIParameters(cache_db=None),
+            http_client=httpx2.AsyncClient(),
+            repeat_prompts=1,
+            api_key="key",
+            azure_endpoint="https://azure.test/",
+            model="deployment",
+        )
+        self.assertIsInstance(prompter.prompt_format, OpenAIPromptFormat)
 
 
 class TestReadFile(ParamsCase):
