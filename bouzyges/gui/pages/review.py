@@ -9,9 +9,8 @@ from PyQt6 import QtCore, QtWidgets
 
 from bouzyges.core import Bouzyges
 from bouzyges.parameters import PARAMS
-from bouzyges.utils.logger import LOGGER, run_log_file
+from bouzyges.utils.logger import run_log_file
 
-from ..log_handler import BouzygesLoggingSpace
 from .base import ERROR_STYLE, StepPage
 
 
@@ -65,10 +64,7 @@ class ReviewPage(StepPage):
         self.reset_progress()
         self.body.addWidget(self.progress_bar)
 
-        self.log_display = BouzygesLoggingSpace()
-        LOGGER.addHandler(self.log_display)
-        self.body.addWidget(QtWidgets.QLabel("Run log"))
-        self.body.addWidget(self.log_display.widget, 1)
+        self.body.addStretch()
 
     def stop(self) -> None:
         """Abandon the run under way. What it has written stays."""

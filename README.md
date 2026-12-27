@@ -216,9 +216,11 @@ The window walks through a run in seven steps, listed on the left:
 4. Input, with a preview of the first 50 rows
 5. Output
 6. Advanced: concurrency, prompt repetition, timeout, cache and logging
-7. Review and run, with the progress and the log
+7. Review and run, with the progress
 
 The "SNOMED source" and "Language model" steps have a "Test connection" button, which asks the server without blocking the window, gives up after a while and can be cancelled. Changing a setting discards the result.
+
+The log is shown under every step; "Show log" (`Ctrl+L`, also in the View menu) hides it.
 
 "Stop" next to "Run" abandons a run; what it has written stays.
 

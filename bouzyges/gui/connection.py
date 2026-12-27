@@ -169,7 +169,7 @@ class ConnectionTest(QtWidgets.QWidget):
         except TimeoutError:
             outcome = (
                 f"No answer within {limit:g} s. Is the server running? The log "
-                "on the last step may say more."
+                "may say more."
             )
         except asyncio.CancelledError:
             if asyncio.current_task().cancelling():

@@ -9,6 +9,7 @@ from bouzyges.parameters import PARAMS, read_config
 from bouzyges.utils.logger import LOGGER
 
 from .environment import EnvironmentDialog
+from .log_handler import BouzygesLoggingSpace
 from .pages import (
     AdvancedPage,
     GuidePage,
@@ -75,8 +76,10 @@ run at the end of it.
         self.loop = loop
 
         settings: list[StepPage] = []
+        # From the start, to show what the steps have to say
+        self.log_display = BouzygesLoggingSpace()
+        LOGGER.addHandler(self.log_display)
         self.review = ReviewPage(settings)
-        self.log_display = self.review.log_display
         self.snomed = SnomedPage()
         self.guide = GuidePage()
         self.model = ModelPage()
@@ -105,7 +108,7 @@ run at the end of it.
         self.model.environment_requested.connect(self.edit_environment)
         self.review.running_changed.connect(self.running_changed)
 
-        self.resize(980, 720)
+        self.resize(980, 800)
         self.go_to(0)
         self.logger.info("Logging to GUI is initialized")
 
@@ -132,13 +135,37 @@ run at the end of it.
         self.next_button.clicked.connect(
             lambda: self.go_to(self.stack.currentIndex() + 1)
         )
+        # The log stays in sight on every step, unless turned off
+        self.log_panel = QtWidgets.QWidget()
+        log_layout = QtWidgets.QVBoxLayout(self.log_panel)
+        log_layout.setContentsMargins(0, 0, 0, 0)
+        log_layout.addWidget(QtWidgets.QLabel("Log"))
+        log_layout.addWidget(self.log_display.widget)
+
+        split = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
+        split.addWidget(self.stack)
+        split.addWidget(self.log_panel)
+        split.setChildrenCollapsible(False)
+        # The step takes what a larger window adds
+        split.setStretchFactor(0, 1)
+        split.setSizes([590, 170])
+
+        self.log_action = QtGui.QAction("Show log", self)
+        self.log_action.setCheckable(True)
+        self.log_action.setChecked(True)
+        self.log_action.setShortcut(QtGui.QKeySequence("Ctrl+L"))
+        self.log_action.toggled.connect(self.log_panel.setVisible)
+        log_button = QtWidgets.QToolButton()
+        log_button.setDefaultAction(self.log_action)
+
         navigation = QtWidgets.QHBoxLayout()
+        navigation.addWidget(log_button)
         navigation.addStretch()
         navigation.addWidget(self.back_button)
         navigation.addWidget(self.next_button)
 
         right = QtWidgets.QVBoxLayout()
-        right.addWidget(self.stack)
+        right.addWidget(split)
         right.addLayout(navigation)
 
         central = QtWidgets.QWidget()
@@ -223,9 +250,10 @@ run at the end of it.
     def populate_menu(self, menubar: QtWidgets.QMenuBar) -> None:
         file_menu = menubar.addMenu("File")
         edit_menu = menubar.addMenu("Edit")
+        view_menu = menubar.addMenu("View")
         help_menu = menubar.addMenu("Help")
 
-        if file_menu is None or edit_menu is None or help_menu is None:
+        if None in (file_menu, edit_menu, view_menu, help_menu):
             raise RuntimeError("Could not create menu bar")
 
         def action(menu, icon, text, slot, shortcut=None):
@@ -261,6 +289,8 @@ run at the end of it.
             "Environment variables",
             self.edit_environment,
         )
+
+        view_menu.addAction(self.log_action)
 
         action(help_menu, "help-about", "About", self.about)
         action(help_menu, "help-about", "License", self.license)
