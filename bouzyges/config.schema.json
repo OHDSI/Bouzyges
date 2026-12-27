@@ -271,6 +271,169 @@
       },
       "title": "OutputParameters",
       "type": "object"
+    },
+    "PromptParameters": {
+      "additionalProperties": false,
+      "description": "Prompts of the \"openai\" and \"azure\" prompters that replace the default ones,\neach a list of chat messages as the OpenAI API takes them. Null is the default.\nThe \"human\" prompter ignores them.",
+      "properties": {
+        "supertype": {
+          "anyOf": [
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Choice of a supertype, with {term}, {term_context}, {options} and\n{escape_instruction}",
+          "title": "Supertype"
+        },
+        "attr_presence": {
+          "anyOf": [
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Presence of an attribute, with {term}, {attribute}, {term_context},\n{attribute_context}, {yes} and {no}",
+          "title": "Attr Presence"
+        },
+        "attr_value": {
+          "anyOf": [
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Choice of an attribute value, with {term}, {attribute}, {term_context},\n{attribute_context}, {options} and {escape_instruction}",
+          "title": "Attr Value"
+        },
+        "subsumption": {
+          "anyOf": [
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the term is a subtype of a concept, with {term}, {supertype},\n{term_context}, {supertype_context}, {yes} and {no}",
+          "title": "Subsumption"
+        },
+        "note_compression": {
+          "anyOf": [
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Compression of an Editorial Guide section, with {section}",
+          "title": "Note Compression"
+        },
+        "words": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WordParameters"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Special words"
+        }
+      },
+      "title": "PromptParameters",
+      "type": "object"
+    },
+    "WordParameters": {
+      "additionalProperties": false,
+      "description": "The words that answers are recognised by, and the texts that offer an escape\nfrom a choice. Null is the default.",
+      "properties": {
+        "aye": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The \"yes\" answer, \"AYE\" by default; prompts write it as [AYE]",
+          "title": "Aye"
+        },
+        "nay": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The \"no\" answer, \"NAY\" by default; prompts write it as [NAY]",
+          "title": "Nay"
+        },
+        "none": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The answer that refuses every option, \"NONE\" by default",
+          "title": "None"
+        },
+        "escape_instruction": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The instruction that allows to refuse every option. It must contain {none}",
+          "title": "Escape Instruction"
+        },
+        "none_of_the_above": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the refusal is called in a list of options",
+          "title": "None Of The Above"
+        }
+      },
+      "title": "WordParameters",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -283,6 +446,10 @@
     "log": {
       "$ref": "#/$defs/LoggingParameters",
       "description": "Logging"
+    },
+    "prompts": {
+      "$ref": "#/$defs/PromptParameters",
+      "description": "Custom prompts, only those that differ from the default ones"
     },
     "read": {
       "$ref": "#/$defs/InputParameters",

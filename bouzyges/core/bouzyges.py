@@ -28,6 +28,7 @@ from bouzyges.prompt import (
     OpenAIPromptFormat,
     VerbosePromptFormat,
 )
+from bouzyges.prompt.validation import prompt_problems
 from bouzyges.parameters.defaults import (
     DEFAULT_GUIDE_CACHE_DIR,
     DEFAULT_REPEAT_PROMPTS,
@@ -215,7 +216,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         match PARAMS.api.prompter:
             case "openai":
                 prompter = OpenAIPrompter(
-                    prompt_format=OpenAIPromptFormat(),
+                    prompt_format=OpenAIPromptFormat(PARAMS.prompts),
                     api_parameters=PARAMS.api,
                     http_client=http_client,
                     repeat_prompts=repeat_prompts,
@@ -224,7 +225,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
 
             case "azure":
                 prompter = OpenAIAzurePrompter(
-                    prompt_format=OpenAIPromptFormat(),
+                    prompt_format=OpenAIPromptFormat(PARAMS.prompts),
                     api_parameters=PARAMS.api,
                     http_client=http_client,
                     repeat_prompts=repeat_prompts,
@@ -234,6 +235,10 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                     model=PARAMS.api.llm_model_id,
                 )
             case "human":
+                if PARAMS.prompts.model_dump():
+                    logger.warning(
+                        "The human prompter ignores the custom prompts"
+                    )
                 prompter = HumanPrompter(
                     api_parameters=PARAMS.api,
                     prompt_function=input,
@@ -250,6 +255,8 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
     @classmethod
     async def prepare(cls, progress_callback) -> Self:
         logger = LOGGER.getChild(cls.__name__)
+        if problems := prompt_problems(PARAMS.prompts):
+            raise BouzygesError(f"Invalid prompts. {' '.join(problems)}")
         progress_callback(0, 3)
 
         prep_dict = {}

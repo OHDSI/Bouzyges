@@ -1,6 +1,6 @@
 import json
 import os
-from typing import Literal
+from typing import Any, Literal
 
 import pydantic
 import yaml
@@ -130,6 +130,71 @@ upstream Hermes only, assuming `/mrcm-domain-attributes` not YET exists
         return self
 
 
+class _CustomText(ConfigModel):
+    """Settings that are only written out where they were changed."""
+
+    @pydantic.model_serializer(mode="wrap")
+    def only_what_is_set(self, handler):
+        return {
+            key: value
+            for key, value in handler(self).items()
+            if value is not None and value != {}
+        }
+
+
+class WordParameters(_CustomText):
+    """\
+The words that answers are recognised by, and the texts that offer an escape
+from a choice. Null is the default.
+"""
+
+    aye: str | None = None
+    """The "yes" answer, "AYE" by default; prompts write it as [AYE]"""
+    nay: str | None = None
+    """The "no" answer, "NAY" by default; prompts write it as [NAY]"""
+    none: str | None = None
+    """The answer that refuses every option, "NONE" by default"""
+    escape_instruction: str | None = None
+    """\
+The instruction that allows to refuse every option. It must contain {none}
+"""
+    none_of_the_above: str | None = None
+    """What the refusal is called in a list of options"""
+
+
+class PromptParameters(_CustomText):
+    """\
+Prompts of the "openai" and "azure" prompters that replace the default ones,
+each a list of chat messages as the OpenAI API takes them. Null is the default.
+The "human" prompter ignores them.
+"""
+
+    supertype: list[Any] | None = None
+    """\
+Choice of a supertype, with {term}, {term_context}, {options} and
+{escape_instruction}
+"""
+    attr_presence: list[Any] | None = None
+    """\
+Presence of an attribute, with {term}, {attribute}, {term_context},
+{attribute_context}, {yes} and {no}
+"""
+    attr_value: list[Any] | None = None
+    """\
+Choice of an attribute value, with {term}, {attribute}, {term_context},
+{attribute_context}, {options} and {escape_instruction}
+"""
+    subsumption: list[Any] | None = None
+    """\
+Whether the term is a subtype of a concept, with {term}, {supertype},
+{term_context}, {supertype_context}, {yes} and {no}
+"""
+    note_compression: list[Any] | None = None
+    """Compression of an Editorial Guide section, with {section}"""
+    words: WordParameters | None = None
+    """Special words"""
+
+
 class EnvironmentParameters(pydantic.BaseModel):
     """\
 Parameters that reflect the environment variables.
@@ -219,6 +284,8 @@ Parameters for the run of the program.
     )
     log: LoggingParameters = pydantic.Field(default_factory=LoggingParameters)
     """Logging"""
+    prompts: PromptParameters = pydantic.Field(default_factory=PromptParameters)
+    """Custom prompts, only those that differ from the default ones"""
     read: InputParameters = pydantic.Field(default_factory=InputParameters)
     """Input"""
     write: OutputParameters = pydantic.Field(default_factory=OutputParameters)

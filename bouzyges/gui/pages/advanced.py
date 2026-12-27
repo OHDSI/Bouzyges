@@ -7,6 +7,7 @@ from PyQt6 import QtWidgets
 
 from bouzyges.parameters import PARAMS
 from bouzyges.parameters.defaults import DEFAULT_REPEAT_PROMPTS
+from bouzyges.prompt.validation import prompt_problems
 
 from ..widgets import PathEdit
 from .base import Problem, StepPage
@@ -121,6 +122,10 @@ class AdvancedPage(StepPage):
         self.logger.debug(f"Logging to file changed to: {checked}")
 
     def check(self) -> list[Problem]:
+        prompts = [(None, p) for p in prompt_problems(PARAMS.prompts)]
+        return self._check_cache() + prompts
+
+    def _check_cache(self) -> list[Problem]:
         cache = PARAMS.api.cache_db
         if cache is None:
             return []
@@ -137,4 +142,6 @@ class AdvancedPage(StepPage):
     def summary(self) -> str:
         cache = PARAMS.api.cache_db or "no cache"
         log = ", log file" if PARAMS.log.log_to_file else ""
-        return f"{PARAMS.api.max_concurrent_workers} workers, {cache}{log}"
+        prompts = ", custom prompts" if PARAMS.prompts.model_dump() else ""
+        workers = PARAMS.api.max_concurrent_workers
+        return f"{workers} workers, {cache}{log}{prompts}"

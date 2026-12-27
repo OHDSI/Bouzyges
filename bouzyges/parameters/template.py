@@ -53,7 +53,10 @@ def config_template() -> str:
             continue
         value = getattr(defaults, name)
         lines += _comment(field, "")
-        if isinstance(value, pydantic.BaseModel):
+        if isinstance(value, pydantic.BaseModel) and not value.model_dump():
+            # Nothing is set by default
+            lines.append(f"{name}: {{}}")
+        elif isinstance(value, pydantic.BaseModel):
             lines.append(f"{name}:")
             for key, sub in type(value).model_fields.items():
                 lines += _comment(sub, "  ")

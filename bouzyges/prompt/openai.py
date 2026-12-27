@@ -5,8 +5,10 @@ from collections.abc import Collection, Mapping
 
 from frozendict import frozendict
 
+from bouzyges.parameters import PromptParameters
 from bouzyges.prompt.base import Prompt, PromptFormat
 from bouzyges.prompt.templates import DEFAULT_TEMPLATES, Template, render
+from bouzyges.prompt.validation import words_from
 from bouzyges.utils.types import SCTDescription
 
 
@@ -14,7 +16,8 @@ class OpenAIPromptFormat(PromptFormat):
     """\
 Default prompt format for the OpenAI API.
 
-Outputs prompts as JSONs and contains sensible API option defaults.
+Outputs prompts as JSONs and contains sensible API option defaults. Custom
+templates and words replace the default ones of the instance.
 """
 
     default_api_options = frozendict(
@@ -23,6 +26,16 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         # max_tokens=1024,
     )
     templates: Mapping[str, Template] = DEFAULT_TEMPLATES
+
+    def __init__(self, custom: PromptParameters | None = None):
+        super().__init__()
+        if custom is None:
+            return
+        self.templates = {
+            name: getattr(custom, name) or default
+            for name, default in DEFAULT_TEMPLATES.items()
+        }
+        self.words = words_from(custom.words)
 
     def _finalise_prompt(
         self,
