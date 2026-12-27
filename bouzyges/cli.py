@@ -1,32 +1,76 @@
 """\
 Command line entry point.
+
+Qt is imported only for the graphical interface.
 """
 
 import argparse
+import sys
 
+import yaml
+
+from bouzyges.parameters import PARAMS, read_config
 from bouzyges.parameters.template import config_template
 from bouzyges.utils.env import load_dotenv
+from bouzyges.utils.logger import LOGGER
 
 
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bouzyges",
         description="LLM-assisted post-coordination of medical concepts.",
+    )
+    parser.add_argument(
+        "--headless",
+        action="store_true",
+        help="run the job described by --config without a window, and exit",
+    )
+    parser.add_argument(
+        "--config",
+        metavar="PATH",
+        help="YAML config file; without --headless it fills in the window",
+    )
+    parser.add_argument(
+        "--env",
+        metavar="PATH",
+        help="file with secrets to load instead of ./.env",
     )
     parser.add_argument(
         "--print-config",
         action="store_true",
         help="print a config file with every setting at its default, and exit",
     )
-    return parser.parse_args(argv)
+    return parser
 
 
 def main(argv: list[str] | None = None) -> None:
-    if parse_args(argv).print_config:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.print_config:
         print(config_template(), end="")
         return
 
-    load_dotenv()
+    if args.headless and args.config is None:
+        parser.error("--headless requires --config")
+
+    try:
+        load_dotenv(args.env)
+    except FileNotFoundError as e:
+        parser.error(str(e))
+
+    if args.config is not None:
+        try:
+            PARAMS.update(read_config(args.config))
+        except (OSError, ValueError, yaml.YAMLError) as e:
+            LOGGER.error(f"Invalid configuration {args.config}: {e}")
+            sys.exit(2)
+
+    if args.headless:
+        from bouzyges.headless import run_headless
+
+        sys.exit(run_headless())
+
     from bouzyges.gui.app import run_gui
 
     run_gui()

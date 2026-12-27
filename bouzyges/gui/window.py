@@ -1,7 +1,5 @@
 import asyncio
-import datetime
 import logging
-import os
 from bouzyges.utils.constants import (
     AVAILABLE_PROMPTERS,
     AVAILABLE_SNOMED_SCHEMAS,
@@ -14,7 +12,7 @@ from bouzyges.parameters.defaults import (
 from bouzyges.parameters import PARAMS, read_config
 
 from bouzyges.core import Bouzyges
-from bouzyges.utils.logger import LOGGER, FORMATTER
+from bouzyges.utils.logger import LOGGER, run_log_file
 from .log_handler import BouzygesLoggingSpace
 from .widgets import EnvironmentVariableEditor, IOParametersWidget
 from bouzyges.file_io import FileWriter, FileReader
@@ -185,7 +183,7 @@ Main window and start config for the Bouzyges system.
         out_dir_contents.addWidget(out_dir_label)
         self.output_dir = QtWidgets.QLineEdit()
         self.output_dir.setPlaceholderText("Select output directory")
-        self.output_dir.setText(os.getcwd())
+        self.output_dir.setText(PARAMS.out_dir)
         self.output_dir.setReadOnly(True)
         out_dir_contents.addWidget(self.output_dir)
         output_select = QtWidgets.QPushButton("Select")
@@ -265,38 +263,26 @@ Main window and start config for the Bouzyges system.
 
     @qasync.asyncSlot()
     async def spin_bouzyges(self) -> None:
-        # The file handler lives for one run only
-        file_handler: logging.FileHandler | None = None
-        if PARAMS.log.log_to_file:
-            date_str = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-            file_name = f"bouzyges-{date_str}.log"
-            log_file = os.path.join(self.output_dir.text(), file_name)
-            file_handler = logging.FileHandler(log_file)
-            file_handler.setFormatter(FORMATTER)
+        with run_log_file(PARAMS.log.log_to_file, PARAMS.out_dir):
+            self.options_container.setEnabled(False)
+            self.io_container.setEnabled(False)
+            self.run_button.setEnabled(False)
+            bouzyges_capture: dict[Literal["success"], Bouzyges] = {}
+            bouzyges: Bouzyges
 
-            LOGGER.addHandler(file_handler)
-            self.logger.info(f"Now logging to file: {log_file}")
+            async def prepare(progress_callback):
+                try:
+                    bouzyges_capture["success"] = await Bouzyges.prepare(
+                        progress_callback=progress_callback
+                    )
+                except Exception as e:
+                    self.logger.error(f"Could not prepare Bouzyges: {e}")
+                    self.logger.error(
+                        "Could not prepare Bouzyges. Check the configuration."
+                    )
+                    self.reset_ui(fail=True)
+                    return
 
-        self.options_container.setEnabled(False)
-        self.io_container.setEnabled(False)
-        self.run_button.setEnabled(False)
-        bouzyges_capture: dict[Literal["success"], Bouzyges] = {}
-        bouzyges: Bouzyges
-
-        async def prepare(progress_callback):
-            try:
-                bouzyges_capture["success"] = await Bouzyges.prepare(
-                    progress_callback=progress_callback
-                )
-            except Exception as e:
-                self.logger.error(f"Could not prepare Bouzyges: {e}")
-                self.logger.error(
-                    "Could not prepare Bouzyges. Check the configuration."
-                )
-                self.reset_ui(fail=True)
-                return
-
-        try:
             await self.__start_job("Preparation", prepare)
             bouzyges = bouzyges_capture["success"]
 
@@ -304,10 +290,6 @@ Main window and start config for the Bouzyges system.
             if not run_success:
                 self.reset_ui(fail=True)
                 return
-        finally:
-            if file_handler is not None:
-                LOGGER.removeHandler(file_handler)
-                file_handler.close()
 
     def reset_ui(self, fail=False) -> None:
         self.input_options_widget.set_values()
