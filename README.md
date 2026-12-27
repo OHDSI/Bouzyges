@@ -210,7 +210,7 @@ A term that gets no result, after retries, is recorded as failed and the run goe
 
 Like results, failures are appended to what the files already hold.
 
-Before any term is processed, the SNOMED server and the LLM API (by listing its models) are checked. These checks try only twice, so a wrong endpoint or a rejected key ends the run within seconds.
+Before any term is processed, the SNOMED server and the LLM API (by listing its models) are checked. These checks try only twice, so a wrong endpoint or a rejected key ends the run within seconds. A server that answers `503`, as one still loading a model does, is waited for up to 5 minutes.
 
 ## Configuration file
 

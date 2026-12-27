@@ -38,6 +38,8 @@ RATE_LIMIT_BACKOFF = 20
 # Connection checks: a wrong endpoint has to be reported within seconds
 PING_RETRIES = RetryPolicy(attempts=2, budget=15, max_wait=1)
 PING_TIMEOUT = httpx2.Timeout(10, connect=5)
+# A server that answers 503 to a check may still be loading its data or model
+LOADING_RETRIES = RetryPolicy(attempts=60, budget=300, max_wait=10)
 
 _failing_fast = contextvars.ContextVar("failing_fast", default=False)
 
@@ -58,8 +60,14 @@ def request_timeout(usual: float) -> float | httpx2.Timeout:
     return PING_TIMEOUT if _failing_fast.get() else usual
 
 
-def _active(policy: RetryPolicy) -> RetryPolicy:
-    return PING_RETRIES if _failing_fast.get() else policy
+def _active(policy: RetryPolicy, state: tenacity.RetryCallState) -> RetryPolicy:
+    if not _failing_fast.get():
+        return policy
+    error = state.outcome.exception() if state.outcome else None
+    response = getattr(error, "response", None)
+    if getattr(response, "status_code", None) == 503:
+        return LOADING_RETRIES
+    return PING_RETRIES
 
 
 def is_transient_request_error(error: BaseException) -> bool:
@@ -134,7 +142,7 @@ obeyed, though never shortening the backoff; if it asks to wait beyond the budge
 """
 
     def stop(state: tenacity.RetryCallState) -> bool:
-        active = _active(policy)
+        active = _active(policy, state)
         # Giving up before the sleep that would exceed the budget
         return (
             tenacity.stop_after_attempt(active.attempts)
@@ -142,7 +150,7 @@ obeyed, though never shortening the backoff; if it asks to wait beyond the budge
         )(state)
 
     return tenacity.retry(
-        wait=lambda state: _backoff(_active(policy), state),
+        wait=lambda state: _backoff(_active(policy, state), state),
         stop=stop,
         retry=tenacity.retry_if_exception(retry_if),
         before_sleep=_log_retry,

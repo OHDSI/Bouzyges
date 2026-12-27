@@ -149,10 +149,10 @@ A prompter that interfaces with the OpenAI API using.
         # Ping by retrieving the list of models
         try:
             models = asyncio.run(self._ping())
+            return self._has_model(models)
         except Exception as e:
             self.logger.warning(f"API is not available: {e}")
             return False
-        return self._has_model(models)
 
     async def check_connection(self) -> None:
         """\
@@ -161,8 +161,15 @@ or turns the credentials down. A model missing from the list is only warned
 about, as some servers do not list all they accept.
 """
         self.logger.info("Checking the connection to the OpenAI API...")
+        not_a_list = (
+            "The endpoint did not list its models: is it an "
+            "OpenAI-compatible API?"
+        )
         try:
             models = await self._ping()
+            if not isinstance(getattr(models, "data", None), list):
+                raise PrompterInitError(not_a_list)
+            self._has_model(models)
         except openai.APIStatusError as e:
             status = e.status_code
             if status not in (401, 403, 404) and status < 500:
@@ -170,13 +177,9 @@ about, as some servers do not list all they accept.
             raise PrompterInitError(f"API is not available: {e}") from e
         except openai.APIError as e:
             raise PrompterInitError(f"API is not available: {e}") from e
-
-        if not isinstance(getattr(models, "data", None), list):
-            raise PrompterInitError(
-                "The endpoint did not list its models: is it an "
-                "OpenAI-compatible API?"
-            )
-        self._has_model(models)
+        except (AttributeError, KeyError, TypeError, ValueError) as e:
+            # What a reply of some other shape or format raises
+            raise PrompterInitError(not_a_list) from e
 
     def _has_model(self, models) -> bool:
         response: dict = models.model_dump()

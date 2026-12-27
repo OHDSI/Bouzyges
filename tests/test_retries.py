@@ -2,6 +2,7 @@
 
 import datetime
 import email.utils
+import os
 import unittest
 from unittest import mock
 
@@ -9,6 +10,9 @@ import httpx2
 import openai
 
 from bouzyges.core.bouzyges import _is_server_failure
+from bouzyges.parameters import APIParameters
+from bouzyges.prompt import OpenAIPromptFormat
+from bouzyges.prompter import OpenAIPrompter
 from bouzyges.prompter.openai import is_transient_api_error
 from bouzyges.snomed import HermesAPI, SnowstormAPI
 from bouzyges.utils.decorators import (
@@ -18,7 +22,11 @@ from bouzyges.utils.decorators import (
     bounded_retry,
     is_transient_request_error,
 )
-from bouzyges.utils.exceptions import PrompterError, SnomedRequestError
+from bouzyges.utils.exceptions import (
+    PrompterError,
+    PrompterInitError,
+    SnomedRequestError,
+)
 
 
 def status_error(status: int, **headers: str) -> SnomedRequestError:
@@ -211,6 +219,57 @@ class TestServerFailure(unittest.TestCase):
         for error in errors:
             with self.subTest(error=error, cause=error.__cause__):
                 self.assertFalse(_is_server_failure(error))
+
+
+class TestCheckConnection(unittest.IsolatedAsyncioTestCase):
+    MODEL = {"id": "listed", "object": "model"}
+    LIST = {"object": "list", "data": [MODEL]}
+
+    def setUp(self):
+        self.clock = 0.0
+
+        async def sleep(seconds):
+            self.clock += seconds
+
+        for patch in (
+            mock.patch("asyncio.sleep", sleep),
+            mock.patch("time.monotonic", lambda: self.clock),
+            mock.patch.dict(os.environ, {"OPENAI_API_KEY": "key"}),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    async def check(self, answer) -> None:
+        client = httpx2.AsyncClient(transport=httpx2.MockTransport(answer))
+        self.addAsyncCleanup(client.aclose)
+        prompter = OpenAIPrompter(
+            APIParameters(cache_db=None),
+            prompt_format=OpenAIPromptFormat(),
+            http_client=client,
+            model="listed",
+        )
+        await prompter.check_connection()
+
+    async def test_reply_that_is_no_list_of_models(self):
+        for body in ([self.MODEL], "models", {"data": ["listed"]}, {}):
+            with self.subTest(body=body):
+                with self.assertRaisesRegex(PrompterInitError, "list"):
+                    await self.check(
+                        lambda r, body=body: httpx2.Response(200, json=body)
+                    )
+
+    async def test_loading_server_is_waited_for(self):
+        def loading(request):
+            if self.clock < 120:
+                return httpx2.Response(503)
+            return httpx2.Response(200, json=self.LIST)
+
+        await self.check(loading)
+
+    async def test_server_that_stays_unavailable_is_given_up(self):
+        with self.assertRaises(PrompterInitError):
+            await self.check(lambda request: httpx2.Response(503))
+        self.assertTrue(120 < self.clock <= 300, self.clock)
 
 
 if __name__ == "__main__":
