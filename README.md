@@ -220,6 +220,10 @@ The window walks through a run in seven steps, listed on the left:
 
 The "SNOMED source" and "Language model" steps have a "Test connection" button, which asks the server without blocking the window, gives up after a while and can be cancelled. Changing a setting discards the result.
 
+"Stop" next to "Run" abandons a run; what it has written stays.
+
+The "Language model" step has an endpoint field for each prompter: "OpenAI endpoint" overrides `OPENAI_BASE_URL` (`openai_endpoint` in the config file) and "Azure OpenAI endpoint" overrides `AZURE_API_ENDPOINT` (`azure_endpoint`). Left empty, the variable is used.
+
 API keys are set in a dialog of their own: `Edit > Environment variables`.
 
 Move with "Next" and "Back", or choose any step in the list. A step is marked with "!" while something in it would stop a run; the reason is shown under the field and on the last step, and "Run" stays disabled until it is fixed. A tick marks a step you have seen that has nothing wrong. The marks check the settings only, not whether a server answers.
@@ -228,7 +232,7 @@ The GUI offers the OpenAI and Azure prompters. Manual input (the `human` prompte
 
 ## Configuration file
 
-All settings of a run are in one YAML file, apart from secrets: API keys and Azure endpoints come from the environment or the `.env` file. The GUI edits the same settings, and `File > Save configuration` and `Load configuration` write and read them. JSON files saved by earlier versions still load.
+All settings of a run are in one YAML file, apart from secrets: API keys come from the environment or the `.env` file. So do endpoints, unless the file sets them. The GUI edits the same settings, and `File > Save configuration` and `Load configuration` write and read them. JSON files saved by earlier versions still load.
 
 Any setting may be omitted and takes its default, and unknown settings are rejected. Relative paths are resolved against the current directory. `bouzyges --print-config` lists every setting with its default and a description. [`bouzyges/config.schema.json`](bouzyges/config.schema.json) is the JSON Schema of the file; editors with a YAML language server use it if the file starts with a line like:
 
