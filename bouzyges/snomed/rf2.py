@@ -44,6 +44,9 @@ directory. Attribute suggestions follow `HermesAPI`'s upstream-only logic.
             raise RF2Error("The RF2 release is not loaded")
         return self._release
 
+    async def check_server(self) -> None:
+        """There is no server, and the release is loaded already."""
+
     async def ping(self) -> bool:
         """Load the release."""
         if not self.url.strip():

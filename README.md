@@ -198,14 +198,21 @@ uv run bouzyges --print-config > run.yaml      # a config with every default
 `--headless` needs `--config`. It logs its progress, imports no Qt, and exits with:
 
 - `0` if the run succeeded;
-- `1` if preparing or running the job failed;
+- `1` if preparing or running the job failed, including a run that finished with failed terms;
 - `2` if the command line, the `--env` file or the config file is wrong.
 
 A request that fails for a passing reason (no connection, timeout, throttling, server error) is retried with growing pauses, honouring `Retry-After`: at most 12 attempts, none started later than 10 minutes after the first, with pauses of up to a minute (at least 10 s when throttled). An LLM answer that does not come within `request_timeout` is asked for again with twice the time, up to 6 times and 10 minutes, so a slow local model is waited for. Bad credentials, exhausted quota and invalid requests are not retried. A job deadline, if you need one, is for your scheduler to set.
 
+A term that gets no result, after retries, is recorded as failed and the run goes on. It exits with `1` at the end. If 5 terms in a row fail because a server is unreachable, keeps erring, rejects the credentials or does not find the model (a request rejected on its own account, such as a term too long for the model, does not count), the SNOMED server and the LLM API are checked again. The run is aborted only if a check fails too, the quota is exhausted or the model is not found; the remaining terms are then neither processed nor recorded. Where failed terms are recorded depends on `format`:
+
+- `JSON`: in the output file, in a `failed` list beside `items`, each entry with `term`, `metadata` and `error`;
+- `SCG` and `CRS`: in a table next to the output, named like it with `.failed` before the extension (`out.csv` gives `out.failed.csv`), with the columns `vocab`, `code`, `term` and `error`.
+
+Like results, failures are appended to what the files already hold.
+
 Before any term is processed, the SNOMED server and the LLM API (by listing its models) are checked. These checks try only twice, so a wrong endpoint or a rejected key ends the run within seconds. A server that accepts the connection has 60 s to answer each try. A server that answers `503`, as one still loading a model does, is waited for up to 5 minutes.
 
-The list of models has to include `llm_model_id` (a name without a tag also matches its `:latest`), or the run does not start, and the error names what the server offers. An empty list only gives a warning, and so does Azure, which lists base models, while `llm_model_id` is a deployment name there. A deployment that does not exist is found out by the first questions, which fail with an error naming it.
+The list of models has to include `llm_model_id` (a name without a tag also matches its `:latest`), or the run does not start, and the error names what the server offers. An empty list only gives a warning, and so does Azure, which lists base models, while `llm_model_id` is a deployment name there. A deployment that does not exist is found out by the first questions, and the run is aborted with an error naming it.
 
 ## Configuration file
 

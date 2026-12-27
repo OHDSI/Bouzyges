@@ -1,13 +1,14 @@
 import asyncio
 import datetime
 import logging
+import os
 from bouzyges.snomed import AVAILABLE_SCHEMAS, SnomedAPI
 from bouzyges.snomed.editorial_guide import EditorialGuide
 from bouzyges.parameters import PARAMS
 
 from bouzyges.utils.logger import LOGGER
 from .worker import BouzygesWorker
-from bouzyges.file_io import FileReader
+from bouzyges.file_io import FileReader, FileWriter
 
 from typing import (
     Callable,
@@ -16,9 +17,13 @@ from typing import (
 )
 from bouzyges.utils.exceptions import (
     BouzygesError,
+    OutputError,
+    SnomedRequestError,
 )
+from bouzyges.utils.decorators import TRANSIENT_STATUSES
 
 import httpx2
+import openai
 from bouzyges.prompt import (
     OpenAIPromptFormat,
     PromptFormat,
@@ -36,9 +41,61 @@ from bouzyges.prompter import (
     HumanPrompter,
 )
 from bouzyges.models import (
+    FailedTerm,
     SemanticPortrait,
     WrappedResult,
 )
+
+
+# After this many terms fail in a row, the servers are checked
+MAX_CONSECUTIVE_FAILURES = 5
+
+
+# Trouble that may pass, and rejected credentials
+SERVER_FAILURE_STATUSES = TRANSIENT_STATUSES | {401, 403, 409}
+
+
+class _ServerDownError(BouzygesError):
+    """Raised to abandon the run."""
+
+
+def _is_server_failure(error: BaseException | None) -> bool:
+    """\
+Is a server in trouble, or turning us down altogether? Not so if it only
+rejected a request, as one about a term too long for the model.
+"""
+    while error is not None:
+        if isinstance(
+            error,
+            (openai.APIStatusError, SnomedRequestError, httpx2.HTTPStatusError),
+        ):
+            return (
+                # A completion is not found if the model or endpoint is gone
+                isinstance(
+                    error, (openai.InternalServerError, openai.NotFoundError)
+                )
+                or error.response.status_code in SERVER_FAILURE_STATUSES
+            )
+        if isinstance(
+            error, (httpx2.TransportError, openai.APIConnectionError)
+        ):
+            return True
+        error = error.__cause__
+    return False
+
+
+def _refuses_everything(error: BaseException | None) -> bool:
+    """\
+Would the LLM API refuse any other term too? So if the account has run out of
+credit or the model is not found, which a server check may not show.
+"""
+    while error is not None:
+        if isinstance(error, openai.NotFoundError):
+            return True
+        if isinstance(error, openai.RateLimitError):
+            return error.code == "insufficient_quota"
+        error = error.__cause__
+    return False
 
 
 # Main logic host
@@ -62,6 +119,7 @@ Main logic host for the Bouzyges system.
         self.logger = LOGGER.getChild(self.__class__.__name__)
 
         self.results: list[WrappedResult] = []
+        self.failures: list[FailedTerm] = []
 
     @staticmethod
     async def read_file(
@@ -221,6 +279,11 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
 
         return cls(**prep_dict, guide=guide)
 
+    async def _check_servers(self) -> None:
+        """Raise if the SNOMED server or the LLM API can not be used."""
+        await self.snomed.check_server()
+        await self.prompter.check_connection()
+
     async def _run(self, progress_callback) -> bool:
         """Main routine"""
         start_time = datetime.datetime.now()
@@ -238,16 +301,91 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             progress_callback(len(done), len(workers))
 
         semaphore = asyncio.Semaphore(PARAMS.api.max_concurrent_workers)
+        writer = FileWriter(
+            os.path.join(PARAMS.out_dir, PARAMS.write.file),
+            write_parameters=PARAMS.write,
+            format=PARAMS.format,
+            append=True,
+            logger=self.logger,
+        )
+        self.failures = []
+        consecutive_failures = 0
+        checking = asyncio.Lock()
 
-        async def run_limited(worker: BouzygesWorker) -> WrappedResult:
+        async def abort_if_down(error: Exception) -> None:
+            nonlocal consecutive_failures
+            async with checking:
+                # Others wait here for the check, which may clear the count
+                if consecutive_failures < MAX_CONSECUTIVE_FAILURES:
+                    return
+                reason = (
+                    f"{consecutive_failures} terms in a row got no answer "
+                    f"from a server, the last one: {error}"
+                )
+                try:
+                    await self._check_servers()
+                except Exception as down:
+                    raise _ServerDownError(
+                        f"{reason}; the server check failed: {down}"
+                    ) from down
+                if _refuses_everything(error):
+                    raise _ServerDownError(reason) from error
+                self.logger.warning(
+                    f"{reason}. The servers pass their check, so going on"
+                )
+                consecutive_failures = 0
+
+        async def run_limited(worker: BouzygesWorker) -> WrappedResult | None:
+            nonlocal consecutive_failures
             async with semaphore:
-                return await worker.run(report_progress)
+                try:
+                    result = await worker.run(report_progress)
+                except OutputError:
+                    raise
+                except Exception as e:  # noqa: BLE001, logged by the worker
+                    failure = FailedTerm(
+                        worker.portrait, f"{type(e).__name__}: {e}"
+                    )
+                    self.failures.append(failure)
+                    writer.write_failures([failure])
+                    report_progress(worker)
+                    if not _is_server_failure(e):
+                        consecutive_failures = 0
+                        return None
+                    consecutive_failures += 1
+                    if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+                        await abort_if_down(e)
+                    return None
+                consecutive_failures = 0
+                return result
 
+        tasks: list[asyncio.Task[WrappedResult | None]] = []
+        completed = True
         try:
-            self.results = await asyncio.gather(*map(run_limited, workers))
-        except Exception as e:
-            self.logger.error(f"An error occurred: {e}")
-            return False
+            async with asyncio.TaskGroup() as group:
+                tasks = [group.create_task(run_limited(w)) for w in workers]
+        except* Exception as errors:
+            completed = False
+            self.logger.error(
+                f"Run aborted: {errors.exceptions[0]} "
+                f"({len(workers) - len(done)} terms were not processed)"
+            )
+        finally:
+            self.logger.info("Closing SNOMED server connection")
+            await self.snomed.async_client.aclose()
+
+        self.results = [
+            result
+            for task in tasks
+            if not task.cancelled()
+            and task.exception() is None
+            and (result := task.result()) is not None
+        ]
+        if self.failures:
+            self.logger.error(
+                f"{len(self.failures)} of {len(workers)} terms failed; "
+                f"recorded in {writer.failures_path}"
+            )
 
         self.logger.info("Routine finished")
         self.logger.info(
@@ -255,13 +393,10 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             f"{(datetime.datetime.now() - start_time).total_seconds()}"
         )
 
-        self.logger.info("Closing SNOMED server connection")
-        await self.snomed.async_client.aclose()
-
-        return True
+        return completed and not self.failures
 
     async def run(self, progress_callback) -> bool:
         """\
-Run the Bouzyges system.
+Run the Bouzyges system. Return whether every term got a result.
 """
         return await self._run(progress_callback)

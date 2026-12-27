@@ -324,3 +324,13 @@ Represents a completed semantic portrait with additional metadata.
     ) -> None:
         self.portrait: SemanticPortrait = portrait
         self.name_map: Mapping[SCTID, SCTDescription] = name_map
+
+
+class FailedTerm:
+    """\
+A source term that no result could be obtained for, and why.
+"""
+
+    def __init__(self, portrait: SemanticPortrait, error: str) -> None:
+        self.portrait: SemanticPortrait = portrait
+        self.error: str = error

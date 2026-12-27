@@ -94,6 +94,10 @@ implements.
     async def ping(self) -> bool:
         """Check the connection; raise if the server is unusable."""
 
+    async def check_server(self) -> None:
+        """Raise if the server does not answer, in the middle of a run."""
+        await self.ping()
+
     async def get_release_date(self) -> datetime.date | None:
         """\
 Effective date of the SNOMED CT release served, None if unknown.

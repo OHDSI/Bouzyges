@@ -11,7 +11,7 @@ from typing import (
 )
 
 import pandas as pd
-from bouzyges.models import WrappedResult
+from bouzyges.models import FailedTerm, WrappedResult
 from bouzyges.parameters import IOParameters
 from bouzyges.snomed import SnomedAPI
 from bouzyges.utils.constants import CSV_SEPARATORS
@@ -42,6 +42,7 @@ A class to write resulting files.
         self.content: pd.DataFrame | Json | None = None
         self.write_parameters = write_parameters
         self.append = append
+        self.format = format
 
         self.write_chosen: Callable[
             [Iterable[WrappedResult], SnomedAPI], Coroutine
@@ -60,7 +61,52 @@ A class to write resulting files.
     def get_formats() -> list[OutFormat]:
         return ["SCG", "CRS", "JSON"]
 
-    def _write_csv(self) -> None:
+    @property
+    def failures_path(self) -> str:
+        """\
+Where failed terms go: into the JSON output itself, or else into a table next
+to the output, as neither CSV format has room for them.
+"""
+        if self.format == "JSON":
+            return self.path
+        stem, extension = os.path.splitext(self.path)
+        return f"{stem}.failed{extension}"
+
+    def write_failures(self, failures: Iterable[FailedTerm]) -> None:
+        """\
+Record the terms that have no result, appending like results are.
+"""
+        rows = [
+            {
+                "term": failure.portrait.source_term,
+                "metadata": dict(failure.portrait.metadata),
+                "error": " ".join(failure.error.split()),
+            }
+            for failure in failures
+        ]
+        if self.format == "JSON":
+            content = self._read_json()
+            content.setdefault("failed", []).extend(rows)
+            self._save_json(content)
+            return
+
+        self.content = pd.DataFrame(
+            [
+                {
+                    "vocab": row["metadata"].get("vocab"),
+                    "code": row["metadata"].get("code"),
+                    "term": row["term"],
+                    "error": row["error"],
+                }
+                for row in rows
+            ]
+        )
+        # Errors may hold separators, whatever the quoting
+        self._write_csv(self.failures_path, escapechar="\\")
+
+    def _write_csv(
+        self, path: str | None = None, escapechar: str | None = None
+    ) -> None:
         if self.content is None:
             raise BouzygesError("No content to write")
 
@@ -69,33 +115,32 @@ A class to write resulting files.
 
         self.logger.debug("Content ready")
 
-        self.logger.info(f"Writing to {self.path}")
+        path = path or self.path
+
+        self.logger.info(f"Writing to {path}")
 
         # Header only when the file is new or empty, decided at write time
         header = not (
-            self.append
-            and os.path.exists(self.path)
-            and os.path.getsize(self.path) > 0
+            self.append and os.path.exists(path) and os.path.getsize(path) > 0
         )
 
         try:
             self.content.to_csv(
-                self.path,
+                path,
                 index=False,
                 header=header,
                 sep=CSV_SEPARATORS[self.write_parameters.sep],
                 quotechar=self.write_parameters.quotechar,
                 quoting=self.write_parameters.quoting,
+                escapechar=escapechar,
                 na_rep="",
                 mode="a" if self.append else "w",
             )
         except Exception as e:
-            self.logger.error(
-                f"Could not write to {self.path}: {e}", exc_info=e
-            )
+            self.logger.error(f"Could not write to {path}: {e}", exc_info=e)
             raise
 
-        self.logger.info(f"Written to {self.path}")
+        self.logger.info(f"Written to {path}")
 
     async def to_snomed_compositional_grammar(
         self, results: Iterable[WrappedResult], snomed: SnomedAPI
@@ -221,8 +266,17 @@ JSON schema:
                 "metadata": { ... }
             },
             ...
+        ],
+        "failed": [
+            {
+                "term": "Gout",
+                "metadata": { ... },
+                "error": "PrompterError: Failed to get a response ..."
+            }
         ]
     }
+
+"failed" is written by `write_failures`, and only if a term has failed.
 """
         self.logger.debug("Writing to JSON format")
         dicts = []
@@ -260,17 +314,26 @@ JSON schema:
             }
             dicts.append(row)
 
-        # Get existing content
-        existing = []
-        if self.append:
-            if os.path.exists(self.path):
-                with open(self.path, "r") as f:
-                    existing = json.load(f)["items"]
-        self.logger.debug(f"Existing content of length {len(existing)} loaded")
+        content = self._read_json()
+        content["items"].extend(dicts)
+        self._save_json(content)
 
-        existing.extend(dicts)
-        self.content = {"items": existing}
-        self.logger.debug(f"Total content length: {len(existing)}")
+    def _read_json(self) -> dict:
+        """\
+What the output already holds, if it is to be appended to.
+"""
+        content: dict = {"items": []}
+        if self.append and os.path.exists(self.path):
+            with open(self.path, "r") as f:
+                content = json.load(f)
+        self.logger.debug(
+            f"Existing content of length {len(content['items'])} loaded"
+        )
+        return content
+
+    def _save_json(self, content: dict) -> None:
+        self.content = content
+        self.logger.debug(f"Total content length: {len(content['items'])}")
 
         with open(self.path, "w") as f:
             try:

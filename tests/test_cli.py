@@ -50,6 +50,9 @@ class FakeLLM(BaseHTTPRequestHandler):
     models_status = 200
     models_body: str | None = None  # Instead of the list of models
     report_usage = True
+    error_code: str | None = None  # Of a refused completion
+    revoke = False  # The key stops working after the first completion
+    unload = False  # The model is replaced after the first completion
 
     def do_GET(self):
         model = {"id": "gpt-4o-mini", "object": "model"}
@@ -71,11 +74,21 @@ class FakeLLM(BaseHTTPRequestHandler):
         answer = next(
             (w for w in ("[NAY]", "[NONE]") if w in request), "[Sign]"
         )
+        status = 400 if "Broken" in request else self.status
+        if self.revoke:
+            type(self).models_status = 401
+        if self.unload:
+            other = {"object": "list", "data": [{"id": "other-model"}]}
+            type(self).models_body = json.dumps(other)
+            status = 404
         usage = {
             "prompt_tokens": 1,
             "completion_tokens": 1,
             "total_tokens": 2,
         }
+        if self.error_code:
+            self.reply(429, {"error": {"code": self.error_code}})
+            return
         body = json.dumps(
             {
                 "id": "1",
@@ -92,7 +105,15 @@ class FakeLLM(BaseHTTPRequestHandler):
                 ],
             }
         ).encode()
-        self.send_response(self.status)
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def reply(self, status: int, answer: dict) -> None:
+        body = json.dumps(answer).encode()
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -197,6 +218,9 @@ class HeadlessRunTest(CliTestCase):
         FakeLLM.status = 200
         FakeLLM.models_status = 200
         FakeLLM.report_usage = True
+        FakeLLM.error_code = None
+        FakeLLM.revoke = False
+        FakeLLM.unload = False
         FakeLLM.models_body = None
 
         self.write(
@@ -290,11 +314,108 @@ class HeadlessRunTest(CliTestCase):
         result = self.headless(OPENAI_API_KEY="key")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("The run failed", result.stderr)
+        output = json.loads((self.directory / "out.json").read_text())
+        self.assertEqual(output["items"], [])
+        [failed] = output["failed"]
+        self.assertEqual(failed["term"], "Sore bellows")
+        self.assertEqual(failed["metadata"], {"code": "1", "vocab": "x"})
+        self.assertIn("Error code: 400", failed["error"])
+
+    def write_terms(self, *terms: str) -> None:
+        rows = "".join(f'"{i}"\t"{t}"\t"x"\n' for i, t in enumerate(terms))
+        self.write("terms.tsv", '"code"\t"term"\t"vocab"\n' + rows)
+        self.config["api"]["max_concurrent_workers"] = 1
+
+    def test_failed_term_does_not_stop_the_run(self):
+        self.write_terms("Broken wing", "Sore bellows", "Sore wing")
+        for format_ in ("JSON", "SCG", "CRS"):
+            with self.subTest(format=format_):
+                self.config["format"] = format_
+                self.config["write"]["file"] = f"{format_}.out"
+                result = self.headless(OPENAI_API_KEY="key")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("1 of 3 terms failed", result.stderr)
+                self.assertIn("Run: 3/3", result.stderr)
+                output = (self.directory / f"{format_}.out").read_text()
+                if format_ == "JSON":
+                    data = json.loads(output)
+                    self.assertEqual(
+                        [i["term"] for i in data["items"]],
+                        ["Sore bellows", "Sore wing"],
+                    )
+                    [failed] = data["failed"]
+                    self.assertEqual(failed["term"], "Broken wing")
+                else:
+                    self.assertNotIn("Broken", output)
+                    header, failed = (
+                        (self.directory / f"{format_}.failed.out")
+                        .read_text()
+                        .splitlines()
+                    )
+                    self.assertEqual(header, "vocab\tcode\tterm\terror")
+                    self.assertTrue(failed.startswith("x\t0\tBroken wing\t"))
+
+    def run_nine_failing_terms(self) -> subprocess.CompletedProcess:
+        self.write_terms(*(f"Sore wing {i}" for i in range(9)))
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        return result
+
+    def failed_terms(self) -> list:
+        output = json.loads((self.directory / "out.json").read_text())
+        return output["failed"]
+
+    def test_run_stops_if_the_server_check_fails_too(self):
+        FakeLLM.status, FakeLLM.revoke = 401, True
+        result = self.run_nine_failing_terms()
+        self.assertIn("Run aborted: 5 terms in a row", result.stderr)
+        self.assertIn("(4 terms were not processed)", result.stderr)
+        self.assertEqual(len(self.failed_terms()), 5)
+
+    def test_run_goes_on_while_the_server_check_passes(self):
+        FakeLLM.status = 401
+        result = self.run_nine_failing_terms()
+        self.assertNotIn("Run aborted", result.stderr)
+        self.assertEqual(len(self.failed_terms()), 9)
 
     def test_wrong_model_name(self):
         self.config["api"]["llm_model_id"] = "no-such-model"
         self.assert_fails_fast("does not offer the model 'no-such-model'")
         self.assertEqual(FakeLLM.keys, [])
+
+    def test_run_stops_when_the_model_disappears(self):
+        FakeLLM.unload = True
+        result = self.run_nine_failing_terms()
+        self.assertIn("Run aborted: 5 terms in a row", result.stderr)
+        self.assertIn("does not offer the model", result.stderr)
+        self.assertIn("(4 terms were not processed)", result.stderr)
+
+    def test_run_stops_when_completions_find_no_model(self):
+        # Listed all the same, as deployments and empty lists can not tell
+        FakeLLM.status = 404
+        result = self.run_nine_failing_terms()
+        self.assertIn("Run aborted: 5 terms in a row", result.stderr)
+        self.assertIn("(4 terms were not processed)", result.stderr)
+
+    def test_run_stops_when_out_of_quota(self):
+        # No server check would show it
+        FakeLLM.error_code = "insufficient_quota"
+        result = self.run_nine_failing_terms()
+        self.assertIn("Run aborted: 5 terms in a row", result.stderr)
+
+    def test_rejected_terms_do_not_stop_the_run(self):
+        self.write_terms(*(f"Broken wing {i}" for i in range(9)))
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertNotIn("Run aborted", result.stderr)
+        self.assertIn("9 of 9 terms failed", result.stderr)
+
+    def test_unwritable_output_stops_the_run(self):
+        self.write_terms("Sore bellows", "Sore wing")
+        self.config["write"]["file"] = "absent/out.json"
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Run aborted: Could not write", result.stderr)
 
 
 @unittest.skipIf(QtWidgets is None, "PyQt6 is not installed")
