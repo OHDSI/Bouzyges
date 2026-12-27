@@ -114,7 +114,7 @@ A dialog to edit environment variables.
         warning_label = QtWidgets.QLabel(
             "<b>Warning</b>: Environment variables will not persist between "
             "sessions. For security reasons, they are neither logged nor "
-            "saved in config JSON file. Use <code>.env</code> file for "
+            "saved in the config file. Use <code>.env</code> file for "
             "permanent changes."
         )
         warning_label.setWordWrap(True)

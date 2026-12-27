@@ -2,6 +2,7 @@ import json
 import os
 
 import pydantic
+import yaml
 
 from bouzyges.parameters.defaults import (
     DEFAULT_MODEL,
@@ -121,6 +122,23 @@ Parameters for reading and writing CSV file data.
     quoting: int
 
 
+def read_config(file: str) -> dict:
+    """\
+Read the settings in a YAML config file, or in a JSON one saved by an earlier
+version.
+"""
+    with open(file, encoding="utf-8") as f:
+        text = f.read()
+    try:
+        # YAML parsers misread some JSON escapes, so try JSON first
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        data = yaml.safe_load(text)
+    if not isinstance(data, dict) or not all(isinstance(k, str) for k in data):
+        raise ValueError("A config file must be a mapping of setting names")
+    return data
+
+
 class RunParameters(pydantic.BaseModel):
     """\
 Parameters for the run of the program.
@@ -139,24 +157,24 @@ Parameters for the run of the program.
 
     @classmethod
     def from_file(cls, file: str) -> RunParameters:
-        with open(file, "r") as f:
-            json_data = json.load(f)
-        params = RunParameters(**json_data)
-        # Environment variables are not stored in JSON
+        params = RunParameters(**read_config(file))
+        # Environment variables are not stored in the config file
         params.env.fill_from_env()
         return params
 
-    def update(self, json_data: dict) -> None:
+    def update(self, data: dict) -> None:
         # Secrets are not part of a config file: carry them over
         env = getattr(self, "env", EnvironmentParameters())
-        self.__init__(**json_data)
+        self.__init__(**data)
         self.env = env
         self.env.fill_from_env()
         self.log.update(self.log.logging_level)
 
     def save(self, file: str) -> None:
-        with open(file, "w") as f:
-            json.dump(self.model_dump(), f, indent=2)
+        with open(file, "w", encoding="utf-8") as f:
+            yaml.safe_dump(
+                self.model_dump(), f, sort_keys=False, allow_unicode=True
+            )
 
 
 # Default
