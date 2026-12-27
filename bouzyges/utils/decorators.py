@@ -30,6 +30,7 @@ class RetryPolicy(NamedTuple):
 # Enough to ride out a restart or a rate limit of a few minutes
 SNOMED_RETRIES = RetryPolicy(attempts=12, budget=600, max_wait=60)
 LLM_RETRIES = RetryPolicy(attempts=12, budget=600, max_wait=60)
+GUIDE_RETRIES = RetryPolicy(attempts=4, budget=60, max_wait=8)
 # Least backoff ceiling when throttled: waits are between a half of it and it
 RATE_LIMIT_BACKOFF = 20
 

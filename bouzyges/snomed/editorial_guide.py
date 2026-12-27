@@ -29,6 +29,11 @@ import httpx2
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
+from bouzyges.utils.decorators import (
+    GUIDE_RETRIES,
+    TRANSIENT_STATUSES,
+    bounded_retry,
+)
 from bouzyges.utils.exceptions import EditorialGuideError
 from bouzyges.utils.logger import LOGGER
 
@@ -270,9 +275,23 @@ def _warn_if_outdated(tag: str, release: datetime.date | None) -> None:
         )
 
 
+@bounded_retry(GUIDE_RETRIES)
+async def _request(
+    http_client: httpx2.AsyncClient, url: str
+) -> httpx2.Response:
+    response = await http_client.get(url, follow_redirects=True)
+    if response.status_code in TRANSIENT_STATUSES:
+        response.raise_for_status()
+    return response
+
+
 async def _get(http_client: httpx2.AsyncClient, url: str) -> httpx2.Response:
     try:
-        response = await http_client.get(url, follow_redirects=True)
+        response = await _request(http_client, url)
+    except httpx2.HTTPStatusError as e:
+        raise EditorialGuideError(
+            f"Could not fetch {url}: status {e.response.status_code}"
+        ) from e
     except httpx2.HTTPError as e:
         raise EditorialGuideError(f"Could not fetch {url}: {e!r}") from e
     if response.status_code != 200:
