@@ -75,8 +75,6 @@ class OpenAIPrompter(Prompter):
 A prompter that interfaces with the OpenAI API using.
 """
 
-    # Whether the models listed are the names that completions are asked by
-    LISTS_WHAT_IT_SERVES = True
     # The timeout that a slow server was last answered within
     _learned_timeout: float = 0
 
@@ -201,14 +199,16 @@ Raise if the server lists models, but not the configured one.
         # Ollama lists the tag that a name without one stands for
         if {self._model_id, f"{self._model_id}:latest"} & set(offered):
             return
-        message = (
+        self._model_not_listed(offered)
+
+    def _model_not_listed(self, offered: list[str]) -> None:
+        raise PrompterInitError(
             f"The server does not offer the model '{self._model_id}'. It "
             f"offers: {', '.join(sorted(offered))}"
         )
-        if not self.LISTS_WHAT_IT_SERVES:
-            self.logger.warning(message)
-            return
-        raise PrompterInitError(message)
+
+    def _describe_api_error(self, error: openai.APIError) -> str:
+        return f"Failed to get a response from the API: {error}"
 
     async def _prompt_bool_answer(
         self, prompt: Prompt, record_attempt: int
@@ -294,9 +294,7 @@ Raise if the server lists models, but not the configured one.
             )
         except openai.APIError as e:
             self.logger.error(f"API error: {e}", exc_info=e)
-            raise PrompterError(
-                f"Failed to get a response from the API: {e}"
-            ) from e
+            raise PrompterError(self._describe_api_error(e)) from e
 
         response_message = brain_answer.choices[0].message.content
         if self._estimation_encoding:
@@ -388,8 +386,6 @@ A prompter that interfaces with the OpenAI API using Azure.
 """
 
     DEFAULT_VERSION = "2024-06-01"
-    # Azure lists base models, while completions name a deployment
-    LISTS_WHAT_IT_SERVES = False
 
     def _init_client(
         self,
@@ -408,3 +404,19 @@ A prompter that interfaces with the OpenAI API using Azure.
             max_retries=0,  # Retries are our own, to count and bound them
         )
         self._ping_headers = {"api-key": self._client.api_key}
+
+    # Azure lists base models, while completions name a deployment
+    def _model_not_listed(self, offered: list[str]) -> None:
+        self.logger.warning(
+            f"Can not tell whether the deployment '{self._model_id}' exists: "
+            "Azure lists base models, not deployments"
+        )
+
+    def _describe_api_error(self, error: openai.APIError) -> str:
+        if getattr(error, "code", None) != "DeploymentNotFound":
+            return super()._describe_api_error(error)
+        return (
+            f"Azure has no deployment named '{self._model_id}'. For Azure, "
+            "llm_model_id is the name of your deployment, not of the model: "
+            f"{error}"
+        )

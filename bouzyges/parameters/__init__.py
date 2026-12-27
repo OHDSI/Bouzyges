@@ -69,7 +69,9 @@ snowstorm, "http://127.0.0.1:8090/" for hermes; rf2 has none.
     snomed_api_schema: SnomedSchemaOption = "snowstorm"
     """Kind of the SNOMED backend"""
     llm_model_id: str = DEFAULT_MODEL
-    """Model, or Azure deployment, to ask"""
+    """\
+Model to ask. For Azure, the name of your deployment, not of the model
+"""
     openai_endpoint: Url | None = None
     """\
 OpenAI-compatible server for the "openai" prompter. If unset, the client

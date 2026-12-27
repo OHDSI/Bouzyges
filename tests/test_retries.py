@@ -10,9 +10,9 @@ from unittest import mock
 import httpx2
 import openai
 
-from bouzyges.core.bouzyges import _is_server_failure
+from bouzyges.core.bouzyges import _is_server_failure, _refuses_everything
 from bouzyges.parameters import APIParameters
-from bouzyges.prompt import OpenAIPromptFormat
+from bouzyges.prompt import OpenAIPromptFormat, Prompt
 from bouzyges.prompter import OpenAIAzurePrompter, OpenAIPrompter
 from bouzyges.prompter.openai import is_transient_api_error
 from bouzyges.snomed import HermesAPI, SnowstormAPI
@@ -305,6 +305,34 @@ class TestCheckConnection(unittest.IsolatedAsyncioTestCase):
                 azure_endpoint="https://azure.test/",
             )
         self.assertIn("'deployment'", "".join(logs.output))
+
+    def azure(self, answer, model="my-deployment"):
+        return self.prompter(
+            answer,
+            model=model,
+            cls=OpenAIAzurePrompter,
+            api_key="key",
+            azure_endpoint="https://azure.test/",
+        )
+
+    async def test_azure_warning_says_that_deployments_are_not_listed(self):
+        prompter = self.azure(self.listing("base-model"))
+        with self.assertLogs(LOGGER, "WARNING") as logs:
+            await prompter.check_connection()
+        self.assertIn("deployment 'my-deployment'", "".join(logs.output))
+        self.assertIn("base models", "".join(logs.output))
+        self.assertTrue(await asyncio.to_thread(prompter.ping))
+
+    async def test_missing_azure_deployment_is_named(self):
+        body = {"error": {"code": "DeploymentNotFound", "message": "gone"}}
+        prompter = self.azure(lambda r: httpx2.Response(404, json=body))
+        with self.assertRaisesRegex(
+            PrompterError,
+            "no deployment named 'my-deployment'.*llm_model_id",
+        ) as raised:
+            await prompter._prompt_answer(Prompt(()), str, 1)
+        self.assertTrue(_is_server_failure(raised.exception))
+        self.assertTrue(_refuses_everything(raised.exception))
 
     async def test_empty_list_is_only_warned_about(self):
         with self.assertLogs(LOGGER, "WARNING") as logs:
