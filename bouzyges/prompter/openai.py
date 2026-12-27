@@ -38,6 +38,12 @@ invalid requests do not fix themselves, so retrying them only hangs the run.
 """
     if isinstance(error, openai.RateLimitError):
         return error.code != "insufficient_quota"
+    # Request timeout and lock conflict: the client would retry these itself
+    if isinstance(error, openai.APIStatusError) and error.status_code in (
+        408,
+        409,
+    ):
+        return True
     return isinstance(
         error, (openai.APIConnectionError, openai.InternalServerError)
     )

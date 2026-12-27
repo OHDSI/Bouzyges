@@ -76,7 +76,14 @@ def _retry_after(error: BaseException | None) -> float | None:
 Seconds the server asks to wait, given in the response that the error carries.
 """
     headers = getattr(getattr(error, "response", None), "headers", None)
-    value = headers.get("retry-after") if headers is not None else None
+    if headers is None:
+        return None
+    # OpenAI and Azure give the more precise value in a header of their own
+    try:
+        return max(0.0, float(headers.get("retry-after-ms")) / 1000)
+    except TypeError, ValueError:
+        pass
+    value = headers.get("retry-after")
     if not isinstance(value, str):
         return None
     try:
@@ -93,10 +100,12 @@ Seconds the server asks to wait, given in the response that the error carries.
 
 def _backoff(policy: RetryPolicy, state: tenacity.RetryCallState) -> float:
     error = state.outcome.exception() if state.outcome else None
-    if (asked := _retry_after(error)) is not None:
-        return asked + random.random()
     longest = min(policy.max_wait, 2 ** (state.attempt_number - 1))
-    return random.uniform(longest / 2, longest)
+    backoff = random.uniform(longest / 2, longest)
+    if (asked := _retry_after(error)) is None:
+        return backoff
+    # A server may ask to wait next to nothing and still not be ready
+    return max(asked + random.random(), backoff)
 
 
 def _log_retry(state: tenacity.RetryCallState) -> None:
@@ -114,7 +123,7 @@ def bounded_retry(
     """\
 Retry with exponential backoff and jitter, only for exceptions accepted by
 `retry_if`. Any other exception is raised at once. A Retry-After header is
-obeyed; if it asks to wait beyond the budget, give up immediately.
+obeyed, though never shortening the backoff; if it asks to wait beyond the budget, give up immediately.
 """
 
     def stop(state: tenacity.RetryCallState) -> bool:

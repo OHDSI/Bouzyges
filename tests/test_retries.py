@@ -6,7 +6,9 @@ import unittest
 from unittest import mock
 
 import httpx2
+import openai
 
+from bouzyges.prompter.openai import is_transient_api_error
 from bouzyges.snomed import HermesAPI, SnowstormAPI
 from bouzyges.utils.decorators import (
     RetryPolicy,
@@ -83,6 +85,26 @@ class TestBoundedRetry(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(SnomedRequestError):
             await self.call(status_error(429, **{"retry-after": "3600"}))
         self.assertEqual((self.calls, self.waits), (1, []))
+
+    async def test_retry_after_in_milliseconds(self):
+        await self.call(status_error(429, **{"retry-after-ms": "30500"}))
+        self.assertTrue(30.5 <= self.waits[0] <= 31.5, self.waits)
+
+    async def test_small_retry_after_does_not_shorten_the_backoff(self):
+        errors = [status_error(503, **{"retry-after": "0"})] * 5
+        await self.call(*errors, attempts=6)
+        for wait, longest in zip(self.waits, (1, 2, 4, 4, 4), strict=True):
+            self.assertGreaterEqual(wait, longest / 2, self.waits)
+
+    def test_llm_timeouts_and_conflicts_are_retried(self):
+        request = httpx2.Request("POST", "http://openai.test/")
+        for status in (408, 409):
+            with self.subTest(status=status):
+                response = httpx2.Response(status, request=request)
+                error = openai.APIStatusError(
+                    "busy", response=response, body=None
+                )
+                self.assertTrue(is_transient_api_error(error))
 
     async def test_lasting_errors_are_not_retried(self):
         for error in (
