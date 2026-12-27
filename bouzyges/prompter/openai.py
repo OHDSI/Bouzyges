@@ -75,6 +75,8 @@ class OpenAIPrompter(Prompter):
 A prompter that interfaces with the OpenAI API using.
 """
 
+    # Whether the models listed are the names that completions are asked by
+    LISTS_WHAT_IT_SERVES = True
     # The timeout that a slow server was last answered within
     _learned_timeout: float = 0
 
@@ -149,7 +151,8 @@ A prompter that interfaces with the OpenAI API using.
         # Ping by retrieving the list of models
         try:
             models = asyncio.run(self._ping())
-            return self._has_model(models)
+            self._check_model(models)
+            return True
         except Exception as e:
             self.logger.warning(f"API is not available: {e}")
             return False
@@ -157,8 +160,8 @@ A prompter that interfaces with the OpenAI API using.
     async def check_connection(self) -> None:
         """\
 Raise if the endpoint can not serve a run: it is unreachable, is not this API,
-or turns the credentials down. A model missing from the list is only warned
-about, as some servers do not list all they accept.
+turns the credentials down, or does not offer the model. Where that can not be
+told, as from an empty list, only warn.
 """
         self.logger.info("Checking the connection to the OpenAI API...")
         not_a_list = (
@@ -169,7 +172,7 @@ about, as some servers do not list all they accept.
             models = await self._ping()
             if not isinstance(getattr(models, "data", None), list):
                 raise PrompterInitError(not_a_list)
-            self._has_model(models)
+            self._check_model(models)
         except openai.APIStatusError as e:
             status = e.status_code
             if status not in (401, 403, 404) and status < 500:
@@ -181,23 +184,31 @@ about, as some servers do not list all they accept.
             # What a reply of some other shape or format raises
             raise PrompterInitError(not_a_list) from e
 
-    def _has_model(self, models) -> bool:
-        response: dict = models.model_dump()
-        success = response.get("data", []) != []
-        if success:
-            self.logger.info("API is available")
-            self.logger.debug(
-                f"Models: {json.dumps(response['data'], indent=2)}"
+    def _check_model(self, models) -> None:
+        """\
+Raise if the server lists models, but not the configured one.
+"""
+        data = models.model_dump()["data"]
+        self.logger.info("API is available")
+        self.logger.debug(f"Models: {json.dumps(data, indent=2)}")
+        offered = [obj["id"] for obj in data]
+        if not offered:
+            self.logger.warning(
+                f"The API listed no models, so '{self._model_id}' can not be "
+                "checked"
             )
-            if not any(self._model_id == obj["id"] for obj in response["data"]):
-                self.logger.warning(
-                    f"'{self._model_id}' is not present in the API response!"
-                )
-                return False
-            return True
-
-        self.logger.warning("API is not available")
-        return False
+            return
+        # Ollama lists the tag that a name without one stands for
+        if {self._model_id, f"{self._model_id}:latest"} & set(offered):
+            return
+        message = (
+            f"The server does not offer the model '{self._model_id}'. It "
+            f"offers: {', '.join(sorted(offered))}"
+        )
+        if not self.LISTS_WHAT_IT_SERVES:
+            self.logger.warning(message)
+            return
+        raise PrompterInitError(message)
 
     async def _prompt_bool_answer(
         self, prompt: Prompt, record_attempt: int
@@ -377,6 +388,8 @@ A prompter that interfaces with the OpenAI API using Azure.
 """
 
     DEFAULT_VERSION = "2024-06-01"
+    # Azure lists base models, while completions name a deployment
+    LISTS_WHAT_IT_SERVES = False
 
     def _init_client(
         self,

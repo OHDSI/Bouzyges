@@ -48,13 +48,18 @@ class FakeLLM(BaseHTTPRequestHandler):
     keys: list[str] = []
     status = 200
     models_status = 200
+    models_body: str | None = None  # Instead of the list of models
     report_usage = True
     error_code: str | None = None  # Of a refused completion
     revoke = False  # The key stops working after the first completion
+    unload = False  # The model is replaced after the first completion
 
     def do_GET(self):
         model = {"id": "gpt-4o-mini", "object": "model"}
-        body = json.dumps({"object": "list", "data": [model]}).encode()
+        body = self.models_body or json.dumps(
+            {"object": "list", "data": [model]}
+        )
+        body = body.encode()
         self.send_response(self.models_status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -72,6 +77,10 @@ class FakeLLM(BaseHTTPRequestHandler):
         status = 400 if "Broken" in request else self.status
         if self.revoke:
             type(self).models_status = 401
+        if self.unload:
+            other = {"object": "list", "data": [{"id": "other-model"}]}
+            type(self).models_body = json.dumps(other)
+            status = 404
         usage = {
             "prompt_tokens": 1,
             "completion_tokens": 1,
@@ -211,6 +220,8 @@ class HeadlessRunTest(CliTestCase):
         FakeLLM.report_usage = True
         FakeLLM.error_code = None
         FakeLLM.revoke = False
+        FakeLLM.unload = False
+        FakeLLM.models_body = None
 
         self.write(
             "terms.tsv", '"code"\t"term"\t"vocab"\n"1"\t"Sore bellows"\t"x"\n'
@@ -366,6 +377,25 @@ class HeadlessRunTest(CliTestCase):
         result = self.run_nine_failing_terms()
         self.assertNotIn("Run aborted", result.stderr)
         self.assertEqual(len(self.failed_terms()), 9)
+
+    def test_wrong_model_name(self):
+        self.config["api"]["llm_model_id"] = "no-such-model"
+        self.assert_fails_fast("does not offer the model 'no-such-model'")
+        self.assertEqual(FakeLLM.keys, [])
+
+    def test_run_stops_when_the_model_disappears(self):
+        FakeLLM.unload = True
+        result = self.run_nine_failing_terms()
+        self.assertIn("Run aborted: 5 terms in a row", result.stderr)
+        self.assertIn("does not offer the model", result.stderr)
+        self.assertIn("(4 terms were not processed)", result.stderr)
+
+    def test_run_stops_when_completions_find_no_model(self):
+        # Listed all the same, as deployments and empty lists can not tell
+        FakeLLM.status = 404
+        result = self.run_nine_failing_terms()
+        self.assertIn("Run aborted: 5 terms in a row", result.stderr)
+        self.assertIn("(4 terms were not processed)", result.stderr)
 
     def test_run_stops_when_out_of_quota(self):
         # No server check would show it

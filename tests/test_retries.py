@@ -1,5 +1,6 @@
 """Bounds of the retries around every request."""
 
+import asyncio
 import datetime
 import email.utils
 import os
@@ -12,7 +13,7 @@ import openai
 from bouzyges.core.bouzyges import _is_server_failure
 from bouzyges.parameters import APIParameters
 from bouzyges.prompt import OpenAIPromptFormat
-from bouzyges.prompter import OpenAIPrompter
+from bouzyges.prompter import OpenAIAzurePrompter, OpenAIPrompter
 from bouzyges.prompter.openai import is_transient_api_error
 from bouzyges.snomed import HermesAPI, SnowstormAPI
 from bouzyges.utils.decorators import (
@@ -22,6 +23,7 @@ from bouzyges.utils.decorators import (
     bounded_retry,
     is_transient_request_error,
 )
+from bouzyges.utils.logger import LOGGER
 from bouzyges.utils.exceptions import (
     PrompterError,
     PrompterInitError,
@@ -211,9 +213,10 @@ class TestServerFailure(unittest.TestCase):
     def llm_error(status: int) -> PrompterError:
         request = httpx2.Request("POST", "http://openai.test/")
         response = httpx2.Response(status, request=request)
+        kind = openai.NotFoundError if status == 404 else openai.APIStatusError
         try:
             raise PrompterError("Failed to get a response") from (
-                openai.APIStatusError("no", response=response, body=None)
+                kind("no", response=response, body=None)
             )
         except PrompterError as e:
             return e
@@ -226,6 +229,8 @@ class TestServerFailure(unittest.TestCase):
         ]
         for status in (401, 403, 408, 429, 500, 502, 503, 504):
             errors += [status_error(status), self.llm_error(status)]
+        # Of a completion: the model or the endpoint is gone
+        errors.append(self.llm_error(404))
         for error in errors:
             with self.subTest(error=error, cause=error.__cause__):
                 self.assertTrue(_is_server_failure(error))
@@ -235,7 +240,8 @@ class TestServerFailure(unittest.TestCase):
             PrompterError("Failed to parse the answer"),
             KeyError(1),
         ]
-        for status in (400, 404, 413, 422):
+        errors.append(status_error(404))  # One concept
+        for status in (400, 413, 422):
             errors += [status_error(status), self.llm_error(status)]
         for error in errors:
             with self.subTest(error=error, cause=error.__cause__):
@@ -260,16 +266,62 @@ class TestCheckConnection(unittest.IsolatedAsyncioTestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    async def check(self, answer) -> None:
+    def prompter(self, answer, model="listed", cls=OpenAIPrompter, **kwargs):
         client = httpx2.AsyncClient(transport=httpx2.MockTransport(answer))
         self.addAsyncCleanup(client.aclose)
-        prompter = OpenAIPrompter(
-            APIParameters(cache_db=None),
+        return cls(
+            api_parameters=APIParameters(cache_db=None),
             prompt_format=OpenAIPromptFormat(),
             http_client=client,
-            model="listed",
+            model=model,
+            **kwargs,
         )
-        await prompter.check_connection()
+
+    async def check(self, answer, **kwargs) -> None:
+        await self.prompter(answer, **kwargs).check_connection()
+
+    def listing(self, *ids: str):
+        data = [{"id": i, "object": "model"} for i in ids]
+        return lambda request: httpx2.Response(
+            200, json={"object": "list", "data": data}
+        )
+
+    async def test_model_the_server_does_not_offer(self):
+        with self.assertRaisesRegex(
+            PrompterInitError, "'absent'.*first, second"
+        ):
+            await self.check(self.listing("first", "second"), model="absent")
+
+    async def test_untagged_name_of_a_latest_model(self):
+        await self.check(self.listing("llama:latest"), model="llama")
+
+    async def test_azure_deployment_is_only_warned_about(self):
+        with self.assertLogs(LOGGER, "WARNING") as logs:
+            await self.check(
+                self.listing("base-model"),
+                model="deployment",
+                cls=OpenAIAzurePrompter,
+                api_key="key",
+                azure_endpoint="https://azure.test/",
+            )
+        self.assertIn("'deployment'", "".join(logs.output))
+
+    async def test_empty_list_is_only_warned_about(self):
+        with self.assertLogs(LOGGER, "WARNING") as logs:
+            await self.check(self.listing())
+        self.assertIn("listed no models", "".join(logs.output))
+        self.assertNotIn("not available", "".join(logs.output))
+
+    async def test_ping_agrees_with_the_check(self):
+        for ids, expected in (
+            (("listed",), True),
+            ((), True),
+            (("other",), False),
+        ):
+            with self.subTest(ids=ids):
+                prompter = self.prompter(self.listing(*ids))
+                # ping runs an event loop of its own
+                self.assertIs(await asyncio.to_thread(prompter.ping), expected)
 
     async def test_reply_that_is_no_list_of_models(self):
         for body in ([self.MODEL], "models", {"data": ["listed"]}, {}):

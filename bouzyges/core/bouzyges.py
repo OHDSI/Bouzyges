@@ -70,7 +70,10 @@ rejected a request, as one about a term too long for the model.
             (openai.APIStatusError, SnomedRequestError, httpx2.HTTPStatusError),
         ):
             return (
-                isinstance(error, openai.InternalServerError)
+                # A completion is not found if the model or endpoint is gone
+                isinstance(
+                    error, (openai.InternalServerError, openai.NotFoundError)
+                )
                 or error.response.status_code in SERVER_FAILURE_STATUSES
             )
         if isinstance(
@@ -81,9 +84,14 @@ rejected a request, as one about a term too long for the model.
     return False
 
 
-def _is_out_of_quota(error: BaseException | None) -> bool:
-    """Has the LLM account run out of credit? No server check would show it."""
+def _refuses_everything(error: BaseException | None) -> bool:
+    """\
+Would the LLM API refuse any other term too? So if the account has run out of
+credit or the model is not found, which a server check may not show.
+"""
     while error is not None:
+        if isinstance(error, openai.NotFoundError):
+            return True
         if isinstance(error, openai.RateLimitError):
             return error.code == "insufficient_quota"
         error = error.__cause__
@@ -314,14 +322,14 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                     f"{consecutive_failures} terms in a row got no answer "
                     f"from a server, the last one: {error}"
                 )
-                if _is_out_of_quota(error):
-                    raise _ServerDownError(reason) from error
                 try:
                     await self._check_servers()
                 except Exception as down:
                     raise _ServerDownError(
                         f"{reason}; the server check failed: {down}"
                     ) from down
+                if _refuses_everything(error):
+                    raise _ServerDownError(reason) from error
                 self.logger.warning(
                     f"{reason}. The servers pass their check, so going on"
                 )
