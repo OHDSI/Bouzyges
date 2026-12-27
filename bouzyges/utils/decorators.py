@@ -29,13 +29,14 @@ class RetryPolicy(NamedTuple):
 
 SNOMED_RETRIES = RetryPolicy(attempts=6, budget=300, max_wait=30)
 LLM_RETRIES = RetryPolicy(attempts=6, budget=300, max_wait=30)
+GUIDE_RETRIES = RetryPolicy(attempts=4, budget=60, max_wait=8)
 
 
 def is_transient_request_error(error: BaseException) -> bool:
     """\
 Is a failed HTTP request worth repeating?
 """
-    if isinstance(error, SnomedRequestError):
+    if isinstance(error, (SnomedRequestError, httpx2.HTTPStatusError)):
         return error.response.status_code in TRANSIENT_STATUSES
     # An unsupported protocol is a mistake in the URL
     return isinstance(error, httpx2.TransportError) and not isinstance(

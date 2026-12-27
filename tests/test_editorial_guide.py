@@ -15,13 +15,14 @@ from pathlib import Path
 from unittest import mock
 
 import httpx2
+import tenacity
 
 from bouzyges.core.bouzyges import Bouzyges
 from bouzyges.parameters import PARAMS
 from bouzyges.parameters.defaults import DEFAULT_GUIDE_CACHE_DIR
 from bouzyges.prompt import OpenAIPromptFormat, VerbosePromptFormat
 from bouzyges.prompter import HumanPrompter, OpenAIPrompter
-from bouzyges.snomed import HermesAPI, SnowstormAPI
+from bouzyges.snomed import HermesAPI, SnowstormAPI, editorial_guide
 from bouzyges.snomed.editorial_guide import (
     EditorialGuide,
     choose_edition,
@@ -251,6 +252,13 @@ class TestLoad(unittest.IsolatedAsyncioTestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.cache = Path(directory.name) / "cache"
+        patcher = mock.patch.object(
+            editorial_guide._request.retry,  # type: ignore[attr-defined]
+            "wait",
+            tenacity.wait_none(),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     async def load(self, server, release=RELEASE, tag=None):
         transport = httpx2.MockTransport(server)
@@ -290,6 +298,28 @@ class TestLoad(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [p.name for p in self.cache.iterdir()], ["2026-11-02.json"]
         )
+
+    async def test_busy_server_is_retried(self):
+        server = FakeGitHub()
+        failures = [httpx2.Response(503), httpx2.Response(429)]
+
+        def busy_at_first(request):
+            return failures.pop() if failures else server(request)
+
+        guide = await self.load(busy_at_first)
+        self.assertEqual(guide.tag, "2026-12-01")
+        self.assertEqual(failures, [])
+
+    async def test_retries_end_in_an_error(self):
+        requests = []
+
+        def down(request):
+            requests.append(request)
+            return httpx2.Response(503)
+
+        with self.assertRaisesRegex(EditorialGuideError, "no saved copy"):
+            await self.load(down)
+        self.assertEqual(len(requests), 4)
 
     async def test_broken_saved_copy_is_downloaded_again(self):
         self.cache.mkdir()

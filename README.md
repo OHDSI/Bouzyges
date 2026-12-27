@@ -136,7 +136,7 @@ Each question about an attribute carries the attribute's definition from the
 [SNOMED CT Editorial Guide](https://github.com/SNOMED-Documents/snomed-editorial-guide).
 The guide is downloaded from GitHub for the SNOMED release of your server and
 saved in `editorial_guide_cache/`, unless another directory is set. Available editions are checked on every run;
-if GitHub can not be reached, a saved copy is used.
+if GitHub can not be reached after a few attempts, a saved copy is used.
 
 Four settings in the `api` section of the config file, also in the GUI:
 
