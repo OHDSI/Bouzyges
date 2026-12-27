@@ -12,6 +12,7 @@ from bouzyges.parameters.defaults import (
 from bouzyges.utils.constants import AVAILABLE_PROMPTERS
 
 from ..connection import LLM_TIMEOUT, ConnectionTest, ping_model
+from ..widgets import hint
 from .base import Problem, StepPage
 
 # The "human" prompter asks on the command line: headless runs only
@@ -59,6 +60,10 @@ class ModelPage(StepPage):
         self.model_input = QtWidgets.QLineEdit()
         self.model_input.setPlaceholderText(DEFAULT_MODEL)
         self.model_box = self.add_field("Model ID", self.model_input)
+        self.model_note = hint(
+            "The name you gave the deployment in Azure, not the model it runs."
+        )
+        self.model_box.layout().addWidget(self.model_note)
 
         # One field for each prompter, all built alike
         self.endpoints: dict[str, QtWidgets.QLineEdit] = {}
@@ -129,9 +134,12 @@ class ModelPage(StepPage):
         self.credential_box.setVisible(usable)
         for name, box in self.endpoint_boxes.items():
             box.setVisible(name == prompter)
-        self.model_box.label.setText(
-            "Deployment name" if prompter == "azure" else "Model ID"
+        azure = prompter == "azure"
+        self.model_box.label.setText("Deployment name" if azure else "Model ID")
+        self.model_input.setPlaceholderText(
+            "Name of your deployment" if azure else DEFAULT_MODEL
         )
+        self.model_note.setVisible(azure)
 
     def _variable(self, name: str) -> str | None:
         """What the client that is going to need it will find."""
@@ -191,8 +199,9 @@ class ModelPage(StepPage):
 
     def summary(self) -> str:
         repeats = PARAMS.api.repeat_prompts or DEFAULT_REPEAT_PROMPTS
+        kind = "deployment" if PARAMS.api.prompter == "azure" else "model"
         parts = [
-            f"{AVAILABLE_PROMPTERS[PARAMS.api.prompter]}: "
+            f"{AVAILABLE_PROMPTERS[PARAMS.api.prompter]}: {kind} "
             f"{PARAMS.api.llm_model_id}"
         ]
         if PARAMS.api.prompter in ENDPOINTS:

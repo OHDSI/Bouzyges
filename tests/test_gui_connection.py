@@ -70,7 +70,7 @@ class ModelTest(WindowTest):
 
     def test_answer_on_a_running_loop(self):
         asyncio.run(self.test.run())
-        self.assertIn("lists local-model", self.test.status.text())
+        self.assertIn("lists the model local-model", self.test.status.text())
         self.assertTrue(self.test.button.isEnabled())
 
     def test_answer_on_the_loop_of_the_window(self):
@@ -78,7 +78,7 @@ class ModelTest(WindowTest):
         self.addCleanup(asyncio.set_event_loop, None)
         with loop:
             loop.run_until_complete(self.test.run())
-        self.assertIn("lists local-model", self.test.status.text())
+        self.assertIn("lists the model local-model", self.test.status.text())
 
     def test_unlisted_model(self):
         self.window.model.model_input.setText("other-model")
@@ -95,6 +95,47 @@ class ModelTest(WindowTest):
         del os.environ["OPENAI_API_KEY"]
         asyncio.run(self.test.run())
         self.assertIn("OPENAI_API_KEY", self.test.status.text())
+
+
+class AzureTest(WindowTest):
+    def setUp(self):
+        super().setUp()
+        self.window = self.open_window()
+        model = self.window.model
+        model.prompter_options.setCurrentIndex(1)
+        model.model_input.setText("my-deployment")
+        self.test = model.connection
+
+    def run_test(self, **ping) -> str:
+        with mock.patch.object(connection, "OpenAIAzurePrompter") as prompter:
+            prompter.return_value._ping = mock.AsyncMock(**ping)
+            # The list holds base models only, which `ping` would refuse
+            prompter.return_value.ping.return_value = False
+            asyncio.run(self.test.run())
+        return self.test.status.text()
+
+    def test_unlisted_deployment_is_not_a_failure(self):
+        status = self.run_test(return_value=mock.Mock(data=[]))
+        self.assertIn("The connection works", status)
+        self.assertIn("deployment name my-deployment was not verified", status)
+
+    def test_refused_connection(self):
+        status = self.run_test(side_effect=ValueError("key refused"))
+        self.assertEqual(status, "Connection failed: key refused")
+
+    def test_reply_of_another_shape(self):
+        status = self.run_test(return_value="<html></html>")
+        self.assertIn("did not list its models", status)
+
+    def test_wording_follows_the_prompter(self):
+        model = self.window.model
+        self.assertEqual(model.model_box.label.text(), "Deployment name")
+        self.assertTrue(model.model_note.isVisibleTo(model))
+        self.assertIn("deployment my-deployment", model.summary())
+        model.prompter_options.setCurrentIndex(0)
+        self.assertEqual(model.model_box.label.text(), "Model ID")
+        self.assertFalse(model.model_note.isVisibleTo(model))
+        self.assertIn("model my-deployment", model.summary())
 
 
 class GuideTest(WindowTest):

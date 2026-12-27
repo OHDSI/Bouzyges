@@ -111,18 +111,31 @@ def _ping_model(params: APIParameters, env: EnvironmentParameters) -> str:
             case _:
                 raise BouzygesError("Choose a prompter first.")
         try:
+            if params.prompter == "azure":
+                return _ping_azure(prompter, params.llm_model_id)
             answered = prompter.ping()
         finally:
             asyncio.run(client.aclose())
     if not answered:
         reason = warnings[-1] if warnings else "The API did not answer."
-        if params.prompter == "azure":
-            reason += (
-                " Azure may list base models only, so a deployment of your "
-                "own name can be missing and still work."
-            )
         raise BouzygesError(reason)
-    return f"The API answered and lists {params.llm_model_id}."
+    return f"The API answered and lists the model {params.llm_model_id}."
+
+
+def _ping_azure(prompter: OpenAIAzurePrompter, deployment: str) -> str:
+    """\
+Azure lists base models, not deployments, so `ping` can not be asked about the
+deployment: only whether the endpoint answers with a list.
+"""
+    models = asyncio.run(prompter._ping())
+    if not isinstance(getattr(models, "data", None), list):
+        raise BouzygesError(
+            "The endpoint did not list its models: is it an Azure OpenAI one?"
+        )
+    return (
+        f"The connection works. The deployment name {deployment} was not "
+        "verified."
+    )
 
 
 async def ping_model() -> str:
