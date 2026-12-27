@@ -224,7 +224,7 @@ The window walks through a run in seven steps, listed on the left:
 1. SNOMED source
 2. Editorial Guide
 3. Language model
-4. Input
+4. Input, with a preview of the first 50 rows
 5. Output
 6. Advanced: concurrency, prompt repetition, timeout, cache and logging
 7. Review and run, with the progress
