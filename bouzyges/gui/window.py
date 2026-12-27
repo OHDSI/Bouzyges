@@ -188,6 +188,11 @@ run at the end of it.
                 page.setEnabled(not running)
         self.load_action.setEnabled(not running)
 
+    def closeEvent(self, event: QtGui.QCloseEvent) -> None:
+        for page in self.steps:
+            page.reset()
+        super().closeEvent(event)
+
     def load_pages(self) -> None:
         """Show PARAMS, after all of it was replaced."""
         for page in self.steps:

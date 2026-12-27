@@ -215,6 +215,8 @@ The window walks through a run in seven steps, listed on the left:
 6. Advanced: concurrency, prompt repetition, timeout, cache and logging
 7. Review and run, with the progress and the log
 
+The "SNOMED source" and "Language model" steps have a "Test connection" button, which asks the server without blocking the window, gives up after a while and can be cancelled. Changing a setting discards the result.
+
 Move with "Next" and "Back", or choose any step in the list. A step is marked with "!" while something in it would stop a run; the reason is shown under the field and on the last step, and "Run" stays disabled until it is fixed. A tick marks a step you have seen that has nothing wrong. The marks check the settings only, not whether a server answers.
 
 The GUI offers the OpenAI and Azure prompters. Manual input (the `human` prompter) asks on the command line, so it needs `--headless`; a configuration that names it loads with a warning, and can not run until you choose another prompter.

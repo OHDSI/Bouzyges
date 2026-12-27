@@ -14,9 +14,8 @@ them to the thread of the interface.
     message = QtCore.pyqtSignal(str)
     max_records = 2000
 
-    def __init__(self, view: QtWidgets.QListView) -> None:
-        super().__init__(view)
-        self.view = view
+    def __init__(self) -> None:
+        super().__init__()
         self.message.connect(self.append)
 
     @QtCore.pyqtSlot(str)
@@ -29,8 +28,6 @@ them to the thread of the interface.
         if self.rowCount() > self.max_records:
             self.removeRow(0)
 
-        self.view.scrollToBottom()
-
 
 class BouzygesLoggingSpace(logging.Handler):
     """\
@@ -40,8 +37,10 @@ A logging handler that outputs log records to a QListView widget.
     def __init__(self) -> None:
         super().__init__()
         self.widget = QtWidgets.QListView()
-        self.model = _LogModel(self.widget)
+        # Owned here: the logger may outlive the window
+        self.model = _LogModel()
         self.widget.setModel(self.model)
+        self.model.rowsInserted.connect(self.widget.scrollToBottom)
         self.widget.setWordWrap(True)
         self.widget.setAlternatingRowColors(True)
         self.widget.setEditTriggers(

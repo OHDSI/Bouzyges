@@ -11,6 +11,7 @@ from bouzyges.parameters.defaults import (
 )
 from bouzyges.utils.constants import AVAILABLE_PROMPTERS
 
+from ..connection import LLM_TIMEOUT, ConnectionTest, ping_model
 from ..widgets import hint
 from .base import Problem, StepPage
 
@@ -75,6 +76,10 @@ class ModelPage(StepPage):
         self.credential_note = hint()
         self.body.addWidget(self.credential_note)
 
+        self.connection = ConnectionTest(ping_model, lambda: LLM_TIMEOUT)
+        self.body.addWidget(self.connection)
+        self.changed.connect(self.connection.reset)
+
         self.load()
         self.on(
             self.prompter_options.currentIndexChanged, self.prompter_changed
@@ -102,6 +107,7 @@ class ModelPage(StepPage):
     def _show_relevant(self) -> None:
         prompter = PARAMS.api.prompter
         self.warning.setVisible(prompter == "human")
+        self.connection.setVisible(prompter != "human")
         self.endpoint_box.setVisible(prompter == "openai")
         for name, box in self.credential_boxes.items():
             box.setVisible(name in CREDENTIALS.get(prompter, ()))
@@ -158,6 +164,9 @@ class ModelPage(StepPage):
                     if not (getattr(PARAMS.env, name) or os.getenv(fallback))
                 ]
         return []
+
+    def reset(self) -> None:
+        self.connection.reset()
 
     def summary(self) -> str:
         repeats = PARAMS.api.repeat_prompts or DEFAULT_REPEAT_PROMPTS

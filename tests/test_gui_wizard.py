@@ -6,6 +6,12 @@ import unittest
 from gui_support import WindowTest
 
 from bouzyges.parameters import PARAMS
+from bouzyges.utils.logger import LOGGER
+
+try:
+    from PyQt6 import sip
+except ImportError:  # pragma: no cover
+    sip = None
 
 
 class NavigationTest(WindowTest):
@@ -40,6 +46,13 @@ class NavigationTest(WindowTest):
         self.assertEqual(self.window.stack.currentIndex(), 6)
         self.assertFalse(self.window.next_button.isEnabled())
         self.assertFalse(self.window.review.run_button.isEnabled())
+
+
+class LogTest(WindowTest):
+    def test_logging_survives_a_deleted_log_view(self):
+        window = self.open_window()
+        sip.delete(window.log_display.widget)
+        LOGGER.warning("after the view")
 
 
 class ValidationTest(WindowTest):
