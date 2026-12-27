@@ -1,0 +1,173 @@
+"""The prompt editor."""
+
+import json
+import unittest
+from unittest import mock
+
+from gui_support import QtWidgets, WindowTest
+
+from bouzyges.parameters import PARAMS, PromptParameters
+from bouzyges.prompt.templates import DEFAULT_TEMPLATES
+
+if QtWidgets is not None:
+    from PyQt6 import QtGui
+
+    from bouzyges.gui import prompt_editor
+    from bouzyges.gui.prompt_editor import PromptEditor, irc_html
+
+PARTS = [{"role": "user", "content": [{"type": "text", "text": "{section}"}]}]
+
+
+class PromptEditorTest(WindowTest):
+    def editor(self, mode):
+        editor = PromptEditor(None, mode)
+        self.addCleanup(editor.deleteLater)
+        return editor
+
+    def answer(self, button: str):
+        buttons = QtWidgets.QMessageBox.StandardButton
+        return mock.patch.object(
+            QtWidgets.QMessageBox,
+            "question",
+            return_value=getattr(buttons, button),
+        )
+
+    def test_untouched_prompts_stay_default(self):
+        for mode in ("blocks", "json"):
+            with self.subTest(mode=mode):
+                editor = self.editor(mode)
+                self.assertTrue(editor.save_button.isEnabled())
+                self.assertEqual(editor.tabs.count(), 6)
+                editor.accept()
+                self.assertEqual(PARAMS.prompts.model_dump(), {})
+
+    def test_cells(self):
+        editor = self.editor("blocks")
+        tab = editor.templates["note_compression"]
+        first = tab.cells[0]
+        self.assertEqual(first.role.currentText(), "system")
+        self.assertFalse(first.role.isEnabled())
+        self.assertFalse(first.remove_button.isEnabled())
+
+        tab.add_button.click()
+        tab.cells[-1].content.setPlainText("Hi {term}")
+        self.assertFalse(editor.save_button.isEnabled())
+        self.assertIn("Unknown {term}", tab.error.text())
+        self.assertIn("(!)", editor.tabs.tabText(4))
+
+        tab.cells[-1].content.setPlainText("Hi")
+        tab.cells[-1].role.setCurrentText("assistant")
+        self.assertTrue(editor.save_button.isEnabled())
+        editor.accept()
+        self.assertEqual(
+            PARAMS.prompts.note_compression[-1],
+            {"role": "assistant", "content": "Hi"},
+        )
+
+        tab = self.editor("blocks").templates["note_compression"]
+        tab.cells[-1].remove_button.click()
+        self.assertEqual(len(tab.cells), 2)
+
+    def test_what_cells_can_not_show_is_kept(self):
+        PARAMS.prompts = PromptParameters(note_compression=PARTS)
+        editor = self.editor("blocks")
+        tab = editor.templates["note_compression"]
+        self.assertFalse(tab.notice.isHidden())
+        self.assertEqual(tab.cells, [])
+        editor.accept()
+        self.assertEqual(PARAMS.prompts.note_compression, PARTS)
+
+    def test_json(self):
+        editor = self.editor("json")
+        tab = editor.templates["note_compression"]
+        tab.editor.setPlainText("[")
+        self.assertFalse(editor.save_button.isEnabled())
+        self.assertFalse(tab.example_button.isEnabled())
+        self.assertIn("Not valid JSON", tab.error.text())
+
+        tab.editor.setPlainText(json.dumps(PARTS))
+        self.assertTrue(editor.save_button.isEnabled())
+        editor.accept()
+        self.assertEqual(PARAMS.prompts.note_compression, PARTS)
+
+    def test_cancel(self):
+        editor = self.editor("json")
+        editor.words_tab.fields["aye"].setText("YES")
+        editor.reject()
+        self.assertEqual(PARAMS.prompts.model_dump(), {})
+
+    def test_words(self):
+        editor = self.editor("blocks")
+        editor.words_tab.fields["aye"].setText("NAY")
+        self.assertFalse(editor.save_button.isEnabled())
+        editor.words_tab.fields["aye"].setText("YES")
+        editor.accept()
+        self.assertEqual(PARAMS.prompts.model_dump(), {"words": {"aye": "YES"}})
+
+    def test_reset_is_confirmed(self):
+        PARAMS.prompts = PromptParameters(
+            note_compression=PARTS, words={"aye": "YES"}
+        )
+        editor = self.editor("blocks")
+        tab = editor.templates["note_compression"]
+        with self.answer("No"):
+            tab.reset_button.click()
+        self.assertEqual(tab.template(), PARTS)
+        with self.answer("Yes"):
+            tab.reset_button.click()
+            editor.words_tab.reset_button.click()
+        self.assertEqual(
+            tab.template(), list(DEFAULT_TEMPLATES["note_compression"])
+        )
+        editor.accept()
+        self.assertEqual(PARAMS.prompts.model_dump(), {})
+
+    def test_examples(self):
+        editor = self.editor("blocks")
+        editor.words_tab.fields["aye"].setText("YES")
+        said = editor.templates["attr_presence"].example()
+        self.assertIn("[YES]", said[-1]["content"])
+        for tab in (*editor.templates.values(), editor.words_tab):
+            text = irc_html(tab.example())
+            self.assertIn("&lt;system&gt;", text)
+            self.assertNotIn("{", text)
+        shown = []
+        with mock.patch.object(
+            prompt_editor.ExampleDialog,
+            "exec",
+            lambda dialog: shown.append(dialog.view.toPlainText()),
+        ):
+            editor.templates["supertype"].example_button.click()
+        self.assertIn("<user> Options, in no particular order:", shown[0])
+        irc_html(PARTS)
+
+    def test_placeholders_are_bold(self):
+        editor = self.editor("json")
+        document = editor.templates["note_compression"].editor.document()
+        self.app.processEvents()
+        bold = []
+        block = document.begin()
+        while block.isValid():
+            for span in block.layout().formats():
+                self.assertEqual(
+                    span.format.fontWeight(), QtGui.QFont.Weight.Bold
+                )
+                bold.append(block.text()[span.start :][: span.length])
+            block = block.next()
+        self.assertEqual(bold, ["{section}"])
+
+    def test_advanced_step_opens_both(self):
+        window = self.open_window()
+        opened = []
+        with mock.patch.object(
+            PromptEditor,
+            "exec",
+            lambda editor: opened.append(editor.windowTitle()),
+        ):
+            window.advanced.blocks_button.click()
+            window.advanced.json_button.click()
+        self.assertEqual(opened, ["Prompts as blocks", "Prompts as JSON"])
+
+
+if __name__ == "__main__":
+    unittest.main()

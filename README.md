@@ -226,7 +226,7 @@ The window walks through a run in seven steps, listed on the left:
 3. Language model
 4. Input, with a preview of the first 50 rows
 5. Output
-6. Advanced: concurrency, prompt repetition, timeout, cache and logging
+6. Advanced: concurrency, prompt repetition, timeout, cache, logging and [prompts](#prompts)
 7. Review and run, with the progress
 
 The "SNOMED source", "Editorial Guide" and "Language model" steps have a "Test connection" button, which asks the server without blocking the window, gives up after a while and can be cancelled. Changing a setting discards the result. The language model is checked as at the start of a run; the button says what could not be checked, such as an Azure deployment name.
@@ -286,6 +286,8 @@ prompts:
 ```
 
 The prompts are checked before every run.
+
+In the graphical interface, the Advanced step edits them "as blocks", a cell with a role for every message, or "as JSON", the whole list of messages, for what cells can not show. Each prompt can be reset to its default, and "Show example" shows the messages sent about a sample term. Save applies the prompts to the configuration; File > Save configuration keeps them.
 
 ### `log`
 Contains options to enable logging to a file (default to true) and logging level (default to DEBUG -- 10).

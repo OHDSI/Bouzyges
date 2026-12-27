@@ -9,6 +9,7 @@ from bouzyges.parameters import PARAMS
 from bouzyges.parameters.defaults import DEFAULT_REPEAT_PROMPTS
 from bouzyges.prompt.validation import prompt_problems
 
+from ..prompt_editor import Mode, PromptEditor
 from ..widgets import PathEdit
 from .base import Problem, StepPage
 
@@ -73,6 +74,23 @@ class AdvancedPage(StepPage):
             "Writes a bouzyges-<time>.log for each run to the output directory.",
         )
 
+        buttons = QtWidgets.QWidget()
+        row = QtWidgets.QHBoxLayout(buttons)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.blocks_button = QtWidgets.QPushButton("Edit as blocks")
+        self.json_button = QtWidgets.QPushButton("Edit as JSON")
+        row.addWidget(self.blocks_button)
+        row.addWidget(self.json_button)
+        row.addStretch()
+        self.blocks_button.clicked.connect(lambda: self.edit_prompts("blocks"))
+        self.json_button.clicked.connect(lambda: self.edit_prompts("json"))
+        self.prompts_box = self.add_field(
+            "Prompts",
+            buttons,
+            "What the OpenAI and Azure models are asked, and the words their "
+            "answers are recognised by. Kept by File > Save configuration.",
+        )
+
         self.load()
         self.on(self.workers.valueChanged, self.workers_changed)
         self.on(self.repeats.valueChanged, self.repeats_changed)
@@ -80,6 +98,11 @@ class AdvancedPage(StepPage):
         self.on(self.cache_input.textChanged, self.cache_changed)
         self.on(self.level_options.currentIndexChanged, self.level_changed)
         self.on(self.log_to_file.toggled, self.log_to_file_changed)
+
+    def edit_prompts(self, mode: Mode) -> None:
+        if PromptEditor(self, mode).exec():
+            self.logger.info("Prompts changed")
+            self.changed.emit()
 
     def _choose_cache(self) -> str:
         return QtWidgets.QFileDialog.getOpenFileName(
@@ -122,7 +145,9 @@ class AdvancedPage(StepPage):
         self.logger.debug(f"Logging to file changed to: {checked}")
 
     def check(self) -> list[Problem]:
-        prompts = [(None, p) for p in prompt_problems(PARAMS.prompts)]
+        prompts = [
+            (self.prompts_box, p) for p in prompt_problems(PARAMS.prompts)
+        ]
         return self._check_cache() + prompts
 
     def _check_cache(self) -> list[Problem]:
