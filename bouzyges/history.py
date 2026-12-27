@@ -6,7 +6,8 @@ Every line has an `event` and a `time`, and all but the first a `job`:
 
 - "run": the first line, with what is needed to judge whether it is stale;
 - "job": an input row and its identifier;
-- "decision": a concept or attribute accepted or rejected, `by` the "llm";
+- "decision": a concept or attribute accepted or rejected, `by` the "llm" or a
+  "rule", then with its `reason`;
 - "done", "failed" and "stopped": how a term ended.
 """
 
@@ -36,6 +37,7 @@ Writes the events of a run, or of one job of it. Writes nothing without a path.
 
     path: str | None = None
     job: str | None = None
+    rules: bool = False
 
     def for_job(self, job: str) -> History:
         return dataclasses.replace(self, job=job)
@@ -60,6 +62,8 @@ Writes the events of a run, or of one job of it. Writes nothing without a path.
     def decision(
         self, by: str, question: str, accepted: bool, **fields
     ) -> None:
+        if by == "rule" and not self.rules:
+            return
         self.write(
             "decision", by=by, question=question, accepted=accepted, **fields
         )

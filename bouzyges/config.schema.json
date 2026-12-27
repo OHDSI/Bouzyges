@@ -169,6 +169,12 @@
           "description": "Record the decisions about every term as they are made",
           "title": "Enabled",
           "type": "boolean"
+        },
+        "rules": {
+          "default": true,
+          "description": "Also record what is decided by rules, without asking the LLM",
+          "title": "Rules",
+          "type": "boolean"
         }
       },
       "title": "HistoryParameters",

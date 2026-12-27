@@ -223,10 +223,10 @@ Every run records `history.jsonl` in its directory, one JSON object to a line, a
 
 - `run`, the first line: what is needed to judge whether the history is stale, namely the SNOMED release, model, prompts, application version and configuration (secrets are never part of it);
 - `job`: an input row and its identifier;
-- `decision`: an answer of the LLM. `question` is `supertype`, `attribute` or `value`, with `accepted`, the `attribute` or `concept` in question, its `parents`, and the `options` there were;
+- `decision`: an answer of the LLM (`by` is `llm`) or of a rule (`rule`, with its `reason`: `attribute_match`, `attribute_mismatch`, `descendant_of_rejected`, `no_values`, `out_of_range` or `redundant_ancestor`). `question` is `supertype`, `attribute` or `value`, with `accepted`, the `attribute` or `concept` in question, its `parents`, and the `options` there were;
 - `done`, `failed` or `stopped`: how a term ended, with its result, the error, or the `reason` (`cancelled` or `aborted`).
 
-`history.enabled: false` turns it off.
+`history.enabled: false` turns it off, and `history.rules: false` leaves out the decisions of rules.
 
 ## Graphical interface
 
@@ -304,7 +304,7 @@ In the graphical interface, the Advanced step edits them "as blocks", a cell wit
 Contains options to enable logging to a file (default to true) and logging level (default to DEBUG -- 10).
 
 ### `history`
-The [history of each run](#run-history): `enabled` (default true).
+The [history of each run](#run-history): `enabled` and `rules` (both default true).
 
 ### `read`
 The input file name, and the CSV options passed to the `pandas.read_csv` function.

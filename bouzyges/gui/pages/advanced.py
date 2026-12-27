@@ -80,6 +80,12 @@ class AdvancedPage(StepPage):
             "Writes the decisions about every term to history.jsonl in the "
             "directory of each run.",
         )
+        self.history_rules = QtWidgets.QCheckBox("Include rule decisions")
+        self.add_field(
+            "",
+            self.history_rules,
+            "Also records what is decided without asking the model.",
+        )
 
         buttons = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(buttons)
@@ -106,6 +112,7 @@ class AdvancedPage(StepPage):
         self.on(self.level_options.currentIndexChanged, self.level_changed)
         self.on(self.log_to_file.toggled, self.log_to_file_changed)
         self.on(self.history.toggled, self.history_changed)
+        self.on(self.history_rules.toggled, self.history_rules_changed)
 
     def edit_prompts(self, mode: Mode) -> None:
         if PromptEditor(self, mode).exec():
@@ -127,6 +134,8 @@ class AdvancedPage(StepPage):
         )
         self.log_to_file.setChecked(PARAMS.log.log_to_file)
         self.history.setChecked(PARAMS.history.enabled)
+        self.history_rules.setChecked(PARAMS.history.rules)
+        self.history_rules.setEnabled(PARAMS.history.enabled)
 
     def workers_changed(self, value: int) -> None:
         PARAMS.api.max_concurrent_workers = value
@@ -155,6 +164,10 @@ class AdvancedPage(StepPage):
 
     def history_changed(self, checked: bool) -> None:
         PARAMS.history.enabled = checked
+        self.history_rules.setEnabled(checked)
+
+    def history_rules_changed(self, checked: bool) -> None:
+        PARAMS.history.rules = checked
 
     def check(self) -> list[Problem]:
         prompts = [

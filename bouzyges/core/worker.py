@@ -139,7 +139,16 @@ Run the worker thread.
             # The attribute gate may admit what it turned down before
             self.portrait.rejected_supertypes = set(self.__llm_rejected)
 
+        anchored = set(self.portrait.ancestor_anchors)
         await self.snomed.remove_redundant_ancestors(self.portrait)
+        for sctid in sorted(anchored - self.portrait.ancestor_anchors):
+            self.history.decision(
+                "rule",
+                "supertype",
+                False,
+                reason="redundant_ancestor",
+                concept={"id": sctid},
+            )
 
         # Log resulting supertypes
         attr_message = []
@@ -185,6 +194,10 @@ Editorial Guide definition of the attribute, for the domain of the term.
             if entry.sctid in self.portrait.ancestor_anchors
         ]
         return await self.__guide.note(attribute, domains)
+
+    def __attribute_ref(self, attribute: SCTID) -> dict:
+        constraints = self.portrait.relevant_constraints[attribute]
+        return concept_ref(attribute, constraints.pt)
 
     async def initialize_supertypes(self):
         """\
@@ -311,6 +324,14 @@ ones. Return True if the chosen attribute values changed.
                 if await self.snomed.is_concept_descendant_of(value, parent):
                     break
             else:
+                self.history.decision(
+                    "rule",
+                    "value",
+                    False,
+                    reason="out_of_range",
+                    attribute=self.__attribute_ref(attribute),
+                    concept={"id": value},
+                )
                 del self.portrait.attributes[attribute]
                 self.portrait.unchecked_attributes.add(attribute)
 
@@ -335,6 +356,13 @@ ones. Return True if the chosen attribute values changed.
             if not values_options:
                 # No valid values for this attribute and parent combination
                 rejected.add(attribute)
+                self.history.decision(
+                    "rule",
+                    "attribute",
+                    False,
+                    reason="no_values",
+                    attribute=self.__attribute_ref(attribute),
+                )
                 continue
             else:
                 possible_message = []
@@ -363,9 +391,7 @@ ones. Return True if the chosen attribute values changed.
                 allow_escape=True,
             )
 
-            attribute_ref = concept_ref(
-                attribute, self.portrait.relevant_constraints[attribute].pt
-            )
+            attribute_ref = self.__attribute_ref(attribute)
             if _is_null_answer(value_term):
                 self.history.decision(
                     "llm",
@@ -456,10 +482,7 @@ Limited to the `only` attributes if given.
                     "llm",
                     "value",
                     accepted,
-                    attribute=concept_ref(
-                        attribute,
-                        self.portrait.relevant_constraints[attribute].pt,
-                    ),
+                    attribute=self.__attribute_ref(attribute),
                     concept=concept_ref(descriptions[value_term], value_term)
                     if accepted
                     else None,
@@ -516,6 +539,17 @@ otherwise.
             bad_parents=self.portrait.rejected_supertypes,
         )
 
+        pruned = all_children - remaining - self.portrait.rejected_supertypes
+        for sctid in sorted(pruned):
+            self.history.decision(
+                "rule",
+                "supertype",
+                False,
+                reason="descendant_of_rejected",
+                concept={"id": sctid},
+                parents=sorted(parents[sctid]),
+            )
+
         # Save the rejected children as rejected supertypes
         self.portrait.rejected_supertypes.update(all_children - remaining)
 
@@ -540,6 +574,14 @@ otherwise.
                     f"supertype of {self.source_term}"
                 )
                 self.portrait.rejected_supertypes.add(child.sctid)
+                self.history.decision(
+                    "rule",
+                    "supertype",
+                    False,
+                    reason="attribute_mismatch",
+                    concept=concept_ref(child.sctid, child.pt),
+                    parents=sorted(parents[child.sctid]),
+                )
                 continue
 
             # Primitive concepts must be confirmed by the LLM
@@ -571,6 +613,15 @@ otherwise.
                     self.portrait.rejected_supertypes.add(child.sctid)
                     self.__llm_rejected.add(child.sctid)
                     continue
+            else:
+                self.history.decision(
+                    "rule",
+                    "supertype",
+                    True,
+                    reason="attribute_match",
+                    concept=concept_ref(child.sctid, child.pt),
+                    parents=sorted(parents[child.sctid]),
+                )
 
             # Child is confirmed by ontology inference and the agent
             self.logger.debug(

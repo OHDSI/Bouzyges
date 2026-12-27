@@ -62,9 +62,11 @@ class TestHistory(HistoryCase):
 
 
 class TestDecisions(HistoryCase):
-    async def decisions(self, prompter=None) -> list[dict]:
-        worker = make_worker(FakeSnomed(), prompter or FakePrompter())
-        worker.history = History(str(self.path), "job")
+    async def decisions(
+        self, prompter=None, snomed=None, rules=True
+    ) -> list[dict]:
+        worker = make_worker(snomed or FakeSnomed(), prompter or FakePrompter())
+        worker.history = History(str(self.path), "job", rules=rules)
         await worker._run(lambda w: None)
         return self.events("decision")
 
@@ -104,6 +106,75 @@ class TestDecisions(HistoryCase):
         }
         self.assertEqual(asked[DISEASE], [FINDING])
         self.assertEqual(asked[LEAF], [DISEASE])
+
+    def rules(self, decisions) -> dict[str, list[dict]]:
+        reasons: dict[str, list[dict]] = {}
+        for decision in decisions:
+            if decision["by"] == "rule":
+                reasons.setdefault(decision["reason"], []).append(decision)
+        return reasons
+
+    async def test_attribute_match_accepts_a_defined_child(self):
+        matched = self.rules(await self.decisions())["attribute_match"]
+        self.assertEqual(
+            [(d["concept"]["id"], d["parents"]) for d in matched],
+            [(DISEASE, [FINDING]), (LEAF, [DISEASE])],
+        )
+        self.assertTrue(all(d["accepted"] for d in matched))
+
+    async def test_redundant_ancestors_and_missing_values(self):
+        snomed = FakeSnomed()
+        snomed.get_attribute_values = lambda portrait, attribute: {}
+
+        async def remove(portrait):
+            portrait.ancestor_anchors.discard(FINDING)
+
+        snomed.remove_redundant_ancestors = remove
+        reasons = self.rules(await self.decisions(snomed=snomed))
+        [redundant] = reasons["redundant_ancestor"]
+        self.assertEqual(redundant["concept"]["id"], FINDING)
+        self.assertEqual(reasons["no_values"][0]["attribute"]["id"], BASE_ATTR)
+
+    async def test_descendants_of_rejected_concepts_and_mismatches(self):
+        snomed = FakeSnomed()
+
+        async def reject_all(children, bad_parents):
+            return set()
+
+        snomed.filter_bad_descendants = reject_all
+        reasons = self.rules(await self.decisions(snomed=snomed))
+        [pruned] = reasons["descendant_of_rejected"]
+        self.assertEqual(
+            (pruned["concept"]["id"], pruned["parents"]), (DISEASE, [FINDING])
+        )
+
+        self.path.unlink()
+        snomed = FakeSnomed()
+
+        async def never(child, portrait):
+            return False
+
+        snomed.check_inferred_subsumption = never
+        reasons = self.rules(await self.decisions(snomed=snomed))
+        self.assertEqual(
+            reasons["attribute_mismatch"][0]["concept"]["id"], DISEASE
+        )
+
+    async def test_value_dropped_out_of_range(self):
+        snomed = FakeSnomed(range_change=True)
+
+        async def never_within(value, parent):
+            return False
+
+        snomed.is_concept_descendant_of = never_within
+        reasons = self.rules(await self.decisions(snomed=snomed))
+        self.assertEqual(
+            reasons["out_of_range"][0]["attribute"]["id"], BASE_ATTR
+        )
+
+    async def test_rules_turned_off(self):
+        decisions = await self.decisions(rules=False)
+        self.assertEqual({d["by"] for d in decisions}, {"llm"})
 
 
 class TestTerminalEvents(HistoryCase):
