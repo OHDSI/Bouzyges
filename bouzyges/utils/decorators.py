@@ -35,9 +35,10 @@ LLM_RETRIES = RetryPolicy(attempts=12, budget=600, max_wait=60)
 GUIDE_RETRIES = RetryPolicy(attempts=4, budget=60, max_wait=8)
 # Least backoff ceiling when throttled: waits are between a half of it and it
 RATE_LIMIT_BACKOFF = 20
-# Connection checks: a wrong endpoint has to be reported within seconds
-PING_RETRIES = RetryPolicy(attempts=2, budget=15, max_wait=1)
-PING_TIMEOUT = httpx2.Timeout(10, connect=5)
+# Connection checks: a wrong endpoint has to be reported within seconds, but a
+# busy server has a minute to answer
+PING_RETRIES = RetryPolicy(attempts=2, budget=130, max_wait=1)
+PING_TIMEOUT = httpx2.Timeout(60, connect=5)
 # A server that answers 503 to a check may still be loading its data or model
 LOADING_RETRIES = RetryPolicy(attempts=60, budget=300, max_wait=10)
 

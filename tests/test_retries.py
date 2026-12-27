@@ -178,6 +178,27 @@ class TestBoundedRetry(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(seen), 2)
                 self.assertEqual(seen[0].extensions["timeout"]["connect"], 5)
 
+    async def test_slow_server_has_a_minute_to_answer_each_check(self):
+        for backend in (SnowstormAPI, HermesAPI):
+            with self.subTest(backend=backend.__name__):
+                seen = []
+
+                def hung(request, seen=seen):
+                    seen.append(request)
+                    self.clock += request.extensions["timeout"]["read"]
+                    raise httpx2.ReadTimeout("slow", request=request)
+
+                transport = httpx2.MockTransport(hung)
+                async with httpx2.AsyncClient(transport=transport) as client:
+                    api = backend("http://server.test/", client)
+                    with self.assertRaises(httpx2.ReadTimeout):
+                        await api.ping()
+                timeouts = [r.extensions["timeout"] for r in seen]
+                self.assertEqual(
+                    [(t["connect"], t["read"]) for t in timeouts],
+                    [(5, 60), (5, 60)],
+                )
+
     def test_transient_statuses(self):
         for status in (408, 429, 500, 502, 503, 504):
             self.assertTrue(is_transient_request_error(status_error(status)))
