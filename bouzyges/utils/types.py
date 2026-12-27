@@ -1,4 +1,3 @@
-from frozendict import frozendict
 from typing import (
     Literal,
     TypeVar,
@@ -61,8 +60,6 @@ SnomedSchemaOption = Literal["snowstorm", "hermes", "rf2"]
 JsonPrimitive = int | float | str | bool | None
 Json = dict[str, "Json"] | list["Json"] | JsonPrimitive
 JsonDict = dict[str, Json]
-OpenAIPromptRole = Literal["user", "system", "assisstant"]
-OpenAIMessages = tuple[frozendict[OpenAIPromptRole, str]]
 OutFormat = Literal["SCG", "CRS", "JSON"]
 T = TypeVar("T")
 Url = str

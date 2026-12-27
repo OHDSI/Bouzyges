@@ -4,14 +4,18 @@ import json
 from collections.abc import Collection
 
 from frozendict import frozendict
+from openai.types.chat import ChatCompletionMessageParam
 
 from bouzyges.prompt.base import Prompt, PromptFormat
 from bouzyges.utils.types import (
     BooleanAnswer,
     EscapeHatch,
-    OpenAIPromptRole,
     SCTDescription,
 )
+
+
+def _user(content: str) -> ChatCompletionMessageParam:
+    return {"role": "user", "content": content}
 
 
 class OpenAIPromptFormat(PromptFormat):
@@ -26,7 +30,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         presence_penalty=-0.25,
         # max_tokens=1024,
     )
-    _UnfinishedPrompt = list[tuple[OpenAIPromptRole, str]]
+    _UnfinishedPrompt = list[ChatCompletionMessageParam]
 
     def _finalise_prompt(
         self,
@@ -34,12 +38,8 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         options: frozenset[SCTDescription] | None,
         escape_hatch: SCTDescription | None = None,
     ) -> Prompt:
-        history = tuple(
-            frozendict({"role": r, "content": t}) for r, t in prompt
-        )
-
         return Prompt(
-            history,  # pyright: ignore[reportArgumentType]
+            tuple(prompt),
             options,
             escape_hatch,
             self.default_api_options,
@@ -57,7 +57,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
                 + self.instructions(multiple_choice, allow_escape),
             )
         )
-        return [("system", system_message)]
+        return [{"role": "system", "content": system_message}]
 
     def form_supertype(
         self,
@@ -81,22 +81,20 @@ Outputs prompts as JSONs and contains sensible API option defaults.
 
         prompt = self._form_shared_history(True, allow_escape)
         prompt.append(
-            (
-                "user",
+            _user(
                 (
                     f"Given the term '{term}', what is the closest supertype or "
                     "exact equivalent of its meaning from the following options?"
-                ),
+                )
             )
         )
         if term_context:
             prompt.append(
-                (
-                    "user",
+                _user(
                     (
                         "Following information is provided about the term: "
                         + term_context
-                    ),
+                    )
                 )
             )
 
@@ -110,7 +108,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         if allow_escape:
             options_text += f" - {EscapeHatch.WORD}: None of the above\n"
 
-        prompt.append(("user", options_text))
+        prompt.append(_user(options_text))
 
         return self._finalise_prompt(
             prompt,
@@ -127,40 +125,30 @@ Outputs prompts as JSONs and contains sensible API option defaults.
     ) -> Prompt:
         prompt = self._form_shared_history()
         prompt.append(
-            (
-                "user",
+            _user(
                 f"Can the attribute '{attribute}' be safely assumed to be "
                 f"present in the term '{term}'? The value of the attribute "
                 f"itself is not important, and may be vaguely or ambiguously "
                 f"defined, the question is about the presence of the attribute "
-                f"itself.",
+                f"itself."
             )
         )
         if term_context:
             prompt.append(
-                (
-                    "user",
+                _user(
                     (
                         "Following information is provided about the term: "
                         + term_context
-                    ),
+                    )
                 )
             )
         if attribute_context:
-            prompt.append(
-                (
-                    "user",
-                    self.ATTRIBUTE_BACKGROUND + attribute_context,
-                )
-            )
+            prompt.append(_user(self.ATTRIBUTE_BACKGROUND + attribute_context))
 
         prompt.append(
-            (
-                "user",
-                f"""Options are:
+            _user(f"""Options are:
 - {BooleanAnswer.YES}: The attribute is guaranteed present.
-- {BooleanAnswer.NO}: The attribute is absent or not guaranteed present.""",
-            )
+- {BooleanAnswer.NO}: The attribute is absent or not guaranteed present.""")
         )
 
         return self._finalise_prompt(
@@ -181,35 +169,28 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         prompt = self._form_shared_history(True, allow_escape)
 
         prompt.append(
-            (
-                "user",
+            _user(
                 (
                     f"Choose the value of the attribute '{attribute}' "
                     f"in the term '{term}'. The answer should be the best "
                     f"matching option, either exact, or a likely supertype "
                     f"of an actual value."
-                ),
+                )
             )
         )
 
         if term_context:
             prompt.append(
-                (
-                    "user",
+                _user(
                     (
                         "Following information is provided about the term: "
                         + term_context
-                    ),
+                    )
                 )
             )
 
         if attribute_context:
-            prompt.append(
-                (
-                    "user",
-                    self.ATTRIBUTE_BACKGROUND + attribute_context,
-                )
-            )
+            prompt.append(_user(self.ATTRIBUTE_BACKGROUND + attribute_context))
 
         options_text = "Options, in no particular order:\n"
         for option in sorted(options):  # Sort for cache consistency
@@ -221,7 +202,7 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         if allow_escape:
             options_text += f" - {EscapeHatch.WORD}: None of the above\n"
 
-        prompt.append(("user", options_text))
+        prompt.append(_user(options_text))
 
         return self._finalise_prompt(
             prompt,
@@ -239,41 +220,33 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         prompt = self._form_shared_history()
 
         prompt.append(
-            (
-                "user",
-                self.subsumption_question(term, prospective_supertype),
-            )
+            _user(self.subsumption_question(term, prospective_supertype))
         )
 
         if term_context:
             prompt.append(
-                (
-                    "user",
+                _user(
                     (
                         "Following information is provided about the term: "
                         + term_context
-                    ),
+                    )
                 )
             )
 
         if supertype_context:
             prompt.append(
-                (
-                    "user",
+                _user(
                     (
                         "Following information is provided about the concept: "
                         + supertype_context
-                    ),
+                    )
                 )
             )
 
         prompt.append(
-            (
-                "user",
-                f"""Options are:
+            _user(f"""Options are:
  - {BooleanAnswer.YES}: The term is a subtype of the concept.
- - {BooleanAnswer.NO}: The term is not a subtype of the concept.""",
-            )
+ - {BooleanAnswer.NO}: The term is not a subtype of the concept.""")
         )
 
         return self._finalise_prompt(

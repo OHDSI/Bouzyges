@@ -5,7 +5,6 @@ import itertools
 import json
 
 import httpx2
-from frozendict import frozendict
 from bouzyges.parameters import APIParameters
 from bouzyges.prompt import Prompt
 from bouzyges.utils.exceptions import PrompterError, PrompterInitError
@@ -240,11 +239,12 @@ not be checked, if anything.
                 return note
             raise PrompterError("Empty answer")
 
-        messages = tuple(
-            frozendict({"role": role, "content": content})
-            for role, content in (("system", instruction), ("user", section))
+        prompt = Prompt(
+            (
+                {"role": "system", "content": instruction},
+                {"role": "user", "content": section},
+            )
         )
-        prompt = Prompt(messages)  # pyright: ignore[reportArgumentType]
         return await self._prompt_answer(prompt, parse, 1)
 
     async def _prompt_answer[T](

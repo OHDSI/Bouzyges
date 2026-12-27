@@ -4,13 +4,13 @@ from collections.abc import Collection
 from dataclasses import dataclass
 
 from frozendict import frozendict
+from openai.types.chat import ChatCompletionMessageParam
 
 from bouzyges.utils.logger import LOGGER
 from bouzyges.utils.types import (
     EscapeHatch,
     JsonDict,
     JsonPrimitive,
-    OpenAIMessages,
     SCTDescription,
 )
 
@@ -23,20 +23,21 @@ Represents a prompt for the LLM agent to answer.
 Has option to store API parameters for the answer.
 """
 
-    prompt_message: str | OpenAIMessages
+    prompt_message: str | tuple[ChatCompletionMessageParam, ...]
     options: frozenset[SCTDescription] | None = None
     escape_hatch: SCTDescription | None = None
     api_options: frozendict[str, JsonPrimitive] | None = None
+
+    def __hash__(self) -> int:
+        # Messages are dicts, which can not be hashed themselves
+        return hash(tuple(self.to_json().values()))
 
     def to_json(self) -> JsonDict:
         """Convert the prompt to a JSON-serializable format for caching."""
         if isinstance(self.prompt_message, str):
             message = self.prompt_message
         else:
-            message = [
-                {role: text for role, text in message.items()}
-                for message in self.prompt_message
-            ]
+            message = list(self.prompt_message)
 
         api_options = dict(self.api_options) if self.api_options else None
 
