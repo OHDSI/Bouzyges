@@ -223,9 +223,6 @@ Configures the SNOMED server, the prompt cache and the connection to the LLM. Th
 ### `log`
 Contains options to enable logging to a file (default to true) and logging level (default to DEBUG -- 10).
 
-### `prof`
-Contains options to enable profiling of the script with default cProfile module. Should be considered deprecated, as it is not informative about multithreaded performance.
-
 ### `read`
 The input file name, and the CSV options passed to the `pandas.read_csv` function.
 

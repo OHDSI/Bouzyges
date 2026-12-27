@@ -252,33 +252,6 @@
       },
       "title": "OutputParameters",
       "type": "object"
-    },
-    "ProfilingParameters": {
-      "additionalProperties": false,
-      "description": "Parameters to control profiling of the program.",
-      "properties": {
-        "enabled": {
-          "default": false,
-          "description": "Profile the run and write the results to stats.prof",
-          "title": "Enabled",
-          "type": "boolean"
-        },
-        "stop_profiling_after_seconds": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Not implemented yet: a profiled run always finishes",
-          "title": "Stop Profiling After Seconds"
-        }
-      },
-      "title": "ProfilingParameters",
-      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -291,10 +264,6 @@
     "log": {
       "$ref": "#/$defs/LoggingParameters",
       "description": "Logging"
-    },
-    "prof": {
-      "$ref": "#/$defs/ProfilingParameters",
-      "description": "Profiling, for developers"
     },
     "read": {
       "$ref": "#/$defs/InputParameters",

@@ -3,10 +3,6 @@ from .logger import LOGGER
 
 
 ## Exceptions
-class ProfileMark(Exception):
-    """Interrupts flow of the program at arbitrary point for profiling"""
-
-
 class BouzygesError(Exception):
     """Base class for Bouzyges errors."""
 

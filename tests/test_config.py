@@ -71,6 +71,9 @@ class ConfigFileTest(unittest.TestCase):
     def test_mistakes_fail(self):
         for text in (
             "apy: {}\n",
+            "apy:\n",
+            "prof:\n  enabled: false\n",
+            "prof:\n",
             "api:\n  modle: x\n",
             "log:\n  logging_level: 15\n",
             "api:\n  max_concurrent_workers: 0\n",

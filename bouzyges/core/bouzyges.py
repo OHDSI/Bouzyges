@@ -1,8 +1,6 @@
 import asyncio
-import cProfile
 import datetime
 import logging
-import pstats
 from bouzyges.snomed import AVAILABLE_SCHEMAS, SnomedAPI
 from bouzyges.snomed.editorial_guide import EditorialGuide
 from bouzyges.parameters import PARAMS
@@ -17,7 +15,6 @@ from typing import (
     Self,
 )
 from bouzyges.utils.exceptions import (
-    ProfileMark,
     BouzygesError,
 )
 
@@ -266,15 +263,4 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         """\
 Run the Bouzyges system.
 """
-        if PARAMS.prof.enabled:
-            with cProfile.Profile() as prof:
-                try:
-                    return await self._run(progress_callback)
-                except ProfileMark:
-                    return True
-                finally:
-                    stats = pstats.Stats(prof)
-                    stats.sort_stats(pstats.SortKey.TIME)
-                    stats.dump_stats("stats.prof")
-        else:
-            return await self._run(progress_callback)
+        return await self._run(progress_callback)

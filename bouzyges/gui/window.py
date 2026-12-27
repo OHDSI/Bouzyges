@@ -555,29 +555,6 @@ the objects they write to.
         guide_layout.addLayout(guide_dir_layout)
 
         # Developer options
-        prof_label = QtWidgets.QLabel("Profiling:")
-        prof_label.setStyleSheet("font-weight: bold;")
-        prof_layout = QtWidgets.QHBoxLayout()
-
-        early_termination_label = QtWidgets.QLabel("Stop after (s):")
-        early_termination_input = QtWidgets.QLineEdit()
-        early_termination_input.setPlaceholderText("don't")
-        if PARAMS.prof.stop_profiling_after_seconds is not None:
-            early_termination_input.setText(
-                str(PARAMS.prof.stop_profiling_after_seconds)
-            )
-        early_termination_input.textChanged.connect(self.et_changed)
-
-        profiling_layout = QtWidgets.QVBoxLayout()
-        profiling_checkbox = QtWidgets.QCheckBox("Generate stats.prof")
-        profiling_checkbox.setChecked(PARAMS.prof.enabled)
-        profiling_checkbox.stateChanged.connect(self.profiling_changed)
-        profiling_layout.addWidget(profiling_checkbox)
-
-        prof_layout.addWidget(early_termination_label)
-        prof_layout.addWidget(early_termination_input)
-        prof_layout.addLayout(profiling_layout)
-
         logging_label = QtWidgets.QLabel("Logging:")
         logging_label.setStyleSheet("font-weight: bold;")
         logging_layout = QtWidgets.QHBoxLayout()
@@ -613,9 +590,6 @@ the objects they write to.
             layout.addLayout(child)
             layout.addItem(self._fixed_vertical_spacer())
 
-        layout.addWidget(prof_label)
-        layout.addLayout(prof_layout)
-        layout.addItem(self._fixed_vertical_spacer())
         layout.addWidget(logging_label)
         layout.addLayout(logging_layout)
 
@@ -645,31 +619,10 @@ the objects they write to.
         PARAMS.api.prompter = new_prompter
         self.logger.debug(f"Prompter changed to: {new_prompter}")
 
-    def profiling_changed(self, state) -> None:
-        PARAMS.prof.enabled = state == 2
-        self.logger.debug(f"Profiling changed to: {state == 2}")
-
-    def et_changed(self, text) -> None:
-        try:
-            new_et = int(text)
-        except ValueError:
-            PARAMS.prof.stop_profiling_after_seconds = None
-            self.logger.warning(
-                "Invalid input for early termination, disabling"
-            )
-            return
-
-        if new_et <= 0:
-            new_et = None
-
-        PARAMS.prof.stop_profiling_after_seconds = new_et
-        self.logger.debug(f"Early termination changed to: {new_et}")
-
     def repeat_prompts_changed(self, text) -> None:
         try:
             new_repeat = int(text)
         except ValueError:
-            PARAMS.prof.stop_profiling_after_seconds = None
             self.logger.debug("Invalid input for prompt repeats, resetting")
             return
 

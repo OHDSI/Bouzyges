@@ -31,17 +31,6 @@ rejected, and the docstring of a field is its documentation.
     )
 
 
-class ProfilingParameters(ConfigModel):
-    """\
-Parameters to control profiling of the program.
-"""
-
-    enabled: bool = False
-    """Profile the run and write the results to stats.prof"""
-    stop_profiling_after_seconds: int | None = None
-    """Not implemented yet: a profiled run always finishes"""
-
-
 class LoggingParameters(ConfigModel):
     """\
 Parameters to control logging.
@@ -216,10 +205,6 @@ Parameters for the run of the program.
     )
     log: LoggingParameters = pydantic.Field(default_factory=LoggingParameters)
     """Logging"""
-    prof: ProfilingParameters = pydantic.Field(
-        default_factory=ProfilingParameters
-    )
-    """Profiling, for developers"""
     read: InputParameters = pydantic.Field(default_factory=InputParameters)
     """Input"""
     write: OutputParameters = pydantic.Field(default_factory=OutputParameters)
@@ -234,7 +219,11 @@ Parameters for the run of the program.
     def drop_empty_sections(cls, data):
         # A section whose settings are all commented out parses as null
         if isinstance(data, dict):
-            return {k: v for k, v in data.items() if v is not None}
+            return {
+                k: v
+                for k, v in data.items()
+                if v is not None or k not in cls.model_fields
+            }
         return data
 
     @classmethod
