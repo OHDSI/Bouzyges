@@ -233,6 +233,8 @@ The "SNOMED source", "Editorial Guide" and "Language model" steps have a "Test c
 
 The run log is shown under every step; "Toggle run log" (`Ctrl+L`, also in the View menu) hides it.
 
+"Stop" next to "Run" abandons a run; what it has written stays.
+
 The "Language model" step has an endpoint field for each prompter: "OpenAI endpoint" overrides `OPENAI_BASE_URL` (`openai_endpoint` in the config file) and "Azure OpenAI endpoint" overrides `AZURE_API_ENDPOINT` (`azure_endpoint`). Left empty, the variable is used.
 
 API keys are set in a dialog of their own: `Edit > Environment variables`.

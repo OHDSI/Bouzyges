@@ -7,10 +7,12 @@ from unittest import mock
 
 from gui_support import WindowTest
 
+from bouzyges.models import SemanticPortrait
 from bouzyges.parameters import PARAMS
 
 try:
     from bouzyges.core import Bouzyges
+    from bouzyges.core.worker import BouzygesWorker
 except ImportError:  # pragma: no cover
     Bouzyges = None
 
@@ -64,6 +66,64 @@ class RunTest(WindowTest):
 
         self.run_job(new=prepare)
         self.assertEqual(seen, [False, False, False, 0])
+
+    def test_stop_abandons_the_run(self):
+        cancelled = []
+
+        async def hang(progress_callback):
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.append(True)
+                raise
+
+        async def scenario():
+            with mock.patch.object(Bouzyges, "prepare", hang):
+                running = asyncio.create_task(self.review.run())
+                await asyncio.sleep(0.05)
+                self.assertTrue(self.review.stop_button.isEnabled())
+                self.review.stop_button.click()
+                await asyncio.wait_for(running, 5)
+
+        asyncio.run(scenario())
+        self.assertEqual(cancelled, [True])
+        self.assert_status("Stopped. Results already written are kept")
+        self.assertFalse(self.review.stop_button.isEnabled())
+        self.assertTrue(self.window.inputs.isEnabled())
+
+    def test_stop_cancels_the_terms_under_way(self):
+        started, cancelled = [], []
+
+        async def hang(worker, progress_callback):
+            started.append(worker)
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.append(worker)
+                raise
+
+        snomed = mock.Mock()
+        snomed.async_client.aclose = mock.AsyncMock()
+        job = Bouzyges(
+            snomed=snomed,
+            prompter=mock.Mock(),
+            portraits=[SemanticPortrait("first"), SemanticPortrait("second")],
+        )
+
+        async def scenario():
+            prepare = mock.AsyncMock(return_value=job)
+            with mock.patch.object(Bouzyges, "prepare", prepare):
+                with mock.patch.object(BouzygesWorker, "run", hang):
+                    running = asyncio.create_task(self.review.run())
+                    await asyncio.sleep(0.05)
+                    self.review.stop_button.click()
+                    await asyncio.wait_for(running, 5)
+
+        asyncio.run(scenario())
+        self.assertEqual(len(started), 2)
+        self.assertCountEqual(cancelled, started)
+        snomed.async_client.aclose.assert_awaited_once()
+        self.assert_status("Stopped. Results already written are kept")
 
     def test_invalid_settings_block_the_run(self):
         PARAMS.read.file = "no such file"
