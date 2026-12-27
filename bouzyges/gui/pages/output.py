@@ -43,9 +43,7 @@ class OutputPage(StepPage):
 
         self.csv_options = CsvOptionsWidget(lambda: PARAMS.write, "Write")
         self.csv_options.changed.connect(self.changed)
-        self.csv_box = self.add_field(
-            "CSV format", self.csv_options, "Has no effect on JSON output."
-        )
+        self.csv_box = self.add_field("CSV format", self.csv_options)
 
         self.load()
         self.on(self.dir_input.textChanged, self.dir_changed)

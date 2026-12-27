@@ -38,8 +38,9 @@ class GuidePage(StepPage):
         compress_box = self.add_field(
             "",
             self.compress,
-            "The configured LLM distils each definition from the whole section "
-            "of the guide, once, instead of taking its first sentence.",
+            "The configured LLM condenses the guide's whole section on each "
+            "attribute into its definition. Answers are kept in the prompt "
+            "cache.",
         )
         self.repo_input = QtWidgets.QLineEdit()
         self.repo_input.setPlaceholderText(DEFAULT_GUIDE_REPOSITORY)
@@ -51,7 +52,11 @@ class GuidePage(StepPage):
         )
         self.tag_input = QtWidgets.QLineEdit()
         self.tag_input.setPlaceholderText("Auto (matches the SNOMED release)")
-        tag_box = self.add_field("Guide tag", self.tag_input)
+        tag_box = self.add_field(
+            "Guide version (Git tag)",
+            self.tag_input,
+            "A tagged commit of the guide repository, such as 2026-12-01.",
+        )
         self.dir_row = PathEdit(self._choose_dir, DEFAULT_GUIDE_CACHE_DIR)
         self.dir_input = self.dir_row.edit
         self.dir_box = self.add_field(
