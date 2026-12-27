@@ -75,11 +75,6 @@ class _Section(NamedTuple):
     full: str
 
 
-class _Compression(NamedTuple):
-    compress: Callable[[str, str], Awaitable[str]]  # (instruction, section)
-    instruction: str
-
-
 class _PlainText(HTMLParser):
     """\
 Text of an HTML fragment, without images, figures, link targets and buttons.
@@ -383,7 +378,7 @@ Attribute definitions of one edition of the guide.
                 section = _Section(page, *text)
                 self._sections.setdefault(name, []).append(section)
         self._missing: set[str] = set()  # Attributes already warned about
-        self._compression: _Compression | None = None
+        self._compression: Callable[[str], Awaitable[str]] | None = None
         # Compressed definitions of this run and their locks, by whole section
         self._notes: dict[str, str] = {}
         self._locks: dict[str, asyncio.Lock] = {}
@@ -403,16 +398,12 @@ Definition of the attribute, preferably the one filed under one of the domains
         section = self._find(attribute, domains)
         return section and section.text
 
-    def compress_with(
-        self,
-        compress: Callable[[str, str], Awaitable[str]],
-        instruction: str,
-    ) -> None:
+    def compress_with(self, compress: Callable[[str], Awaitable[str]]) -> None:
         """\
 Make `note` give LLM compressions of whole sections. `compress` is awaited with
-the instruction and the section; keeping answers between runs is up to it.
+the section; keeping answers between runs is up to it.
 """
-        self._compression = _Compression(compress, instruction)
+        self._compression = compress
 
     async def note(
         self, attribute: str, domains: Iterable[str] = ()
@@ -424,15 +415,13 @@ section is compressed once; if that fails, its opening sentence is used.
         section = self._find(attribute, domains)
         if section is None:
             return None
-        if (compression := self._compression) is None:
+        if (compress := self._compression) is None:
             return section.text
 
         async with self._locks.setdefault(section.full, asyncio.Lock()):
             if section.full not in self._notes:
                 try:
-                    note = await compression.compress(
-                        compression.instruction, section.full
-                    )
+                    note = await compress(section.full)
                     note = note.strip()
                     if not note:
                         raise ValueError("empty answer")

@@ -6,10 +6,9 @@ import json
 
 import httpx2
 from bouzyges.parameters import APIParameters
-from bouzyges.prompt import Prompt
+from bouzyges.prompt import OpenAIPromptFormat, Prompt
 from bouzyges.utils.exceptions import PrompterError, PrompterInitError
 from bouzyges.utils.logger import LOGGER
-from bouzyges.utils.types import EscapeHatch
 from bouzyges.utils.decorators import (
     LLM_RETRIES,
     PING_TIMEOUT,
@@ -74,6 +73,7 @@ class OpenAIPrompter(Prompter):
 A prompter that interfaces with the OpenAI API using.
 """
 
+    prompt_format: OpenAIPromptFormat
     # The timeout that a slow server was last answered within
     _learned_timeout: float = 0
 
@@ -219,7 +219,7 @@ not be checked, if anything.
         self, prompt: Prompt, record_attempt: int
     ) -> bool:
         return await self._prompt_answer(
-            prompt, self.unwrap_bool_answer, record_attempt
+            prompt, self._read_bool_answer, record_attempt
         )
 
     async def _prompt_class_answer(
@@ -227,24 +227,17 @@ not be checked, if anything.
     ):
         return await self._prompt_answer(
             prompt,
-            lambda x: self.unwrap_class_answer(
-                x, options, EscapeHatch.WORD if allow_escape else None
-            ),
+            lambda x: self.unwrap_class_answer(x, options, prompt.escape_hatch),
             record_attempt,
         )
 
-    async def compress_note(self, instruction: str, section: str) -> str:
+    async def compress_note(self, section: str) -> str:
         def parse(answer: str | None) -> str:
             if answer and (note := answer.strip()):
                 return note
             raise PrompterError("Empty answer")
 
-        prompt = Prompt(
-            (
-                {"role": "system", "content": instruction},
-                {"role": "user", "content": section},
-            )
-        )
+        prompt = self.prompt_format.form_note_compression(section)
         return await self._prompt_answer(prompt, parse, 1)
 
     async def _prompt_answer[T](

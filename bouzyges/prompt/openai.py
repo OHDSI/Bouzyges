@@ -1,21 +1,13 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 
 from frozendict import frozendict
-from openai.types.chat import ChatCompletionMessageParam
 
 from bouzyges.prompt.base import Prompt, PromptFormat
-from bouzyges.utils.types import (
-    BooleanAnswer,
-    EscapeHatch,
-    SCTDescription,
-)
-
-
-def _user(content: str) -> ChatCompletionMessageParam:
-    return {"role": "user", "content": content}
+from bouzyges.prompt.templates import DEFAULT_TEMPLATES, Template, render
+from bouzyges.utils.types import SCTDescription
 
 
 class OpenAIPromptFormat(PromptFormat):
@@ -30,34 +22,49 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         presence_penalty=-0.25,
         # max_tokens=1024,
     )
-    _UnfinishedPrompt = list[ChatCompletionMessageParam]
+    templates: Mapping[str, Template] = DEFAULT_TEMPLATES
 
     def _finalise_prompt(
         self,
-        prompt: _UnfinishedPrompt,
-        options: frozenset[SCTDescription] | None,
+        name: str,
+        values: dict[str, str],
+        options: frozenset[SCTDescription],
         escape_hatch: SCTDescription | None = None,
     ) -> Prompt:
+        words = self.words
+        values = {"yes": words.yes, "no": words.no, **values}
+        values["escape_instruction"] = (
+            words.escape_instruction.replace("{none}", words.none_word)
+            if escape_hatch is not None
+            else ""
+        )
         return Prompt(
-            tuple(prompt),
+            render(self.templates[name], values),
             options,
             escape_hatch,
             self.default_api_options,
         )
 
-    def _form_shared_history(
-        self, multiple_choice: bool = False, allow_escape: bool = False
-    ) -> _UnfinishedPrompt:
-        system_message = "\n".join(
-            (
-                "You are " + self.ROLE + ".",
-                "Your assignment is " + self.TASK + ".",
-                "Please note that " + self.REQUIREMENTS + ".",
-                "Your exact instructions are:\n"
-                + self.instructions(multiple_choice, allow_escape),
-            )
-        )
-        return [{"role": "system", "content": system_message}]
+    def _list_options(
+        self,
+        options: Collection[SCTDescription],
+        allow_escape: bool,
+        options_context: dict[SCTDescription, str] | None,
+    ) -> str:
+        text = ""
+        for option in sorted(options):  # Sort for cache consistency
+            text += f" - {self.wrap_term(option)}"
+            if options_context and option in options_context:
+                text += f": {options_context[option]}"
+            text += "\n"
+        # Remind of the escape hatch, just in case
+        if allow_escape:
+            words = self.words
+            text += f" - {words.none_word}: {words.none_of_the_above}\n"
+        return text
+
+    def _escape_hatch(self, allow_escape: bool) -> SCTDescription | None:
+        return self.words.none_word if allow_escape else None
 
     def form_supertype(
         self,
@@ -79,41 +86,17 @@ Outputs prompts as JSONs and contains sensible API option defaults.
             )
             raise ValueError("No options provided for supertype prompt")
 
-        prompt = self._form_shared_history(True, allow_escape)
-        prompt.append(
-            _user(
-                (
-                    f"Given the term '{term}', what is the closest supertype or "
-                    "exact equivalent of its meaning from the following options?"
-                )
-            )
-        )
-        if term_context:
-            prompt.append(
-                _user(
-                    (
-                        "Following information is provided about the term: "
-                        + term_context
-                    )
-                )
-            )
-
-        options_text = "Options, in no particular order:\n"
-        for option in sorted(options):  # Sort for cache consistency
-            options_text += f" - {self.wrap_term(option)}"
-            if options_context and option in options_context:
-                options_text += f": {options_context[option]}"
-            options_text += "\n"
-        # Remind of the escape hatch, just in case
-        if allow_escape:
-            options_text += f" - {EscapeHatch.WORD}: None of the above\n"
-
-        prompt.append(_user(options_text))
-
         return self._finalise_prompt(
-            prompt,
+            "supertype",
+            {
+                "term": term,
+                "term_context": term_context or "",
+                "options": self._list_options(
+                    options, allow_escape, options_context
+                ),
+            },
             frozenset(options),
-            EscapeHatch.WORD if allow_escape else None,
+            self._escape_hatch(allow_escape),
         )
 
     def form_attr_presence(
@@ -123,37 +106,15 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         term_context: str | None = None,
         attribute_context: str | None = None,
     ) -> Prompt:
-        prompt = self._form_shared_history()
-        prompt.append(
-            _user(
-                f"Can the attribute '{attribute}' be safely assumed to be "
-                f"present in the term '{term}'? The value of the attribute "
-                f"itself is not important, and may be vaguely or ambiguously "
-                f"defined, the question is about the presence of the attribute "
-                f"itself."
-            )
-        )
-        if term_context:
-            prompt.append(
-                _user(
-                    (
-                        "Following information is provided about the term: "
-                        + term_context
-                    )
-                )
-            )
-        if attribute_context:
-            prompt.append(_user(self.ATTRIBUTE_BACKGROUND + attribute_context))
-
-        prompt.append(
-            _user(f"""Options are:
-- {BooleanAnswer.YES}: The attribute is guaranteed present.
-- {BooleanAnswer.NO}: The attribute is absent or not guaranteed present.""")
-        )
-
         return self._finalise_prompt(
-            prompt,
-            frozenset((BooleanAnswer.YES, BooleanAnswer.NO)),
+            "attr_presence",
+            {
+                "term": term,
+                "attribute": attribute,
+                "term_context": term_context or "",
+                "attribute_context": attribute_context or "",
+            },
+            frozenset((self.words.yes, self.words.no)),
         )
 
     def form_attr_value(
@@ -166,48 +127,19 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         options_context: dict[SCTDescription, str] | None = None,
         allow_escape: bool = True,
     ) -> Prompt:
-        prompt = self._form_shared_history(True, allow_escape)
-
-        prompt.append(
-            _user(
-                (
-                    f"Choose the value of the attribute '{attribute}' "
-                    f"in the term '{term}'. The answer should be the best "
-                    f"matching option, either exact, or a likely supertype "
-                    f"of an actual value."
-                )
-            )
-        )
-
-        if term_context:
-            prompt.append(
-                _user(
-                    (
-                        "Following information is provided about the term: "
-                        + term_context
-                    )
-                )
-            )
-
-        if attribute_context:
-            prompt.append(_user(self.ATTRIBUTE_BACKGROUND + attribute_context))
-
-        options_text = "Options, in no particular order:\n"
-        for option in sorted(options):  # Sort for cache consistency
-            options_text += f" - {self.wrap_term(option)}"
-            if options_context and option in options_context:
-                options_text += f": {options_context[option]}"
-            options_text += "\n"
-        # Remind of the escape hatch, just in case
-        if allow_escape:
-            options_text += f" - {EscapeHatch.WORD}: None of the above\n"
-
-        prompt.append(_user(options_text))
-
         return self._finalise_prompt(
-            prompt,
+            "attr_value",
+            {
+                "term": term,
+                "attribute": attribute,
+                "term_context": term_context or "",
+                "attribute_context": attribute_context or "",
+                "options": self._list_options(
+                    options, allow_escape, options_context
+                ),
+            },
             frozenset(options),
-            EscapeHatch.WORD if allow_escape else None,
+            self._escape_hatch(allow_escape),
         )
 
     def form_subsumption(
@@ -217,39 +149,19 @@ Outputs prompts as JSONs and contains sensible API option defaults.
         term_context: str | None = None,
         supertype_context: str | None = None,
     ) -> Prompt:
-        prompt = self._form_shared_history()
-
-        prompt.append(
-            _user(self.subsumption_question(term, prospective_supertype))
-        )
-
-        if term_context:
-            prompt.append(
-                _user(
-                    (
-                        "Following information is provided about the term: "
-                        + term_context
-                    )
-                )
-            )
-
-        if supertype_context:
-            prompt.append(
-                _user(
-                    (
-                        "Following information is provided about the concept: "
-                        + supertype_context
-                    )
-                )
-            )
-
-        prompt.append(
-            _user(f"""Options are:
- - {BooleanAnswer.YES}: The term is a subtype of the concept.
- - {BooleanAnswer.NO}: The term is not a subtype of the concept.""")
-        )
-
         return self._finalise_prompt(
-            prompt,
-            frozenset((BooleanAnswer.YES, BooleanAnswer.NO)),
+            "subsumption",
+            {
+                "term": term,
+                "supertype": prospective_supertype,
+                "term_context": term_context or "",
+                "supertype_context": supertype_context or "",
+            },
+            frozenset((self.words.yes, self.words.no)),
+        )
+
+    def form_note_compression(self, section: str) -> Prompt:
+        """Ask to distil a section of the Editorial Guide."""
+        return Prompt(
+            render(self.templates["note_compression"], {"section": section})
         )

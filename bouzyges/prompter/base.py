@@ -108,7 +108,7 @@ Assumes that the answer is a valid option if it is wrapped in brackets.
         if escape_hatch is not None:
             wrapped_options = {
                 **wrapped_options,
-                EscapeHatch.WORD: escape_hatch,
+                escape_hatch: escape_hatch,
             }
 
         for text in look_at:
@@ -133,7 +133,7 @@ Assumes that the answer is a valid option if it is wrapped in brackets.
             }
             if any(index != -1 for index in indices.values()):
                 last = max(indices, key=lambda k: indices.get(k, -1))
-                return NULL_ANSWER if last == EscapeHatch.WORD else last
+                return NULL_ANSWER if last == escape_hatch else last
 
         raise PrompterError(
             "Could not find a unique option in the answer:", last_line
@@ -158,6 +158,10 @@ Check if the answer contains a yes or no option.
             "Could not find an unambiguous boolean answer in the response"
         )
 
+    def _read_bool_answer(self, answer: str) -> bool:
+        words = self.prompt_format.words
+        return self.unwrap_bool_answer(answer, words.yes, words.no)
+
     @ask_many
     async def prompt_supertype(
         self,
@@ -180,9 +184,7 @@ Prompt the model to choose the best matching proximal ancestor for a term.
 
         if cached_answer := self.cache_get(prompt, attempt):
             answer = self.unwrap_class_answer(
-                cached_answer,
-                options,
-                EscapeHatch.WORD if allow_escape else None,
+                cached_answer, options, prompt.escape_hatch
             )
         else:
             # Get the answer
@@ -208,7 +210,7 @@ Prompt the model to choose the best matching proximal ancestor for a term.
         self.logger.debug(f"Getting answer #{attempt}")
 
         if cached_answer := self.cache_get(prompt, attempt):
-            answer = self.unwrap_bool_answer(cached_answer)
+            answer = self._read_bool_answer(cached_answer)
         else:
             answer = await self._prompt_bool_answer(prompt, attempt)
         self.logger.info(
@@ -246,9 +248,7 @@ Prompt the model to choose the value of an attribute in a term.
 
         if cached_answer := self.cache_get(prompt, attempt):
             answer = self.unwrap_class_answer(
-                cached_answer,
-                options,
-                EscapeHatch.WORD if allow_escape else None,
+                cached_answer, options, prompt.escape_hatch
             )
         else:
             answer = await self._prompt_class_answer(
@@ -283,7 +283,7 @@ Fully Defined concepts.
         self.logger.debug(f"Getting answer #{attempt}")
 
         if cached_answer := self.cache_get(prompt, attempt):
-            answer = self.unwrap_bool_answer(cached_answer)
+            answer = self._read_bool_answer(cached_answer)
         else:
             answer = await self._prompt_bool_answer(prompt, attempt)
 
@@ -294,9 +294,9 @@ Fully Defined concepts.
         )
         return answer
 
-    async def compress_note(self, instruction: str, section: str) -> str:
+    async def compress_note(self, section: str) -> str:
         """\
-Compress a text as instructed. Only LLM prompters can do that.
+Distil a section of the Editorial Guide. Only LLM prompters can do that.
 """
         raise PrompterError(f"{type(self).__name__} can not compress texts")
 

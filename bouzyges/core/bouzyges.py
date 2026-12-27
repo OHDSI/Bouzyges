@@ -26,7 +26,6 @@ import httpx2
 import openai
 from bouzyges.prompt import (
     OpenAIPromptFormat,
-    PromptFormat,
     VerbosePromptFormat,
 )
 from bouzyges.parameters.defaults import (
@@ -273,10 +272,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         guide = await cls.get_guide(logger, http_client, prep_dict["snomed"])
         if guide and PARAMS.api.editorial_guide_compress:
             prompter = prep_dict["prompter"]
-            guide.compress_with(
-                prompter.compress_note,
-                PromptFormat.NOTE_COMPRESSION,
-            )
+            guide.compress_with(prompter.compress_note)
         await asyncio.sleep(0.1)  # Let the progress bar catch up
 
         return cls(**prep_dict, guide=guide)

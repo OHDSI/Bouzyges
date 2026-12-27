@@ -4,7 +4,6 @@ from typing import Callable
 from bouzyges.parameters import APIParameters
 from bouzyges.prompt import Prompt
 from bouzyges.utils.exceptions import PrompterError
-from bouzyges.utils.types import EscapeHatch
 
 from .base import Prompter
 
@@ -35,9 +34,7 @@ A test prompter that interacts with a human to get answers.
             brain_answer = self.prompt_function("Answer: ").strip()
             try:
                 answer = self.unwrap_class_answer(
-                    brain_answer,
-                    options,
-                    EscapeHatch.WORD if allow_escape else None,
+                    brain_answer, options, prompt.escape_hatch
                 )
                 self.cache_remember(prompt, brain_answer, record_attempt)
                 return answer
@@ -51,7 +48,7 @@ A test prompter that interacts with a human to get answers.
         while True:
             brain_answer = self.prompt_function("Answer: ").strip()
             try:
-                answer = self.unwrap_bool_answer(brain_answer)
+                answer = self._read_bool_answer(brain_answer)
                 self.cache_remember(prompt, brain_answer, record_attempt)
                 return answer
             except PrompterError as e:

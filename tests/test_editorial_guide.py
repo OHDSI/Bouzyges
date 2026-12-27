@@ -477,7 +477,7 @@ class TestCompressedNotes(unittest.IsolatedAsyncioTestCase):
         self.sections: list[str] = []
         self.answer: str | Exception = " Short. "
 
-    async def compress(self, instruction, section):
+    async def compress(self, section):
         self.sections.append(section)
         await asyncio.sleep(0)
         if isinstance(self.answer, Exception):
@@ -486,7 +486,7 @@ class TestCompressedNotes(unittest.IsolatedAsyncioTestCase):
 
     def guide(self):
         guide = EditorialGuide("x", {"finding/a.md": self.PAGE})
-        guide.compress_with(self.compress, "i")
+        guide.compress_with(self.compress)
         return guide
 
     async def test_off_gives_the_opening_sentence(self):
@@ -507,7 +507,7 @@ class TestCompressedNotes(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(setattr, PARAMS.api, "cache_db", PARAMS.api.cache_db)
         PARAMS.api.cache_db = os.path.join(directory.name, "prompts.db")
 
-        async def ask(content, model="m", instruction="i"):
+        async def ask(content, model="m", instruction=None):
             usage = mock.Mock(total_tokens=1)
             choice = mock.Mock()
             choice.message.content = content
@@ -524,7 +524,14 @@ class TestCompressedNotes(unittest.IsolatedAsyncioTestCase):
                     )
             prompter._get_completion = completion
             guide = EditorialGuide("x", {"finding/a.md": self.PAGE})
-            guide.compress_with(prompter.compress_note, instruction)
+            if instruction:
+                prompter.prompt_format.templates = {
+                    "note_compression": (
+                        {"role": "system", "content": instruction},
+                        {"role": "user", "content": "{section}"},
+                    )
+                }
+            guide.compress_with(prompter.compress_note)
             return await guide.note("Colour"), completion.await_count
 
         with self.assertLogs(guide_logger, "WARNING"):
@@ -555,7 +562,7 @@ class TestCompressedNotes(unittest.IsolatedAsyncioTestCase):
             prompt_format=VerbosePromptFormat(),
         )
         guide = EditorialGuide("x", {"finding/a.md": self.PAGE})
-        guide.compress_with(prompter.compress_note, "i")
+        guide.compress_with(prompter.compress_note)
         with self.assertLogs(guide_logger, "WARNING"):
             self.assertEqual(await guide.note("Colour"), "Shade of it.")
 

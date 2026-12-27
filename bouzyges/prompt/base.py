@@ -8,6 +8,7 @@ from openai.types.chat import ChatCompletionMessageParam
 
 from bouzyges.utils.logger import LOGGER
 from bouzyges.utils.types import (
+    BooleanAnswer,
     EscapeHatch,
     JsonDict,
     JsonPrimitive,
@@ -46,6 +47,40 @@ Has option to store API parameters for the answer.
             "prompt_is_json": not isinstance(self.prompt_message, str),
             "api_options": json.dumps(api_options),
         }  # pyright: ignore[reportReturnType]  # Ruff says it's okay
+
+
+_ESCAPE_TEMPLATE = (
+    "If all provided options are incorrect, or imply extra information "
+    "not present explicitly and unambiguously in the term, reject them "
+    "and finalize the answer with the word {none}. However, if any of the "
+    "offered terms matches the question, you must select it."
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Words:
+    """\
+The words that answers are recognised by, without their square brackets, and
+the texts that offer the escape from a choice.
+"""
+
+    aye: str = BooleanAnswer.YES[1:-1]
+    nay: str = BooleanAnswer.NO[1:-1]
+    none: str = EscapeHatch.WORD[1:-1]
+    escape_instruction: str = _ESCAPE_TEMPLATE
+    none_of_the_above: str = "None of the above"
+
+    @property
+    def yes(self) -> SCTDescription:
+        return SCTDescription(f"[{self.aye}]")
+
+    @property
+    def no(self) -> SCTDescription:
+        return SCTDescription(f"[{self.nay}]")
+
+    @property
+    def none_word(self) -> SCTDescription:
+        return SCTDescription(f"[{self.none}]")
 
 
 class PromptFormat(ABC):
@@ -105,12 +140,8 @@ Abstract class for formatting prompts for the LLM agent.
         "[Lung structure], [Heart structure], [Kidney structure], a good "
         "answer would end with the line 'The answer is [Lung structure]'."
     )
-    ESCAPE_INSTRUCTIONS = (
-        "If all provided options are incorrect, or imply extra information "
-        "not present explicitly and unambiguously in the term, reject them "
-        f"and finalize the answer with the word {EscapeHatch.WORD}. However, "
-        "if any of the offered terms matches the question, you must select it."
-    )
+    ESCAPE_INSTRUCTIONS = _ESCAPE_TEMPLATE.replace("{none}", EscapeHatch.WORD)
+    words: Words = Words()
 
     def instructions(
         self, multiple_choice: bool = False, allow_escape: bool = False

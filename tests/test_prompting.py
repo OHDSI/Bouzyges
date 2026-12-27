@@ -1,5 +1,8 @@
 """Prompt formats and the answer handling of Prompter; no model is called."""
 
+import hashlib
+import itertools
+import json
 import unittest
 
 from bouzyges.parameters import PARAMS
@@ -75,6 +78,36 @@ class OptionContainers(unittest.TestCase):
         )
         self.assertIn("- [Alpha]: first letter", text_of(prompt))
         self.assertNotIn("[Beta]:", text_of(prompt))
+
+
+class DefaultPrompts(unittest.TestCase):
+    def test_default_prompts_keep_their_cache_keys(self):
+        """\
+Cached answers are found by the whole text of the messages: a change to a
+default prompt, intended or not, asks every question anew.
+"""
+        fmt = OpenAIPromptFormat()
+        options, ctx = ["Beta", "Alpha"], {"Beta": "second"}
+        prompts = []
+        for t, escape in itertools.product((None, "ctx"), (False, True)):
+            prompts.append(
+                fmt.form_supertype(
+                    "term", options, escape, t, ctx if t else None
+                )
+            )
+            prompts.append(
+                fmt.form_attr_value(
+                    "term", "Attr", options, t, t, ctx if t else None, escape
+                )
+            )
+        for t, more in itertools.product((None, "ctx"), (None, "more")):
+            prompts.append(fmt.form_attr_presence("term", "Attr", t, more))
+            prompts.append(fmt.form_subsumption("term", "Super", t, more))
+        text = json.dumps([p.to_json() for p in prompts], sort_keys=True)
+        self.assertEqual(
+            hashlib.sha256(text.encode()).hexdigest(),
+            "d50dff6ed57171ba010c1a183357b198a539a6ecfd96f7728c72474e15324a41",
+        )
 
 
 class EscapeHatchInPrompts(unittest.TestCase):
