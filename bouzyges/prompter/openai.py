@@ -1,6 +1,7 @@
 from typing import Callable
 import openai
 import asyncio
+import itertools
 import json
 
 import httpx2
@@ -29,6 +30,26 @@ except ImportError:
     tiktoken = None
 
 
+# A slow server, as a local one often is, gets twice the time after every
+# request that it did not answer in time
+TIMEOUT_ATTEMPTS = 6
+LONGEST_TIMEOUT = 600.0  # Unless a longer one is configured
+
+
+def is_slow_answer(error: BaseException) -> bool:
+    """\
+Did the server take the request and not answer in time?
+"""
+    return isinstance(error, openai.APITimeoutError) and not isinstance(
+        error.__cause__, (httpx2.ConnectTimeout, httpx2.PoolTimeout)
+    )
+
+
+def is_retried_completion(error: BaseException) -> bool:
+    # Slow answers have attempts of their own
+    return is_transient_api_error(error) and not is_slow_answer(error)
+
+
 def is_transient_api_error(error: BaseException) -> bool:
     """\
 Is the error worth waiting out? Running out of credit, bad credentials and
@@ -51,6 +72,9 @@ class OpenAIPrompter(Prompter):
     """\
 A prompter that interfaces with the OpenAI API using.
 """
+
+    # The timeout that a slow server was last answered within
+    _learned_timeout: float = 0
 
     def __init__(
         self,
@@ -265,14 +289,31 @@ A prompter that interfaces with the OpenAI API using.
                 )
             raise PrompterError("Failed to parse the answer")
 
-    @bounded_retry(LLM_RETRIES, is_transient_api_error)
+    @bounded_retry(LLM_RETRIES, is_retried_completion)
     async def _get_completion(self, messages, **kwargs):
-        return await self._client.chat.completions.create(
-            messages=messages,  # type: ignore
-            model=self._model_id,
-            timeout=self._request_timeout or None,
-            **kwargs,
-        )
+        configured = self._request_timeout
+        timeout = configured and max(configured, self._learned_timeout)
+        longest = max(configured, LONGEST_TIMEOUT)
+        for attempt in itertools.count(1):
+            try:
+                completion = await self._client.chat.completions.create(
+                    messages=messages,  # type: ignore
+                    model=self._model_id,
+                    timeout=timeout or None,
+                    **kwargs,
+                )
+            except openai.APITimeoutError as e:
+                last = attempt == TIMEOUT_ATTEMPTS
+                if last or not timeout or not is_slow_answer(e):
+                    raise
+                timeout = min(2 * timeout, longest)
+                self.logger.warning(
+                    f"No answer in time, waiting up to {timeout:g} s"
+                )
+            else:
+                if attempt > 1:
+                    self._learned_timeout = timeout
+                return completion
 
     def report_usage(self) -> None:
         self.logger.info("Reporting usage to the OpenAI API...")

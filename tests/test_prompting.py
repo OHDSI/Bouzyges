@@ -425,6 +425,53 @@ class OpenAIRetryPolicy(unittest.IsolatedAsyncioTestCase):
             await prompter._get_completion(messages=[])
             self.assertEqual(create.call_args.kwargs["timeout"], sent)
 
+    @staticmethod
+    def timeout_error(cause: str = "ReadTimeout"):
+        import httpx2
+        import openai
+
+        request = httpx2.Request("POST", "http://openai.test/")
+        error = openai.APITimeoutError(request=request)
+        error.__cause__ = getattr(httpx2, cause)("slow", request=request)
+        return error
+
+    def sent_timeouts(self, create) -> list:
+        return [call.kwargs["timeout"] for call in create.call_args_list]
+
+    async def test_slow_answers_are_given_longer_each_time(self):
+        prompter, create = await self.make_prompter(
+            *[self.timeout_error() for _ in range(5)], "done", "done"
+        )
+        prompter._request_timeout = 15
+        self.assertEqual(await prompter._get_completion(messages=[]), "done")
+        self.assertEqual(
+            self.sent_timeouts(create), [15, 30, 60, 120, 240, 480]
+        )
+        # The next question starts from what was enough
+        await prompter._get_completion(messages=[])
+        self.assertEqual(self.sent_timeouts(create)[-1], 480)
+
+    async def test_answer_that_never_comes_is_given_up(self):
+        import openai
+
+        prompter, create = await self.make_prompter(
+            *[self.timeout_error() for _ in range(20)]
+        )
+        prompter._request_timeout = 100
+        with self.assertRaises(openai.APITimeoutError):
+            await prompter._get_completion(messages=[])
+        self.assertEqual(
+            self.sent_timeouts(create), [100, 200, 400, 600, 600, 600]
+        )
+
+    async def test_unreachable_server_is_not_given_longer(self):
+        prompter, create = await self.make_prompter(
+            self.timeout_error("ConnectTimeout"), "done"
+        )
+        prompter._request_timeout = 15
+        await prompter._get_completion(messages=[])
+        self.assertEqual(self.sent_timeouts(create), [15, 15])
+
     async def test_out_of_credit_fails_without_retrying(self):
         import openai
 
