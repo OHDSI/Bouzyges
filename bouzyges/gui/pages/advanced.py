@@ -1,0 +1,140 @@
+"""Step: settings that rarely need changing."""
+
+import logging
+import os
+
+from PyQt6 import QtWidgets
+
+from bouzyges.parameters import PARAMS
+from bouzyges.parameters.defaults import DEFAULT_REPEAT_PROMPTS
+
+from ..widgets import PathEdit
+from .base import Problem, StepPage
+
+LOG_LEVELS = {
+    "DEBUG": logging.DEBUG,
+    "INFO": logging.INFO,
+    "WARNING": logging.WARNING,
+    "ERROR": logging.ERROR,
+}
+_NO_LIMIT = 2**31 - 1
+
+
+class AdvancedPage(StepPage):
+    title = "Advanced"
+    intro = "The defaults suit most runs."
+
+    def __init__(self) -> None:
+        super().__init__()
+
+        self.workers = QtWidgets.QSpinBox()
+        self.workers.setRange(1, _NO_LIMIT)
+        self.add_field(
+            "Max concurrent workers",
+            self.workers,
+            "Terms processed at the same time.",
+        )
+
+        # 0 stands for "not set"
+        self.repeats = QtWidgets.QSpinBox()
+        self.repeats.setRange(0, _NO_LIMIT)
+        self.repeats.setSpecialValueText(f"Default ({DEFAULT_REPEAT_PROMPTS})")
+        self.add_field(
+            "Repeat each prompt",
+            self.repeats,
+            "Number of times to ask each question; the most frequent answer "
+            "wins. With 5, asking stops after 3 equal answers.",
+        )
+
+        self.timeout = QtWidgets.QDoubleSpinBox()
+        self.timeout.setRange(0, _NO_LIMIT)
+        self.timeout.setSpecialValueText("No limit")
+        self.timeout.setSuffix(" s")
+        self.add_field(
+            "LLM request timeout", self.timeout, "0 waits indefinitely."
+        )
+
+        self.cache_row = PathEdit(self._choose_cache, "No cache")
+        self.cache_input = self.cache_row.edit
+        self.cache_box = self.add_field(
+            "Prompt cache",
+            self.cache_row,
+            "SQLite file that keeps LLM answers. Empty disables the cache.",
+        )
+
+        self.level_options = QtWidgets.QComboBox()
+        self.level_options.addItems(LOG_LEVELS)
+        self.add_field("Logging level", self.level_options)
+        self.log_to_file = QtWidgets.QCheckBox("Log to file")
+        self.add_field(
+            "",
+            self.log_to_file,
+            "Writes a bouzyges-<time>.log for each run to the output directory.",
+        )
+
+        self.load()
+        self.on(self.workers.valueChanged, self.workers_changed)
+        self.on(self.repeats.valueChanged, self.repeats_changed)
+        self.on(self.timeout.valueChanged, self.timeout_changed)
+        self.on(self.cache_input.textChanged, self.cache_changed)
+        self.on(self.level_options.currentIndexChanged, self.level_changed)
+        self.on(self.log_to_file.toggled, self.log_to_file_changed)
+
+    def _choose_cache(self) -> str:
+        return QtWidgets.QFileDialog.getOpenFileName(
+            self, "Select cache database file"
+        )[0]
+
+    def _load(self) -> None:
+        self.workers.setValue(PARAMS.api.max_concurrent_workers)
+        self.repeats.setValue(PARAMS.api.repeat_prompts or 0)
+        self.timeout.setValue(PARAMS.api.request_timeout)
+        self.cache_input.setText(PARAMS.api.cache_db or "")
+        self.level_options.setCurrentIndex(
+            list(LOG_LEVELS.values()).index(PARAMS.log.logging_level)
+        )
+        self.log_to_file.setChecked(PARAMS.log.log_to_file)
+
+    def workers_changed(self, value: int) -> None:
+        PARAMS.api.max_concurrent_workers = value
+        self.logger.debug(f"Max concurrent workers set to: {value}")
+
+    def repeats_changed(self, value: int) -> None:
+        PARAMS.api.repeat_prompts = value or None
+        self.logger.debug(f"Prompt repetition set to: {value or 'default'}")
+
+    def timeout_changed(self, value: float) -> None:
+        PARAMS.api.request_timeout = value
+        self.logger.debug(f"LLM request timeout set to: {value}")
+
+    def cache_changed(self, text: str) -> None:
+        PARAMS.api.cache_db = text or None
+        self.logger.debug(f"Cache database path changed to: {text or None}")
+
+    def level_changed(self, index: int) -> None:
+        level = list(LOG_LEVELS.values())[index]
+        self.logger.debug(f"Logging level changed to: {level}")
+        PARAMS.log.update(level)
+
+    def log_to_file_changed(self, checked: bool) -> None:
+        PARAMS.log.log_to_file = checked
+        self.logger.debug(f"Logging to file changed to: {checked}")
+
+    def check(self) -> list[Problem]:
+        cache = PARAMS.api.cache_db
+        if cache is None:
+            return []
+        if os.path.isdir(cache):
+            message = f"The prompt cache {cache} is a directory."
+        elif not os.path.isdir(os.path.dirname(cache) or "."):
+            message = (
+                f"The directory of the prompt cache {cache} does not exist."
+            )
+        else:
+            return []
+        return [(self.cache_box, message)]
+
+    def summary(self) -> str:
+        cache = PARAMS.api.cache_db or "no cache"
+        log = ", log file" if PARAMS.log.log_to_file else ""
+        return f"{PARAMS.api.max_concurrent_workers} workers, {cache}{log}"

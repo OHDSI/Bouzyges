@@ -13,7 +13,6 @@ try:
     from PyQt6 import QtWidgets
 
     from bouzyges.gui import BouzygesWindow
-    from bouzyges.gui.widgets import EnvironmentVariableEditor
 except ImportError:  # pragma: no cover
     QtWidgets = None
 
@@ -69,15 +68,10 @@ class GuiEnvironmentTest(EnvironmentTest):
     def test_window_start_reads_the_environment(self):
         self.assert_secrets()
 
-    def test_environment_dialog_keeps_typed_value(self):
-        dialog = EnvironmentVariableEditor(self.window, PARAMS.env)
-        edit = next(
-            e
-            for e in dialog.findChildren(QtWidgets.QLineEdit)
-            if e.text() == "key-from-env"
-        )
+    def test_credential_field_keeps_typed_value(self):
+        edit = self.window.model.credentials["AZURE_API_KEY"]
+        self.assertEqual(edit.text(), "key-from-env")
         edit.setText("typed")
-        dialog.save()
         PARAMS.update(PARAMS.model_dump())
         self.assertEqual(PARAMS.env.AZURE_API_KEY, "typed")
 

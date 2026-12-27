@@ -97,7 +97,7 @@ uv tool install ".[gui]"   # the same, as a uv tool
 
 ## SNOMED CT
 
-Bouzyges gets SNOMED CT from a terminology server over REST, or reads an RF2 release itself. Three schemas are supported, chosen with `snomed_api_schema` in the config file or the "Schema" box in the GUI:
+Bouzyges gets SNOMED CT from a terminology server over REST, or reads an RF2 release itself. Three schemas are supported, chosen with `snomed_api_schema` in the config file or the "Schema" box on the "SNOMED source" step of the GUI:
 
 - `snowstorm` (default endpoint `http://localhost:8080/`)
 - `hermes` (default endpoint `http://127.0.0.1:8090/`)
@@ -155,7 +155,7 @@ Four settings in the `api` section of the config file, also in the GUI:
 Bouzyges relies on outputting LLM prompts and parsing their input; currently, three options are supported:
 
 - Manual input: the user is prompted to input the desired LLM prompt and is expected to provide the input manually. This can be used to debug the script or test different LLMs interactively.
-- [OpenAI](https://platform.openai.com/docs/api-reference/introduction): to use this API, you will need to ensure that a valid `OPENAI_API_KEY` is set either as environment variable or (recommended) in `env` file (see below). You can also set environment variables in Bouzyges GUI.
+- [OpenAI](https://platform.openai.com/docs/api-reference/introduction): to use this API, you will need to ensure that a valid `OPENAI_API_KEY` is set either as environment variable or (recommended) in `env` file (see below). The GUI also takes the key on its "Language model" step.
 - Azure: [Azure OpenAI](https://platform.openai.com/docs/libraries/azure-openai-libraries) API is also supported. To use this API, you will need to provide the API information either an by explicitly setting environment variables or (preferred way) inside `.env` file.
 
 
@@ -163,7 +163,7 @@ Bouzyges relies on outputting LLM prompts and parsing their input; currently, th
 It is possible to implement additional API interfaces (e.g. to locally available models) by inheriting from `PromptFormat` class to generate prompts in the correct format and inheriting from `Prompter` to provide interface to send prompts to the LLM.
 
 ## `.env` file
-To avoid accidental exposure of API keys, we strongly recommend using [an `.env` file](https://hexdocs.pm/dotenvy/dotenv-file-format.html) to manage environment variables. Bouzyges will try to automatically load the `.env` file in the working directory using the [python-dotenv](https://pypi.org/project/python-dotenv/) library. You can also manully paste API keys in Bouzyges interface in `Edit > Override environment variables` menu.
+To avoid accidental exposure of API keys, we strongly recommend using [an `.env` file](https://hexdocs.pm/dotenvy/dotenv-file-format.html) to manage environment variables. Bouzyges will try to automatically load the `.env` file in the working directory using the [python-dotenv](https://pypi.org/project/python-dotenv/) library. In the GUI you can also enter the keys on the "Language model" step; they are kept until you close it.
 
 Example content of the `.env` file:
 ```bash
@@ -202,6 +202,22 @@ uv run bouzyges --print-config > run.yaml      # a config with every default
 - `2` if the command line, the `--env` file or the config file is wrong.
 
 An unreachable SNOMED server is retried indefinitely, so such a run does not exit by itself.
+
+## Graphical interface
+
+The window walks through a run in seven steps, listed on the left:
+
+1. SNOMED source
+2. Editorial Guide
+3. Language model, with the API keys
+4. Input
+5. Output
+6. Advanced: concurrency, prompt repetition, timeout, cache and logging
+7. Review and run, with the progress and the log
+
+Move with "Next" and "Back", or choose any step in the list. A step is marked with "!" while something in it would stop a run; the reason is shown under the field and on the last step, and "Run" stays disabled until it is fixed. A tick marks a step you have seen that has nothing wrong. The marks check the settings only, not whether a server answers.
+
+The GUI offers the OpenAI and Azure prompters. Manual input (the `human` prompter) asks on the command line, so it needs `--headless`; a configuration that names it loads with a warning, and can not run until you choose another prompter.
 
 ## Configuration file
 

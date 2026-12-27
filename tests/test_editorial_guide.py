@@ -608,20 +608,20 @@ class TestGuideOptions(SettingsCase):
         self.addCleanup(loop.close)
         window = BouzygesWindow(loop)
         self.addCleanup(window.deleteLater)
-        self.assertTrue(window.guide_checkbox.isChecked())
+        self.assertTrue(window.guide.enabled.isChecked())
 
-        compress = window.guide_compress_checkbox
+        compress = window.guide.compress
         self.assertTrue(compress.isEnabled())
         self.assertFalse(compress.isChecked())
         compress.setChecked(True)
         self.assertTrue(PARAMS.api.editorial_guide_compress)
 
-        window.guide_checkbox.setChecked(False)
+        window.guide.enabled.setChecked(False)
         self.assertFalse(compress.isEnabled())
-        window.guide_tag_input.setText(" 2026-11-02 ")
+        window.guide.tag_input.setText(" 2026-11-02 ")
         self.assertFalse(PARAMS.api.editorial_guide)
         self.assertEqual(PARAMS.api.editorial_guide_tag, "2026-11-02")
-        window.guide_tag_input.setText("")
+        window.guide.tag_input.setText("")
         self.assertIsNone(PARAMS.api.editorial_guide_tag)
 
         self.addCleanup(
@@ -630,22 +630,22 @@ class TestGuideOptions(SettingsCase):
             "editorial_guide_dir",
             PARAMS.api.editorial_guide_dir,
         )
-        window.guide_dir_input.setText(" elsewhere ")
+        window.guide.dir_input.setText(" elsewhere ")
         self.assertEqual(PARAMS.api.editorial_guide_dir, "elsewhere")
         with mock.patch.object(
             QtWidgets.QFileDialog, "getExistingDirectory", return_value=""
         ):
-            window.select_guide_dir()
+            window.guide.dir_row.select()
         self.assertEqual(PARAMS.api.editorial_guide_dir, "elsewhere")
-        window.guide_dir_input.setText("")
+        window.guide.dir_input.setText("")
         self.assertIsNone(PARAMS.api.editorial_guide_dir)
 
         # A loaded configuration is shown
         PARAMS.api.editorial_guide = True
         PARAMS.api.editorial_guide_tag = "draft"
-        window.reset_ui()
-        self.assertTrue(window.guide_checkbox.isChecked())
-        self.assertEqual(window.guide_tag_input.text(), "draft")
+        window.load_pages()
+        self.assertTrue(window.guide.enabled.isChecked())
+        self.assertEqual(window.guide.tag_input.text(), "draft")
 
 
 if __name__ == "__main__":
