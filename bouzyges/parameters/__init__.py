@@ -1,8 +1,10 @@
 import json
 import os
+from typing import Literal
 
 import pydantic
 import yaml
+from pydantic.json_schema import SkipJsonSchema
 
 from bouzyges.parameters.defaults import (
     DEFAULT_MODEL,
@@ -18,29 +20,44 @@ from bouzyges.utils.types import (
 )
 
 
-class ProfilingParameters(pydantic.BaseModel):
+class ConfigModel(pydantic.BaseModel):
+    """\
+A part of the run configuration. Settings may be omitted, unknown ones are
+rejected, and the docstring of a field is its documentation.
+"""
+
+    model_config = pydantic.ConfigDict(
+        extra="forbid", use_attribute_docstrings=True
+    )
+
+
+class ProfilingParameters(ConfigModel):
     """\
 Parameters to control profiling of the program.
 """
 
-    enabled: bool
-    stop_profiling_after_seconds: int | None
+    enabled: bool = False
+    """Profile the run and write the results to stats.prof"""
+    stop_profiling_after_seconds: int | None = None
+    """Stop a profiled run after this many seconds, null to let it finish"""
 
 
-class LoggingParameters(pydantic.BaseModel):
+class LoggingParameters(ConfigModel):
     """\
 Parameters to control logging.
 """
 
-    log_to_file: bool
-    logging_level: int
+    log_to_file: bool = True
+    """Also write the log of each run to a file in `out_dir`"""
+    logging_level: Literal[10, 20, 30, 40] = 10
+    """10 for DEBUG, 20 for INFO, 30 for WARNING, 40 for ERROR"""
 
     def update(self, level):
         self.logging_level = level
         LOGGER.setLevel(level=self.logging_level)
 
 
-class APIParameters(pydantic.BaseModel):
+class APIParameters(ConfigModel):
     """\
 Parameters to control the interface to the SNOMED server, cache and LLMs.
 
@@ -50,31 +67,44 @@ there is no server: `snomed_url` is the path to an RF2 Snapshot directory. Confi
 from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
 """
 
-    model_config = pydantic.ConfigDict(extra="forbid")
-
-    prompter: PrompterOption
-    repeat_prompts: int | None
-    snomed_url: Url
-    snomed_api_schema: SnomedSchemaOption
-    llm_model_id: str
-    # OpenAI-compatible server for the "openai" prompter. If unset, the client
-    # falls back to `OPENAI_BASE_URL`, then to the OpenAI API
+    prompter: PrompterOption = "openai"
+    """LLM interface to use"""
+    repeat_prompts: int | None = pydantic.Field(None, ge=1)
+    """Times to ask each question, null for the default of 3"""
+    snomed_url: Url = DEFAULT_SNOMED_URLS["snowstorm"]
+    """\
+URL of the SNOMED server, or the RF2 Snapshot directory for "rf2". If omitted,
+the default of `snomed_api_schema` is used: "http://localhost:8080/" for
+snowstorm, "http://127.0.0.1:8090/" for hermes; rf2 has none.
+"""
+    snomed_api_schema: SnomedSchemaOption = "snowstorm"
+    """Kind of the SNOMED backend"""
+    llm_model_id: str = DEFAULT_MODEL
+    """Model, or Azure deployment, to ask"""
     openai_endpoint: Url | None = None
-    cache_db: str | None
-    max_concurrent_workers: int
-    # Seconds to wait for a single LLM completion, 0 to wait indefinitely
+    """\
+OpenAI-compatible server for the "openai" prompter. If unset, the client
+falls back to `OPENAI_BASE_URL`, then to the OpenAI API
+"""
+    cache_db: str | None = "prompt_cache.db"
+    """SQLite file that caches LLM answers, null to disable"""
+    max_concurrent_workers: int = pydantic.Field(8, ge=1)
+    """Number of terms processed at the same time"""
     request_timeout: float = pydantic.Field(DEFAULT_REQUEST_TIMEOUT, ge=0)
-    # NOTE: Hidden from the GUI: build attribute suggestions from routes of
-    # upstream Hermes only, assuming `/mrcm-domain-attributes` not YET exists
+    """Seconds to wait for a single LLM completion, 0 to wait indefinitely"""
     hermes_upstream_only: bool = False
-    # Give the LLM the Editorial Guide definition of the attribute asked about
+    """\
+NOTE: Hidden from the GUI: build attribute suggestions from routes of
+upstream Hermes only, assuming `/mrcm-domain-attributes` not YET exists
+"""
     editorial_guide: bool = True
-    # Guide tag to use instead of the one matching the SNOMED release
+    """Give the LLM the Editorial Guide definition of the attribute asked about"""
     editorial_guide_tag: str | None = None
-    # Have the LLM distil the definition from the whole section of the guide
+    """Guide tag to use instead of the one matching the SNOMED release"""
     editorial_guide_compress: bool = False
-    # Directory for downloaded guide editions, if not the default one
+    """Have the LLM distil the definition from the whole section of the guide"""
     editorial_guide_dir: str | None = None
+    """Directory for downloaded guide editions, if not the default one"""
 
     @pydantic.model_validator(mode="before")
     @classmethod
@@ -90,6 +120,12 @@ from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
                     "re-create the config file."
                 )
         return data
+
+    @pydantic.model_validator(mode="after")
+    def default_url_of_schema(self):
+        if "snomed_url" not in self.model_fields_set:
+            self.snomed_url = DEFAULT_SNOMED_URLS[self.snomed_api_schema]
+        return self
 
 
 class EnvironmentParameters(pydantic.BaseModel):
@@ -111,15 +147,37 @@ value, so nothing entered by the user is lost.
                 setattr(self, env, env_value)
 
 
-class IOParameters(pydantic.BaseModel):
+class IOParameters(ConfigModel):
     """\
 Parameters for reading and writing CSV file data.
 """
 
     file: str
-    sep: str
-    quotechar: str
-    quoting: int
+    """Path of the file"""
+    sep: Literal[",", ";", "Tab"] = "Tab"
+    """CSV separator"""
+    quotechar: str = '"'
+    """CSV quote character"""
+    quoting: Literal[0, 1, 2, 3] = 0
+    """CSV quoting: 0 minimal, 1 all, 2 non-numeric, 3 none"""
+
+
+class InputParameters(IOParameters):
+    """\
+Parameters for reading the input terms.
+"""
+
+    file: str = "Test.csv"
+    """CSV file with the terms to process"""
+
+
+class OutputParameters(IOParameters):
+    """\
+Parameters for writing the results. The CSV options have no effect on JSON.
+"""
+
+    file: str = "bouzyges_output.json"
+    """Name of the output file, relative to `out_dir`"""
 
 
 def read_config(file: str) -> dict:
@@ -134,26 +192,50 @@ version.
         data = json.loads(text)
     except json.JSONDecodeError:
         data = yaml.safe_load(text)
+    if data is None:
+        # Nothing but comments: all defaults
+        return {}
     if not isinstance(data, dict) or not all(isinstance(k, str) for k in data):
         raise ValueError("A config file must be a mapping of setting names")
+    if "env" in data:
+        raise ValueError(
+            "Secrets come from the environment or .env, not the config file"
+        )
     return data
 
 
-class RunParameters(pydantic.BaseModel):
+class RunParameters(ConfigModel):
     """\
 Parameters for the run of the program.
 """
 
-    api: APIParameters
-    env: EnvironmentParameters = pydantic.Field(
+    api: APIParameters = pydantic.Field(default_factory=APIParameters)
+    """SNOMED server, LLM and prompt cache"""
+    env: SkipJsonSchema[EnvironmentParameters] = pydantic.Field(
         exclude=True, default_factory=EnvironmentParameters
     )
-    log: LoggingParameters
-    prof: ProfilingParameters
-    read: IOParameters
-    write: IOParameters
-    format: OutFormat
+    log: LoggingParameters = pydantic.Field(default_factory=LoggingParameters)
+    """Logging"""
+    prof: ProfilingParameters = pydantic.Field(
+        default_factory=ProfilingParameters
+    )
+    """Profiling, for developers"""
+    read: InputParameters = pydantic.Field(default_factory=InputParameters)
+    """Input"""
+    write: OutputParameters = pydantic.Field(default_factory=OutputParameters)
+    """Output"""
+    format: OutFormat = "JSON"
+    """Output format"""
     out_dir: str = pydantic.Field(default_factory=os.getcwd)
+    """Output directory, by default the current working directory"""
+
+    @pydantic.model_validator(mode="before")
+    @classmethod
+    def drop_empty_sections(cls, data):
+        # A section whose settings are all commented out parses as null
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if v is not None}
+        return data
 
     @classmethod
     def from_file(cls, file: str) -> RunParameters:
@@ -178,31 +260,4 @@ Parameters for the run of the program.
 
 
 # Default
-PARAMS = RunParameters.model_validate(
-    {
-        "api": {
-            "prompter": "openai",
-            "repeat_prompts": None,
-            "snomed_url": DEFAULT_SNOMED_URLS["snowstorm"],
-            "snomed_api_schema": "snowstorm",
-            "llm_model_id": DEFAULT_MODEL,
-            "cache_db": "prompt_cache.db",
-            "max_concurrent_workers": 8,
-        },
-        "log": {"log_to_file": True, "logging_level": 10},
-        "prof": {"enabled": False, "stop_profiling_after_seconds": None},
-        "read": {
-            "file": "Test.csv",
-            "sep": "Tab",
-            "quotechar": '"',
-            "quoting": 0,
-        },
-        "write": {
-            "file": "bouzyges_output.json",
-            "sep": "Tab",
-            "quotechar": '"',
-            "quoting": 0,
-        },
-        "format": "JSON",
-    }
-)
+PARAMS = RunParameters()

@@ -1,0 +1,326 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "APIParameters": {
+      "additionalProperties": false,
+      "description": "Parameters to control the interface to the SNOMED server, cache and LLMs.\n\n`snomed_api_schema` selects the SNOMED server API dialect (\"snowstorm\" or \"hermes\")\nand `snomed_url` is the endpoint of the server speaking that dialect. With \"rf2\"\nthere is no server: `snomed_url` is the path to an RF2 Snapshot directory. Config files\nfrom before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.",
+      "properties": {
+        "prompter": {
+          "default": "openai",
+          "description": "LLM interface to use",
+          "enum": [
+            "human",
+            "openai",
+            "azure"
+          ],
+          "title": "Prompter",
+          "type": "string"
+        },
+        "repeat_prompts": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Times to ask each question, null for the default of 3",
+          "title": "Repeat Prompts"
+        },
+        "snomed_url": {
+          "default": "http://localhost:8080/",
+          "description": "URL of the SNOMED server, or the RF2 Snapshot directory for \"rf2\". If omitted,\nthe default of `snomed_api_schema` is used: \"http://localhost:8080/\" for\nsnowstorm, \"http://127.0.0.1:8090/\" for hermes; rf2 has none.",
+          "title": "Snomed Url",
+          "type": "string"
+        },
+        "snomed_api_schema": {
+          "default": "snowstorm",
+          "description": "Kind of the SNOMED backend",
+          "enum": [
+            "snowstorm",
+            "hermes",
+            "rf2"
+          ],
+          "title": "Snomed Api Schema",
+          "type": "string"
+        },
+        "llm_model_id": {
+          "default": "gpt-4o-mini",
+          "description": "Model, or Azure deployment, to ask",
+          "title": "Llm Model Id",
+          "type": "string"
+        },
+        "openai_endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "OpenAI-compatible server for the \"openai\" prompter. If unset, the client\nfalls back to `OPENAI_BASE_URL`, then to the OpenAI API",
+          "title": "Openai Endpoint"
+        },
+        "cache_db": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "prompt_cache.db",
+          "description": "SQLite file that caches LLM answers, null to disable",
+          "title": "Cache Db"
+        },
+        "max_concurrent_workers": {
+          "default": 8,
+          "description": "Number of terms processed at the same time",
+          "minimum": 1,
+          "title": "Max Concurrent Workers",
+          "type": "integer"
+        },
+        "request_timeout": {
+          "default": 15,
+          "description": "Seconds to wait for a single LLM completion, 0 to wait indefinitely",
+          "minimum": 0,
+          "title": "Request Timeout",
+          "type": "number"
+        },
+        "hermes_upstream_only": {
+          "default": false,
+          "description": "NOTE: Hidden from the GUI: build attribute suggestions from routes of\nupstream Hermes only, assuming `/mrcm-domain-attributes` not YET exists",
+          "title": "Hermes Upstream Only",
+          "type": "boolean"
+        },
+        "editorial_guide": {
+          "default": true,
+          "description": "Give the LLM the Editorial Guide definition of the attribute asked about",
+          "title": "Editorial Guide",
+          "type": "boolean"
+        },
+        "editorial_guide_tag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Guide tag to use instead of the one matching the SNOMED release",
+          "title": "Editorial Guide Tag"
+        },
+        "editorial_guide_compress": {
+          "default": false,
+          "description": "Have the LLM distil the definition from the whole section of the guide",
+          "title": "Editorial Guide Compress",
+          "type": "boolean"
+        },
+        "editorial_guide_dir": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Directory for downloaded guide editions, if not the default one",
+          "title": "Editorial Guide Dir"
+        }
+      },
+      "title": "APIParameters",
+      "type": "object"
+    },
+    "InputParameters": {
+      "additionalProperties": false,
+      "description": "Parameters for reading the input terms.",
+      "properties": {
+        "file": {
+          "default": "Test.csv",
+          "description": "CSV file with the terms to process",
+          "title": "File",
+          "type": "string"
+        },
+        "sep": {
+          "default": "Tab",
+          "description": "CSV separator",
+          "enum": [
+            ",",
+            ";",
+            "Tab"
+          ],
+          "title": "Sep",
+          "type": "string"
+        },
+        "quotechar": {
+          "default": "\"",
+          "description": "CSV quote character",
+          "title": "Quotechar",
+          "type": "string"
+        },
+        "quoting": {
+          "default": 0,
+          "description": "CSV quoting: 0 minimal, 1 all, 2 non-numeric, 3 none",
+          "enum": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "title": "Quoting",
+          "type": "integer"
+        }
+      },
+      "title": "InputParameters",
+      "type": "object"
+    },
+    "LoggingParameters": {
+      "additionalProperties": false,
+      "description": "Parameters to control logging.",
+      "properties": {
+        "log_to_file": {
+          "default": true,
+          "description": "Also write the log of each run to a file in `out_dir`",
+          "title": "Log To File",
+          "type": "boolean"
+        },
+        "logging_level": {
+          "default": 10,
+          "description": "10 for DEBUG, 20 for INFO, 30 for WARNING, 40 for ERROR",
+          "enum": [
+            10,
+            20,
+            30,
+            40
+          ],
+          "title": "Logging Level",
+          "type": "integer"
+        }
+      },
+      "title": "LoggingParameters",
+      "type": "object"
+    },
+    "OutputParameters": {
+      "additionalProperties": false,
+      "description": "Parameters for writing the results. The CSV options have no effect on JSON.",
+      "properties": {
+        "file": {
+          "default": "bouzyges_output.json",
+          "description": "Name of the output file, relative to `out_dir`",
+          "title": "File",
+          "type": "string"
+        },
+        "sep": {
+          "default": "Tab",
+          "description": "CSV separator",
+          "enum": [
+            ",",
+            ";",
+            "Tab"
+          ],
+          "title": "Sep",
+          "type": "string"
+        },
+        "quotechar": {
+          "default": "\"",
+          "description": "CSV quote character",
+          "title": "Quotechar",
+          "type": "string"
+        },
+        "quoting": {
+          "default": 0,
+          "description": "CSV quoting: 0 minimal, 1 all, 2 non-numeric, 3 none",
+          "enum": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "title": "Quoting",
+          "type": "integer"
+        }
+      },
+      "title": "OutputParameters",
+      "type": "object"
+    },
+    "ProfilingParameters": {
+      "additionalProperties": false,
+      "description": "Parameters to control profiling of the program.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Profile the run and write the results to stats.prof",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "stop_profiling_after_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stop a profiled run after this many seconds, null to let it finish",
+          "title": "Stop Profiling After Seconds"
+        }
+      },
+      "title": "ProfilingParameters",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Parameters for the run of the program.",
+  "properties": {
+    "api": {
+      "$ref": "#/$defs/APIParameters",
+      "description": "SNOMED server, LLM and prompt cache"
+    },
+    "log": {
+      "$ref": "#/$defs/LoggingParameters",
+      "description": "Logging"
+    },
+    "prof": {
+      "$ref": "#/$defs/ProfilingParameters",
+      "description": "Profiling, for developers"
+    },
+    "read": {
+      "$ref": "#/$defs/InputParameters",
+      "description": "Input"
+    },
+    "write": {
+      "$ref": "#/$defs/OutputParameters",
+      "description": "Output"
+    },
+    "format": {
+      "default": "JSON",
+      "description": "Output format",
+      "enum": [
+        "SCG",
+        "CRS",
+        "JSON"
+      ],
+      "title": "Format",
+      "type": "string"
+    },
+    "out_dir": {
+      "description": "Output directory, by default the current working directory",
+      "title": "Out Dir",
+      "type": "string"
+    }
+  },
+  "title": "RunParameters",
+  "type": "object"
+}

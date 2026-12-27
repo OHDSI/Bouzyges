@@ -14,4 +14,4 @@ FORMATTER = logging.Formatter(
 )
 _stdout_handler.setFormatter(FORMATTER)
 LOGGER.addHandler(_stdout_handler)
-LOGGER.info("Logging configured")
+LOGGER.debug("Logging configured")

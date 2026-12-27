@@ -1,13 +1,19 @@
 """Run configuration files."""
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import pydantic
 import yaml
 
 from bouzyges.parameters import PARAMS, RunParameters
+from bouzyges.parameters.defaults import DEFAULT_SNOMED_URLS
+from bouzyges.parameters.schema import SCHEMA_PATH, schema_text
+from bouzyges.parameters.template import config_template
 
 
 class ConfigFileTest(unittest.TestCase):
@@ -43,3 +49,66 @@ class ConfigFileTest(unittest.TestCase):
         for text in ("- 1\n", "just text\n", "1: 2\n"):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 RunParameters.from_file(self.write("bad.yaml", text))
+
+    def test_omitted_settings_take_defaults(self):
+        for text in ("", "# nothing\n", "api:\n  # prompter: azure\n"):
+            with self.subTest(text=text):
+                params = RunParameters.from_file(self.write("a.yaml", text))
+                self.assertEqual(
+                    params.model_dump(), RunParameters().model_dump()
+                )
+        params = RunParameters.from_file(
+            self.write("b.yaml", "write:\n  sep: ','\n")
+        )
+        self.assertEqual(params.write.file, "bouzyges_output.json")
+        self.assertEqual(params.write.sep, ",")
+
+    def test_omitted_url_follows_the_schema(self):
+        for schema, url in DEFAULT_SNOMED_URLS.items():
+            path = self.write("a.yaml", f"api:\n  snomed_api_schema: {schema}")
+            self.assertEqual(RunParameters.from_file(path).api.snomed_url, url)
+
+    def test_mistakes_fail(self):
+        for text in (
+            "apy: {}\n",
+            "api:\n  modle: x\n",
+            "log:\n  logging_level: 15\n",
+            "api:\n  max_concurrent_workers: 0\n",
+        ):
+            with (
+                self.subTest(text=text),
+                self.assertRaises(pydantic.ValidationError),
+            ):
+                RunParameters.from_file(self.write("a.yaml", text))
+        with self.assertRaisesRegex(ValueError, "Secrets"):
+            RunParameters.from_file(self.write("a.yaml", "env: {}\n"))
+
+
+class DocumentationTest(unittest.TestCase):
+    def test_committed_schema_matches_the_models(self):
+        self.assertEqual(
+            SCHEMA_PATH.read_text(encoding="utf-8"),
+            schema_text(),
+            "Run `python -m bouzyges.parameters.schema` and commit the result",
+        )
+
+    def test_template_holds_every_default(self):
+        expected = RunParameters().model_dump()
+        del expected["out_dir"]
+        self.assertEqual(yaml.safe_load(config_template()), expected)
+
+    def test_every_setting_is_described(self):
+        schema = RunParameters.model_json_schema()
+        for model in [schema, *schema["$defs"].values()]:
+            for name, field in model["properties"].items():
+                self.assertIn("description", field, name)
+
+    def test_print_config_writes_only_the_config(self):
+        output = subprocess.run(
+            [sys.executable, "-m", "bouzyges", "--print-config"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        ).stdout
+        self.assertEqual(output, config_template())
