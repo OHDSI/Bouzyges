@@ -284,7 +284,8 @@ the objects they write to.
             "Select cache database file",
         )
         if file[0]:  # empty if the dialog was cancelled
-            PARAMS.api.cache_db = file[0]
+            # The field writes the setting
+            self.cache_db_input.setText(file[0])
 
     @qasync.asyncSlot()
     async def spin_bouzyges(self) -> None:
@@ -466,15 +467,15 @@ the objects they write to.
             "Prompt cache path (set to empty to disable):"
         )
         sqlite_subtitle.setStyleSheet("font-weight: bold;")
-        sqlite_db_file = QtWidgets.QLineEdit()
-        sqlite_db_file.setPlaceholderText("None")
-        sqlite_db_file.setText(PARAMS.api.cache_db)
-        sqlite_db_file.textChanged.connect(self.cache_db_changed)
+        self.cache_db_input = QtWidgets.QLineEdit()
+        self.cache_db_input.setPlaceholderText("None")
+        self.cache_db_input.setText(PARAMS.api.cache_db)
+        self.cache_db_input.textChanged.connect(self.cache_db_changed)
         sqlite_select = QtWidgets.QPushButton("Select")
         sqlite_select.clicked.connect(self.select_cache_db)
         sqlite_layout.addWidget(sqlite_subtitle)
         sqlite_selector_layout = QtWidgets.QHBoxLayout()
-        sqlite_selector_layout.addWidget(sqlite_db_file)
+        sqlite_selector_layout.addWidget(self.cache_db_input)
         sqlite_selector_layout.addWidget(sqlite_select)
         sqlite_layout.addLayout(sqlite_selector_layout)
 

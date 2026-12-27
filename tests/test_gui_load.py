@@ -108,3 +108,13 @@ class LoadConfigTest(unittest.TestCase):
         self.assertEqual(PARAMS.read.file, "loaded.tsv")
         self.assertEqual(PARAMS.api.cache_db, "loaded.db")
         self.assertEqual(self.window.input_file.text(), "loaded.tsv")
+
+    def test_selected_cache_database_is_shown(self):
+        with mock.patch.object(
+            QtWidgets.QFileDialog,
+            "getOpenFileName",
+            return_value=("chosen.db", ""),
+        ):
+            self.window.select_cache_db()
+        self.assertEqual(PARAMS.api.cache_db, "chosen.db")
+        self.assertIn("chosen.db", self.shown())
