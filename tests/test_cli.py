@@ -246,7 +246,11 @@ class HeadlessRunTest(CliTestCase):
         return self.run_cli("--headless", "--config", "run.yaml", *args, **env)
 
     def logs(self) -> list[Path]:
-        return list(self.directory.glob("bouzyges-*.log"))
+        return list(self.directory.glob("*/bouzyges-*.log"))
+
+    def in_run_directory(self, name: str) -> Path:
+        [path] = self.directory.glob(f"*/{name}")
+        return path
 
     def test_run(self):
         self.write(".env", "OPENAI_API_KEY=from-default-file\n")
@@ -254,10 +258,18 @@ class HeadlessRunTest(CliTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("QT: []", result.stderr)
         self.assertIn("Run: 1/1", result.stderr)
-        self.assertIn("Sore bellows", (self.directory / "out.json").read_text())
+        self.assertIn(
+            "Sore bellows", self.in_run_directory("out.json").read_text()
+        )
         self.assertEqual(set(FakeLLM.keys), {"Bearer from-default-file"})
         [log] = self.logs()
         self.assertIn("Run: 1/1", log.read_text())
+        self.assertEqual(log.parent, self.in_run_directory("out.json").parent)
+
+        # The next run writes to a directory of its own
+        self.assertEqual(self.headless().returncode, 0)
+        self.assertEqual(len(self.logs()), 2)
+        self.assertEqual(len({log.parent for log in self.logs()}), 2)
 
     def test_env_file_replaces_the_default_one(self):
         self.write(".env", "OPENAI_API_KEY=from-default-file\n")
@@ -314,7 +326,7 @@ class HeadlessRunTest(CliTestCase):
         result = self.headless(OPENAI_API_KEY="key")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("The run failed", result.stderr)
-        output = json.loads((self.directory / "out.json").read_text())
+        output = json.loads(self.in_run_directory("out.json").read_text())
         self.assertEqual(output["items"], [])
         [failed] = output["failed"]
         self.assertEqual(failed["term"], "Sore bellows")
@@ -336,7 +348,7 @@ class HeadlessRunTest(CliTestCase):
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("1 of 3 terms failed", result.stderr)
                 self.assertIn("Run: 3/3", result.stderr)
-                output = (self.directory / f"{format_}.out").read_text()
+                output = self.in_run_directory(f"{format_}.out").read_text()
                 if format_ == "JSON":
                     data = json.loads(output)
                     self.assertEqual(
@@ -348,7 +360,7 @@ class HeadlessRunTest(CliTestCase):
                 else:
                     self.assertNotIn("Broken", output)
                     header, failed = (
-                        (self.directory / f"{format_}.failed.out")
+                        self.in_run_directory(f"{format_}.failed.out")
                         .read_text()
                         .splitlines()
                     )
@@ -362,7 +374,7 @@ class HeadlessRunTest(CliTestCase):
         return result
 
     def failed_terms(self) -> list:
-        output = json.loads((self.directory / "out.json").read_text())
+        output = json.loads(self.in_run_directory("out.json").read_text())
         return output["failed"]
 
     def test_run_stops_if_the_server_check_fails_too(self):
@@ -412,7 +424,7 @@ class HeadlessRunTest(CliTestCase):
 
     def test_unwritable_output_stops_the_run(self):
         self.write_terms("Sore bellows", "Sore wing")
-        self.config["write"]["file"] = "absent/out.json"
+        self.config["write"]["file"] = "x" * 300  # no file system takes it
         result = self.headless(OPENAI_API_KEY="key")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Run aborted: Could not write", result.stderr)

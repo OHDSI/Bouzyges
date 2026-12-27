@@ -8,6 +8,7 @@ import qasync
 from PyQt6 import QtCore, QtWidgets
 
 from bouzyges.core import Bouzyges
+from bouzyges.file_io import create_run_directory
 from bouzyges.parameters import PARAMS
 from bouzyges.utils.logger import run_log_file
 
@@ -126,8 +127,10 @@ class ReviewPage(StepPage):
         self._set_running(True)
         outcome = "Error occurred"
         try:
-            with run_log_file(PARAMS.log.log_to_file, PARAMS.out_dir):
-                self._job = asyncio.ensure_future(self._run_job())
+            run_dir = create_run_directory(PARAMS.out_dir)
+            with run_log_file(PARAMS.log.log_to_file, run_dir):
+                self.logger.info(f"Run directory: {run_dir}")
+                self._job = asyncio.ensure_future(self._run_job(run_dir))
                 try:
                     # Results of the terms done are written either way
                     outcome = (
@@ -142,7 +145,7 @@ class ReviewPage(StepPage):
                 except Exception:
                     self.logger.exception("Could not complete the run")
         except OSError:
-            self.logger.exception("Could not write the log file")
+            self.logger.exception("Could not write to the output directory")
         finally:
             if self._stopping:
                 outcome = "Stopped. Results already written are kept"
@@ -152,10 +155,10 @@ class ReviewPage(StepPage):
             self.outcome = outcome
             self._set_running(False)
 
-    async def _run_job(self) -> bool:
+    async def _run_job(self, run_dir: str) -> bool:
         self._start_stage("Preparation")
         bouzyges = await Bouzyges.prepare(
-            progress_callback=self.update_progress
+            progress_callback=self.update_progress, run_dir=run_dir
         )
         self._start_stage("Run")
         return await bouzyges.run(progress_callback=self.update_progress)

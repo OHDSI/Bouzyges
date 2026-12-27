@@ -209,7 +209,7 @@
       "properties": {
         "log_to_file": {
           "default": true,
-          "description": "Also write the log of each run to a file in `out_dir`",
+          "description": "Also write the log of each run to a file in its directory",
           "title": "Log To File",
           "type": "boolean"
         },
@@ -235,7 +235,7 @@
       "properties": {
         "file": {
           "default": "bouzyges_output.json",
-          "description": "Name of the output file, relative to `out_dir`",
+          "description": "Name of the output file in the directory of the run, not a path",
           "title": "File",
           "type": "string"
         },
@@ -471,7 +471,7 @@
       "type": "string"
     },
     "out_dir": {
-      "description": "Output directory, by default the current working directory",
+      "description": "Where each run makes a directory of its own for what it writes, by default the\ncurrent working directory",
       "title": "Out Dir",
       "type": "string"
     }

@@ -211,7 +211,7 @@ A term that gets no result, after retries, is recorded as failed and the run goe
 - `JSON`: in the output file, in a `failed` list beside `items`, each entry with `term`, `metadata` and `error`;
 - `SCG` and `CRS`: in a table next to the output, named like it with `.failed` before the extension (`out.csv` gives `out.failed.csv`), with the columns `vocab`, `code`, `term` and `error`.
 
-Like results, failures are appended to what the files already hold.
+Each run, headless or not, makes a directory of its own in `out_dir`, named like `brave-otter-20261227`, and writes everything about the run there: the log, the results and the failed terms. Only the prompt cache and the Editorial Guide downloads live elsewhere.
 
 Before any term is processed, the SNOMED server and the LLM API (by listing its models) are checked. These checks try only twice, so a wrong endpoint or a rejected key ends the run within seconds. A server that accepts the connection has 60 s to answer each try. A server that answers `503`, as one still loading a model does, is waited for up to 5 minutes.
 
@@ -298,10 +298,10 @@ The input file name, and the CSV options passed to the `pandas.read_csv` functio
 Each distinct row, by `vocab`, `code`, `term` and the other columns, is processed on its own, even if rows share a term. Exact duplicates are processed once, with a warning.
 
 ### `write`
-The output file name, relative to `out_dir`, and the CSV options passed to the `DataFrame.to_csv` method. If JSON format is chosen for output, options will be ignored.
+The name of the output file in the directory of the run (a path is rejected), and the CSV options passed to the `DataFrame.to_csv` method. If JSON format is chosen for output, options will be ignored.
 
 ### `format` and `out_dir`
-`format` can be either "JSON", "CRS" or "SCG". "JSON" option is recommended.
+`format` can be either "JSON", "CRS" or "SCG". "JSON" option is recommended. `out_dir` has to exist; each run makes its [own directory](#usage) in it.
 
 
 # License

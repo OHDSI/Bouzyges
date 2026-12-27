@@ -85,7 +85,7 @@ source term.
 
         self.logger.info(f"Worker for '{self.source_term}' is ready")
         self.writer = FileWriter(
-            os.path.join(PARAMS.out_dir, PARAMS.write.file),
+            os.path.join(bouzyges.run_dir, PARAMS.write.file),
             write_parameters=PARAMS.write,
             format=PARAMS.format,
             append=True,

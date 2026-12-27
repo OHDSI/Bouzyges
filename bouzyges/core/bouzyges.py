@@ -110,7 +110,10 @@ Main logic host for the Bouzyges system.
         prompter: Prompter,
         portraits: Iterable[SemanticPortrait],
         guide: EditorialGuide | None = None,
+        *,
+        run_dir: str,
     ):
+        self.run_dir = run_dir
         self.guide = guide
         self.snomed = snomed
         self.prompter = prompter
@@ -261,7 +264,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         ready_callback()
 
     @classmethod
-    async def prepare(cls, progress_callback) -> Self:
+    async def prepare(cls, progress_callback, run_dir: str) -> Self:
         logger = LOGGER.getChild(cls.__name__)
         if problems := prompt_problems(PARAMS.prompts):
             raise BouzygesError(f"Invalid prompts. {' '.join(problems)}")
@@ -290,7 +293,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             guide.compress_with(prompter.compress_note)
         await asyncio.sleep(0.1)  # Let the progress bar catch up
 
-        return cls(**prep_dict, guide=guide)
+        return cls(**prep_dict, guide=guide, run_dir=run_dir)
 
     async def _check_servers(self) -> None:
         """Raise if the SNOMED server or the LLM API can not be used."""
@@ -315,7 +318,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
 
         semaphore = asyncio.Semaphore(PARAMS.api.max_concurrent_workers)
         writer = FileWriter(
-            os.path.join(PARAMS.out_dir, PARAMS.write.file),
+            os.path.join(self.run_dir, PARAMS.write.file),
             write_parameters=PARAMS.write,
             format=PARAMS.format,
             append=True,

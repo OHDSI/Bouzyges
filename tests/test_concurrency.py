@@ -27,6 +27,7 @@ class TestWorkerConcurrency(IsolatedAsyncioTestCase):
 
         bouzyges = Bouzyges.__new__(Bouzyges)
         bouzyges.logger = mock.Mock()
+        bouzyges.run_dir = ""
         bouzyges.portraits = dict.fromkeys(range(5))
         bouzyges.snomed = SimpleNamespace(async_client=mock.AsyncMock())
 
@@ -48,7 +49,7 @@ class TestJobs(TestCase):
         )
 
     def jobs(self, *portraits) -> list:
-        job = Bouzyges(mock.Mock(), mock.Mock(), portraits)
+        job = Bouzyges(mock.Mock(), mock.Mock(), portraits, run_dir="")
         return list(job.portraits.values())
 
     def test_rows_sharing_a_term_are_separate_jobs(self):

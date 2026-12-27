@@ -71,7 +71,7 @@ class AdvancedPage(StepPage):
         self.add_field(
             "",
             self.log_to_file,
-            "Writes a bouzyges-<time>.log for each run to the output directory.",
+            "Writes a bouzyges-<time>.log to the directory of each run.",
         )
 
         buttons = QtWidgets.QWidget()

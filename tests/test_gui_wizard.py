@@ -162,6 +162,10 @@ class ValidationTest(WindowTest):
         self.window.output.dir_input.setText(str(self.directory / "none"))
         self.assert_invalid(self.window.output)
 
+    def test_output_file_is_named_without_a_directory(self):
+        self.window.output.file_input.setText("out/results.json")
+        self.assert_invalid(self.window.output)
+
     def test_cache_in_missing_directory(self):
         self.window.advanced.cache_input.setText(
             str(self.directory / "none" / "cache.db")

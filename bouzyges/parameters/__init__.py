@@ -38,7 +38,7 @@ Parameters to control logging.
 """
 
     log_to_file: bool = True
-    """Also write the log of each run to a file in `out_dir`"""
+    """Also write the log of each run to a file in its directory"""
     logging_level: Literal[10, 20, 30, 40] = 10
     """10 for DEBUG, 20 for INFO, 30 for WARNING, 40 for ERROR"""
 
@@ -241,13 +241,29 @@ Parameters for reading the input terms.
     """CSV file with the terms to process"""
 
 
+def file_name_problem(name: str) -> str | None:
+    """Why `name` can not name the output file of a run, if it can not."""
+    if not name.strip():
+        return "Name the output file."
+    if "/" in name or "\\" in name or name in (".", ".."):
+        return "The output file is named without a directory."
+    return None
+
+
 class OutputParameters(IOParameters):
     """\
 Parameters for writing the results. The CSV options have no effect on JSON.
 """
 
     file: str = "bouzyges_output.json"
-    """Name of the output file, relative to `out_dir`"""
+    """Name of the output file in the directory of the run, not a path"""
+
+    @pydantic.field_validator("file")
+    @classmethod
+    def bare_name(cls, name: str) -> str:
+        if problem := file_name_problem(name):
+            raise ValueError(problem)
+        return name
 
 
 def read_config(file: str) -> dict:
@@ -295,7 +311,10 @@ Parameters for the run of the program.
     format: OutFormat = "JSON"
     """Output format"""
     out_dir: str = pydantic.Field(default_factory=os.getcwd)
-    """Output directory, by default the current working directory"""
+    """\
+Where each run makes a directory of its own for what it writes, by default the
+current working directory
+"""
 
     @pydantic.model_validator(mode="before")
     @classmethod

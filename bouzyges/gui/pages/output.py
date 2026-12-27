@@ -5,7 +5,7 @@ import os
 from PyQt6 import QtWidgets
 
 from bouzyges.file_io import FileWriter
-from bouzyges.parameters import PARAMS
+from bouzyges.parameters import PARAMS, file_name_problem
 
 from ..widgets import CsvOptionsWidget, PathEdit, hint
 from .base import Problem, StepPage
@@ -115,8 +115,8 @@ class OutputPage(StepPage):
         if not os.path.isdir(PARAMS.out_dir):
             message = f"The output directory {PARAMS.out_dir!r} does not exist."
             problems.append((self.dir_box, message))
-        if not PARAMS.write.file.strip():
-            problems.append((self.file_box, "Name the output file."))
+        if problem := file_name_problem(PARAMS.write.file):
+            problems.append((self.file_box, problem))
         write = PARAMS.write
         if PARAMS.format != "JSON" and len(write.quotechar) != 1:
             message = "The quote character must be a single character."
@@ -126,14 +126,16 @@ class OutputPage(StepPage):
     def show_problems(self, problems: list[Problem]) -> None:
         super().show_problems(problems)
         self.destination.setText(
-            f"Results go to {self._path()}. An existing file is added to, not "
-            "replaced."
+            f"Each run makes a new directory in {self._parent()} for "
+            f"{PARAMS.write.file} and whatever else it writes."
         )
         self.destination.setVisible(not problems)
 
-    def _path(self) -> str:
-        # As the run joins it, made absolute
-        return os.path.abspath(os.path.join(PARAMS.out_dir, PARAMS.write.file))
+    def _parent(self) -> str:
+        return os.path.abspath(PARAMS.out_dir)
 
     def summary(self) -> str:
-        return f"{FORMAT_NAMES[PARAMS.format]} to {self._path()}"
+        return (
+            f"{FORMAT_NAMES[PARAMS.format]} to {PARAMS.write.file} in a new "
+            f"directory of {self._parent()}"
+        )

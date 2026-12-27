@@ -191,7 +191,9 @@ class BeforeARun(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(setattr, PARAMS, "prompts", PARAMS.prompts)
         PARAMS.prompts = custom(words={"aye": ""})
         with self.assertRaisesRegex(BouzygesError, "AYE word is empty"):
-            await Bouzyges.prepare(mock.Mock(side_effect=AssertionError))
+            await Bouzyges.prepare(
+                mock.Mock(side_effect=AssertionError), run_dir=""
+            )
 
     async def test_human_prompter_warns(self):
         self.addCleanup(setattr, PARAMS, "prompts", PARAMS.prompts)

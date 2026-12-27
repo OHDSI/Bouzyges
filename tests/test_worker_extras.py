@@ -200,6 +200,7 @@ class TestConstruction(unittest.TestCase):
             snomed=SimpleNamespace(mrcm_entries=[]),
             prompter=None,
             guide=None,
+            run_dir="",
         )
 
     def test_agent_refusals_start_from_the_portrait_and_are_copied(self):
