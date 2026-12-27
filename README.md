@@ -97,7 +97,7 @@ uv tool install ".[gui]"   # the same, as a uv tool
 
 ## SNOMED CT
 
-Bouzyges gets SNOMED CT from a terminology server over REST, or reads an RF2 release itself. Three schemas are supported, chosen with `snomed_api_schema` in the config file or the "Schema" box on the "SNOMED source" step of the GUI:
+Bouzyges gets SNOMED CT from a terminology server over REST, or reads an RF2 release itself. Three schemas are supported, chosen with `snomed_api_schema` in the config file or the "Source" box on the "SNOMED source" step of the GUI:
 
 - `snowstorm` (default endpoint `http://localhost:8080/`)
 - `hermes` (default endpoint `http://127.0.0.1:8090/`)
@@ -110,7 +110,7 @@ Set `snomed_url` in the config file, or the "Endpoint URL" field in the GUI, to 
 
 ### The `rf2` backend
 
-Install its optional dependencies with `uv sync --extra rf2` (with pip: `pip install rustworkx` on top of `requirements.txt`). Run with `uv run --extra rf2 bouzyges`, then choose "RF2" in the "Schema" box, or set in the config file:
+Install its optional dependencies with `uv sync --extra rf2` (with pip: `pip install rustworkx` on top of `requirements.txt`). Run with `uv run --extra rf2 bouzyges`, then choose "RF2 files" in the "Source" box, or set in the config file:
 
 ```yaml
 api:
@@ -138,9 +138,12 @@ The guide is downloaded from GitHub for the SNOMED release of your server and
 saved in `editorial_guide_cache/`, unless another directory is set. Available editions are checked on every run;
 if GitHub can not be reached, a saved copy is used.
 
-Four settings in the `api` section of the config file, also in the GUI:
+Five settings in the `api` section of the config file, also in the GUI:
 
 - `editorial_guide` (default `true`): set to `false` to ask without definitions.
+- `editorial_guide_repo`: the GitHub repository of the guide, as `owner/name`,
+  if not the official one, e.g. a fork. Its editions are kept in a subdirectory
+  of their own.
 - `editorial_guide_tag`: use this guide tag instead of the one matching the
   release.
 - `editorial_guide_dir`: keep downloaded editions in this directory. The text
@@ -155,7 +158,7 @@ Four settings in the `api` section of the config file, also in the GUI:
 Bouzyges relies on outputting LLM prompts and parsing their input; currently, three options are supported:
 
 - Manual input: the user is prompted to input the desired LLM prompt and is expected to provide the input manually. This can be used to debug the script or test different LLMs interactively.
-- [OpenAI](https://platform.openai.com/docs/api-reference/introduction): to use this API, you will need to ensure that a valid `OPENAI_API_KEY` is set either as environment variable or (recommended) in `env` file (see below). The GUI also takes the key on its "Language model" step.
+- [OpenAI](https://platform.openai.com/docs/api-reference/introduction): to use this API, you will need to ensure that a valid `OPENAI_API_KEY` is set either as environment variable or (recommended) in `env` file (see below). You can also set environment variables in Bouzyges GUI.
 - Azure: [Azure OpenAI](https://platform.openai.com/docs/libraries/azure-openai-libraries) API is also supported. To use this API, you will need to provide the API information either an by explicitly setting environment variables or (preferred way) inside `.env` file.
 
 
@@ -163,7 +166,7 @@ Bouzyges relies on outputting LLM prompts and parsing their input; currently, th
 It is possible to implement additional API interfaces (e.g. to locally available models) by inheriting from `PromptFormat` class to generate prompts in the correct format and inheriting from `Prompter` to provide interface to send prompts to the LLM.
 
 ## `.env` file
-To avoid accidental exposure of API keys, we strongly recommend using [an `.env` file](https://hexdocs.pm/dotenvy/dotenv-file-format.html) to manage environment variables. Bouzyges will try to automatically load the `.env` file in the working directory using the [python-dotenv](https://pypi.org/project/python-dotenv/) library. In the GUI you can also enter the keys on the "Language model" step; they are kept until you close it.
+To avoid accidental exposure of API keys, we strongly recommend using [an `.env` file](https://hexdocs.pm/dotenvy/dotenv-file-format.html) to manage environment variables. Bouzyges will try to automatically load the `.env` file in the working directory using the [python-dotenv](https://pypi.org/project/python-dotenv/) library. In the GUI, `Edit > Environment variables` (also a button on the "Language model" step) takes the values, or loads them from a `.env` file of your choice; they are kept until you close it.
 
 Example content of the `.env` file:
 ```bash
@@ -209,13 +212,15 @@ The window walks through a run in seven steps, listed on the left:
 
 1. SNOMED source
 2. Editorial Guide
-3. Language model, with the API keys
-4. Input
+3. Language model
+4. Input, with a preview of the first 50 rows
 5. Output
 6. Advanced: concurrency, prompt repetition, timeout, cache and logging
 7. Review and run, with the progress and the log
 
 The "SNOMED source" and "Language model" steps have a "Test connection" button, which asks the server without blocking the window, gives up after a while and can be cancelled. Changing a setting discards the result.
+
+API keys are set in a dialog of their own: `Edit > Environment variables`.
 
 Move with "Next" and "Back", or choose any step in the list. A step is marked with "!" while something in it would stop a run; the reason is shown under the field and on the last step, and "Run" stays disabled until it is fixed. A tick marks a step you have seen that has nothing wrong. The marks check the settings only, not whether a server answers.
 
