@@ -1,5 +1,6 @@
 """Step: check the settings and run."""
 
+import asyncio
 import html
 from collections.abc import Sequence
 
@@ -30,6 +31,8 @@ class ReviewPage(StepPage):
         self.running = False
         self.outcome: str | None = None
         """How the last run ended, until a setting changes"""
+        self._job: asyncio.Task | None = None
+        self._stopping = False
 
         self.overview = QtWidgets.QLabel()
         self.overview.setTextFormat(QtCore.Qt.TextFormat.RichText)
@@ -42,6 +45,10 @@ class ReviewPage(StepPage):
         self.run_button = QtWidgets.QPushButton("Run")
         self.run_button.setMinimumWidth(120)
         self.run_button.clicked.connect(self.run_clicked)
+        self.stop_button = QtWidgets.QPushButton("Stop")
+        self.stop_button.setMinimumWidth(100)
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self.stop)
         self.run_status = QtWidgets.QLabel()
         self.run_status.linkActivated.connect(
             lambda link: self.step_requested.emit(int(link))
@@ -49,6 +56,7 @@ class ReviewPage(StepPage):
         self.run_status.setStyleSheet("font-weight: bold;")
         run_layout = QtWidgets.QHBoxLayout()
         run_layout.addWidget(self.run_button)
+        run_layout.addWidget(self.stop_button)
         self.run_status.setWordWrap(True)
         run_layout.addWidget(self.run_status, 1)
         self.body.addLayout(run_layout)
@@ -61,6 +69,19 @@ class ReviewPage(StepPage):
         LOGGER.addHandler(self.log_display)
         self.body.addWidget(QtWidgets.QLabel("Run log"))
         self.body.addWidget(self.log_display.widget, 1)
+
+    def stop(self) -> None:
+        """Abandon the run under way. What it has written stays."""
+        if self._job is None or self._stopping:
+            return
+        self._stopping = True
+        self.logger.warning("Stopping the run")
+        self.stop_button.setEnabled(False)
+        self.run_status.setText("Status: Stopping...")
+        self._job.cancel()
+
+    def reset(self) -> None:
+        self.stop()
 
     def _load(self) -> None:
         self.outcome = None
@@ -105,22 +126,32 @@ class ReviewPage(StepPage):
         if not self.run_button.isEnabled():
             return
 
+        self._stopping = False
         self._set_running(True)
         outcome = "Error occurred"
         try:
             with run_log_file(PARAMS.log.log_to_file, PARAMS.out_dir):
+                self._job = asyncio.ensure_future(self._run_job())
                 try:
                     # Results of the terms done are written either way
                     outcome = (
                         "Finished"
-                        if await self._run_job()
+                        if await self._job
                         else "Finished with errors, see the log"
                     )
+                except asyncio.CancelledError:
+                    # Not ours to swallow if the whole program is stopping
+                    if asyncio.current_task().cancelling():
+                        raise
                 except Exception:
                     self.logger.exception("Could not complete the run")
         except OSError:
             self.logger.exception("Could not write the log file")
         finally:
+            if self._stopping:
+                outcome = "Stopped. Results already written are kept"
+                self.logger.warning("The run was stopped")
+            self._job = None
             self.reset_progress()
             self.outcome = outcome
             self._set_running(False)
@@ -136,6 +167,7 @@ class ReviewPage(StepPage):
     def _set_running(self, running: bool) -> None:
         self.running = running
         self.running_changed.emit(running)
+        self.stop_button.setEnabled(running)
         self.show_state()
 
     def _start_stage(self, name: str) -> None:

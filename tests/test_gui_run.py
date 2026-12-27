@@ -65,6 +65,30 @@ class RunTest(WindowTest):
         self.run_job(new=prepare)
         self.assertEqual(seen, [False, False, False, 0])
 
+    def test_stop_abandons_the_run(self):
+        cancelled = []
+
+        async def hang(progress_callback):
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.append(True)
+                raise
+
+        async def scenario():
+            with mock.patch.object(Bouzyges, "prepare", hang):
+                running = asyncio.create_task(self.review.run())
+                await asyncio.sleep(0.05)
+                self.assertTrue(self.review.stop_button.isEnabled())
+                self.review.stop_button.click()
+                await asyncio.wait_for(running, 5)
+
+        asyncio.run(scenario())
+        self.assertEqual(cancelled, [True])
+        self.assert_status("Stopped. Results already written are kept")
+        self.assertFalse(self.review.stop_button.isEnabled())
+        self.assertTrue(self.window.inputs.isEnabled())
+
     def test_invalid_settings_block_the_run(self):
         PARAMS.read.file = "no such file"
         prepare = self.run_job(new=mock.AsyncMock())
