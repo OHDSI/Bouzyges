@@ -3,8 +3,8 @@ from __future__ import annotations
 import asyncio
 import sys
 
-from gui import BouzygesWindow
-from utils.env import load_dotenv
+from bouzyges.gui import BouzygesWindow
+from bouzyges.utils.env import load_dotenv
 
 
 import qasync

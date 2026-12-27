@@ -2,12 +2,12 @@
 
 import unittest
 
-from parameters import PARAMS
-from prompt import OpenAIPromptFormat, Prompt, VerbosePromptFormat
-from prompter import Prompter
-from utils.constants import NULL_ANSWER
-from utils.exceptions import PrompterError
-from utils.types import BooleanAnswer, EscapeHatch, SCTDescription
+from bouzyges.parameters import PARAMS
+from bouzyges.prompt import OpenAIPromptFormat, Prompt, VerbosePromptFormat
+from bouzyges.prompter import Prompter
+from bouzyges.utils.constants import NULL_ANSWER
+from bouzyges.utils.exceptions import PrompterError
+from bouzyges.utils.types import BooleanAnswer, EscapeHatch, SCTDescription
 
 ESCAPE = EscapeHatch.WORD
 OPTIONS = {1: SCTDescription("Beta"), 2: SCTDescription("Alpha")}
@@ -333,7 +333,7 @@ class OpenAIPrompterConstruction(unittest.IsolatedAsyncioTestCase):
 
         import httpx2
 
-        from prompter.openai import OpenAIPrompter
+        from bouzyges.prompter.openai import OpenAIPrompter
 
         api = PARAMS.api.model_copy(update={"cache_db": None})
         with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test"}):
@@ -352,7 +352,7 @@ class OpenAIPrompterConstruction(unittest.IsolatedAsyncioTestCase):
 
         import httpx2
 
-        from prompter.openai import OpenAIPrompter
+        from bouzyges.prompter.openai import OpenAIPrompter
 
         api = PARAMS.api.model_copy(
             update={
@@ -393,7 +393,7 @@ class OpenAIRetryPolicy(unittest.IsolatedAsyncioTestCase):
         import httpx2
         import tenacity
 
-        from prompter.openai import OpenAIPrompter
+        from bouzyges.prompter.openai import OpenAIPrompter
 
         api = PARAMS.api.model_copy(update={"cache_db": None})
         with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test"}):
@@ -441,7 +441,7 @@ class OpenAIRetryPolicy(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(create.await_count, 3)
 
     async def test_out_of_credit_surfaces_as_prompter_error(self):
-        from utils.exceptions import PrompterError
+        from bouzyges.utils.exceptions import PrompterError
 
         error = self.rate_limit_error("insufficient_quota")
         prompter, create = await self.make_prompter(error)

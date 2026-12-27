@@ -1,6 +1,6 @@
 import unittest
 
-from models import SemanticPortrait
+from bouzyges.models import SemanticPortrait
 
 
 class TestPortraitContext(unittest.TestCase):

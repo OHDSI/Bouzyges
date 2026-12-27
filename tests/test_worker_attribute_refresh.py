@@ -2,13 +2,13 @@ import logging
 import unittest
 from types import SimpleNamespace
 
-from core.worker import BouzygesWorker
-from models import (
+from bouzyges.core.worker import BouzygesWorker
+from bouzyges.models import (
     AttributeConstraints,
     AttributeRange,
     SemanticPortrait,
 )
-from utils.types import SCTID, EscapeHatch, SCTDescription
+from bouzyges.utils.types import SCTID, EscapeHatch, SCTDescription
 
 # Hierarchy: FINDING > DISEASE > LEAF (LEAF needs attribute SUB_ATTR)
 FINDING, DISEASE, LEAF = SCTID(1), SCTID(2), SCTID(3)
@@ -253,7 +253,7 @@ if __name__ == "__main__":
 
 class TestMergeAndPick(unittest.TestCase):
     def test_merge_is_idempotent(self):
-        from core.worker import _merge_constraints
+        from bouzyges.core.worker import _merge_constraints
 
         a = constraints(BASE_ATTR, V1)
         b = constraints(BASE_ATTR, V2)
@@ -264,7 +264,7 @@ class TestMergeAndPick(unittest.TestCase):
         self.assertEqual(_merge_constraints(a, a), a)
 
     def test_pick_is_deterministic_with_two_same_type_ranges(self):
-        from snomed.snowstorm import SnowstormAPI
+        from bouzyges.snomed.snowstorm import SnowstormAPI
 
         picked = []
 

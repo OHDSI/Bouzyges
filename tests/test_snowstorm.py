@@ -10,10 +10,10 @@ from unittest import mock
 import httpx2
 import tenacity
 
-from models import Concept
-from snomed.snowstorm import SnowstormAPI
-from utils.exceptions import SnomedAPIError, SnomedRequestError
-from utils.types import SCTID, BranchPath
+from bouzyges.models import Concept
+from bouzyges.snomed.snowstorm import SnowstormAPI
+from bouzyges.utils.exceptions import SnomedAPIError, SnomedRequestError
+from bouzyges.utils.types import SCTID, BranchPath
 
 BASE = "http://snow.test/"
 BRANCH = "MAIN/2026-07-01"

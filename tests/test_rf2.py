@@ -8,15 +8,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from models import (
+from bouzyges.models import (
     AttributeGroup,
     AttributeRelationship,
     Cardinality,
     SemanticPortrait,
 )
-from snomed import AVAILABLE_SCHEMAS, RF2API
-from snomed.rf2_release import RF2Error
-from utils.types import SCTID
+from bouzyges.snomed import AVAILABLE_SCHEMAS, RF2API
+from bouzyges.snomed.rf2_release import RF2Error
+from bouzyges.utils.types import SCTID
 
 from tests import rf2_fixture as fx
 

@@ -5,8 +5,8 @@ import logging
 import unittest
 from types import SimpleNamespace
 
-from core.worker import BouzygesWorker
-from models import SemanticPortrait
+from bouzyges.core.worker import BouzygesWorker
+from bouzyges.models import SemanticPortrait
 from tests.test_worker_attribute_refresh import (
     BASE_ATTR,
     DISEASE,
@@ -17,9 +17,9 @@ from tests.test_worker_attribute_refresh import (
     FakeSnomed,
     make_worker,
 )
-from utils.constants import NULL_ANSWER
-from utils.exceptions import BouzygesError
-from utils.types import SCTID, EscapeHatch, SCTDescription
+from bouzyges.utils.constants import NULL_ANSWER
+from bouzyges.utils.exceptions import BouzygesError
+from bouzyges.utils.types import SCTID, EscapeHatch, SCTDescription
 
 OTHER = SCTID(4)  # primitive sibling of DISEASE under FINDING
 

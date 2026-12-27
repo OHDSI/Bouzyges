@@ -4,16 +4,16 @@ import os
 import unittest
 from unittest import mock
 
-from parameters import PARAMS, EnvironmentParameters
-from utils.logger import LOGGER
+from bouzyges.parameters import PARAMS, EnvironmentParameters
+from bouzyges.utils.logger import LOGGER
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
     from PyQt6 import QtWidgets
 
-    from gui import BouzygesWindow
-    from gui.widgets import EnvironmentVariableEditor
+    from bouzyges.gui import BouzygesWindow
+    from bouzyges.gui.widgets import EnvironmentVariableEditor
 except ImportError:  # pragma: no cover
     QtWidgets = None
 

@@ -8,19 +8,19 @@ from urllib.parse import parse_qs
 import httpx2
 import tenacity
 
-from snomed import HermesAPI
-from snomed.hermes import (
+from bouzyges.snomed import HermesAPI
+from bouzyges.snomed.hermes import (
     attribute_constraints_from_json,
     concept_from_json,
 )
-from utils.constants.sctid import (
+from bouzyges.utils.constants.sctid import (
     FSN_TYPE_ID,
     FULLY_DEFINED_ID,
     PRIMITIVE_ID,
     SYNONYM_TYPE_ID,
 )
-from utils.exceptions import SnomedRequestError
-from utils.types import SCTID
+from bouzyges.utils.exceptions import SnomedRequestError
+from bouzyges.utils.types import SCTID
 
 
 def description(term, *, type_id=FSN_TYPE_ID, active=True, preferred=()):

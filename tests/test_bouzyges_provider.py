@@ -5,12 +5,12 @@ import typing
 import unittest
 from unittest import mock
 
-from core.bouzyges import Bouzyges
-from parameters import PARAMS
-from snomed import AVAILABLE_SCHEMAS, RF2API, HermesAPI, SnowstormAPI
-from parameters.defaults import DEFAULT_SNOMED_URLS
-from utils.constants import AVAILABLE_SNOMED_SCHEMAS
-from utils.exceptions import BouzygesError
+from bouzyges.core.bouzyges import Bouzyges
+from bouzyges.parameters import PARAMS
+from bouzyges.snomed import AVAILABLE_SCHEMAS, RF2API, HermesAPI, SnowstormAPI
+from bouzyges.parameters.defaults import DEFAULT_SNOMED_URLS
+from bouzyges.utils.constants import AVAILABLE_SNOMED_SCHEMAS
+from bouzyges.utils.exceptions import BouzygesError
 
 LOGGER = logging.getLogger("test.provider")
 

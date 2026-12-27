@@ -42,9 +42,9 @@ sys.path.insert(0, str(ROOT_DIR))
 
 import httpx2
 
-from models import SemanticPortrait
-from snomed import RF2API
-from utils.logger import LOGGER
+from bouzyges.models import SemanticPortrait
+from bouzyges.snomed import RF2API
+from bouzyges.utils.logger import LOGGER
 
 ROOT = 138875005
 IS_A = 116680003
@@ -54,14 +54,29 @@ LATERALIZABLE = 723264001
 
 def load_reference(rev: str):
     """HermesAPI as of `rev`, imported next to the current `snomed.base`."""
+    # Revisions from before the `bouzyges` package keep the file at the root
+    path = "bouzyges/snomed/hermes.py"
+    if subprocess.run(
+        ["git", "cat-file", "-e", f"{rev}:{path}"],
+        cwd=ROOT_DIR,
+        check=False,
+        capture_output=True,
+    ).returncode:
+        path = "snomed/hermes.py"
     source = subprocess.check_output(
-        ["git", "show", f"{rev}:snomed/hermes.py"], cwd=ROOT_DIR, text=True
+        ["git", "show", f"{rev}:{path}"], cwd=ROOT_DIR, text=True
     )
-    name = "snomed._reference_hermes"
+    source = re.sub(
+        r"^(\s*from )(models|parameters|snomed|utils)\b",
+        r"\1bouzyges.\2",
+        source,
+        flags=re.MULTILINE,
+    )
+    name = "bouzyges.snomed._reference_hermes"
     module = types.ModuleType(name)
-    module.__package__ = "snomed"
+    module.__package__ = "bouzyges.snomed"
     sys.modules[name] = module
-    exec(compile(source, f"{rev}:snomed/hermes.py", "exec"), module.__dict__)
+    exec(compile(source, f"{rev}:{path}", "exec"), module.__dict__)
     return module.HermesAPI
 
 

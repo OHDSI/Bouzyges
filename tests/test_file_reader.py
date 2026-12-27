@@ -3,7 +3,7 @@ import unittest
 import pandas as pd
 from frozendict import frozendict
 
-from file_io import FileReader
+from bouzyges.file_io import FileReader
 
 
 class TestFileReader(unittest.TestCase):

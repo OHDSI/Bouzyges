@@ -9,14 +9,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
     from PyQt6 import QtWidgets
 
-    from gui import BouzygesWindow
+    from bouzyges.gui import BouzygesWindow
 
     HAVE_QT = True
 except ImportError:  # pragma: no cover
     HAVE_QT = False
 
-from parameters import PARAMS
-from parameters.defaults import DEFAULT_SNOMED_URLS
+from bouzyges.parameters import PARAMS
+from bouzyges.parameters.defaults import DEFAULT_SNOMED_URLS
 
 
 @unittest.skipUnless(HAVE_QT, "PyQt6 is not importable")

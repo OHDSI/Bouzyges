@@ -7,12 +7,12 @@ import unittest
 
 from frozendict import frozendict
 
-from file_io import FileWriter
-from models import SemanticPortrait, WrappedResult
-from parameters import IOParameters
+from bouzyges.file_io import FileWriter
+from bouzyges.models import SemanticPortrait, WrappedResult
+from bouzyges.parameters import IOParameters
 from tests.fakes import HierarchyBackend, make_concept
-from utils.exceptions import BouzygesError
-from utils.types import SCTID
+from bouzyges.utils.exceptions import BouzygesError
+from bouzyges.utils.types import SCTID
 
 ATTR, VALUE, ANCHOR = SCTID(363698007), SCTID(10200004), SCTID(64572001)
 

@@ -3,7 +3,7 @@ import unittest
 
 from frozendict import frozendict
 
-from models import (
+from bouzyges.models import (
     AttributeConstraints,
     AttributeRelationship,
     Cardinality,
@@ -12,8 +12,8 @@ from models import (
     SemanticPortrait,
     WrappedResult,
 )
-from utils.constants.sctid import ROOT_CONCEPT
-from utils.types import SCTID
+from bouzyges.utils.constants.sctid import ROOT_CONCEPT
+from bouzyges.utils.types import SCTID
 
 IS_A = 116680003
 

@@ -5,11 +5,11 @@ from urllib.parse import parse_qs
 
 import httpx2
 
-from models import Cardinality
-from snomed import HermesAPI
-from snomed.hermes import attribute_constraints_from_json
-from utils.exceptions import SnomedRequestError
-from utils.types import SCTID
+from bouzyges.models import Cardinality
+from bouzyges.snomed import HermesAPI
+from bouzyges.snomed.hermes import attribute_constraints_from_json
+from bouzyges.utils.exceptions import SnomedRequestError
+from bouzyges.utils.types import SCTID
 
 FIXTURES = Path(__file__).parent / "fixtures" / "hermes"
 

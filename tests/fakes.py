@@ -2,15 +2,15 @@
 
 from collections.abc import Iterable
 
-from models import (
+from bouzyges.models import (
     AttributeConstraints,
     AttributeGroup,
     AttributeRange,
     AttributeRelationship,
     Concept,
 )
-from snomed import SnomedAPI
-from utils.types import SCTID, SCTDescription
+from bouzyges.snomed import SnomedAPI
+from bouzyges.utils.types import SCTID, SCTDescription
 
 
 def make_concept(

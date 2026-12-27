@@ -16,18 +16,18 @@ from unittest import mock
 
 import httpx2
 
-from core.bouzyges import Bouzyges
-from parameters import PARAMS
-from parameters.defaults import DEFAULT_GUIDE_CACHE_DIR
-from prompt import OpenAIPromptFormat, VerbosePromptFormat
-from prompter import HumanPrompter, OpenAIPrompter
-from snomed import HermesAPI, SnowstormAPI
-from snomed.editorial_guide import (
+from bouzyges.core.bouzyges import Bouzyges
+from bouzyges.parameters import PARAMS
+from bouzyges.parameters.defaults import DEFAULT_GUIDE_CACHE_DIR
+from bouzyges.prompt import OpenAIPromptFormat, VerbosePromptFormat
+from bouzyges.prompter import HumanPrompter, OpenAIPrompter
+from bouzyges.snomed import HermesAPI, SnowstormAPI
+from bouzyges.snomed.editorial_guide import (
     EditorialGuide,
     choose_edition,
     parse_sections,
 )
-from snomed.editorial_guide import logger as guide_logger
+from bouzyges.snomed.editorial_guide import logger as guide_logger
 from tests.test_worker_attribute_refresh import (
     BASE_ATTR,
     FINDING,
@@ -36,15 +36,15 @@ from tests.test_worker_attribute_refresh import (
     FakeSnomed,
     make_worker,
 )
-from utils.exceptions import EditorialGuideError
-from utils.logger import LOGGER
+from bouzyges.utils.exceptions import EditorialGuideError
+from bouzyges.utils.logger import LOGGER
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
     from PyQt6 import QtWidgets
 
-    from gui import BouzygesWindow
+    from bouzyges.gui import BouzygesWindow
 
     HAVE_QT = True
 except ImportError:  # pragma: no cover

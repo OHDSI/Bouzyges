@@ -1,9 +1,9 @@
 import asyncio
 import unittest
 
-from models import Concept
-from snomed import SnomedAPI
-from utils.types import SCTID, SCTDescription
+from bouzyges.models import Concept
+from bouzyges.snomed import SnomedAPI
+from bouzyges.utils.types import SCTID, SCTDescription
 
 
 def concept(sctid: int, defined: bool, parents: tuple[int, ...]) -> Concept:

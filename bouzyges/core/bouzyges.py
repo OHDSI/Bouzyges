@@ -1,0 +1,280 @@
+import asyncio
+import cProfile
+import datetime
+import logging
+import pstats
+from bouzyges.snomed import AVAILABLE_SCHEMAS, SnomedAPI
+from bouzyges.snomed.editorial_guide import EditorialGuide
+from bouzyges.parameters import PARAMS
+
+from bouzyges.utils.logger import LOGGER
+from .worker import BouzygesWorker
+from bouzyges.file_io import FileReader
+
+from typing import (
+    Callable,
+    Iterable,
+    Self,
+)
+from bouzyges.utils.exceptions import (
+    ProfileMark,
+    BouzygesError,
+)
+
+import httpx2
+from bouzyges.prompt import (
+    OpenAIPromptFormat,
+    PromptFormat,
+    VerbosePromptFormat,
+)
+from bouzyges.parameters.defaults import (
+    DEFAULT_GUIDE_CACHE_DIR,
+    DEFAULT_REPEAT_PROMPTS,
+)
+
+from bouzyges.prompter import (
+    Prompter,
+    OpenAIAzurePrompter,
+    OpenAIPrompter,
+    HumanPrompter,
+)
+from bouzyges.models import (
+    SemanticPortrait,
+    WrappedResult,
+)
+
+
+# Main logic host
+class Bouzyges:
+    """\
+Main logic host for the Bouzyges system.
+"""
+
+    def __init__(
+        self,
+        snomed: SnomedAPI,
+        prompter: Prompter,
+        portraits: Iterable[SemanticPortrait],
+        guide: EditorialGuide | None = None,
+    ):
+        self.guide = guide
+        self.snomed = snomed
+        self.prompter = prompter
+        self.portraits = {p.source_term: p for p in portraits}
+
+        self.logger = LOGGER.getChild(self.__class__.__name__)
+
+        self.results: list[WrappedResult] = []
+
+    @staticmethod
+    async def read_file(
+        logger: logging.Logger,
+        http_client: httpx2.AsyncClient,
+        prep_dict: dict,
+        ready_callback: Callable,
+    ) -> None:
+        """\
+Read the input file and parse it into a list of SemanticPortrait objects.
+"""
+        _ = http_client
+        # Read file for portraits
+        if not PARAMS.read.file:
+            raise BouzygesError("No input file specified!")
+        logger.info("Reading input file...")
+        reader = FileReader(PARAMS.read)
+        reader.read()
+        if reader.content is None:
+            raise BouzygesError("Could not read the input file")
+        portraits = reader.parse()
+        logger.info(f"Read {len(portraits)} portraits")
+        prep_dict["portraits"] = portraits
+        logger.info("FILE READ")
+        ready_callback()
+
+    @staticmethod
+    async def get_snomed(
+        logger: logging.Logger,
+        http_client: httpx2.AsyncClient,
+        prep_dict: dict,
+        ready_callback: Callable,
+    ) -> None:
+        """\
+Initialize the SnomedAPI object for the configured schema.
+"""
+        logger.info("Initializing SNOMED server connection...")
+        try:
+            snomed = await AVAILABLE_SCHEMAS[PARAMS.api.snomed_api_schema].init(
+                PARAMS.api.snomed_url, http_client
+            )
+        except Exception as e:
+            logger.error("Could not connect to SNOMED server", exc_info=e)
+            raise
+        prep_dict["snomed"] = snomed
+        logger.info("SNOMED SERVER INITIALIZED")
+        ready_callback()
+
+    @staticmethod
+    async def get_guide(
+        logger: logging.Logger,
+        http_client: httpx2.AsyncClient,
+        snomed: SnomedAPI,
+    ) -> EditorialGuide | None:
+        """\
+Load the Editorial Guide for the release of the SNOMED server, if enabled.
+"""
+        if not PARAMS.api.editorial_guide:
+            logger.info("Editorial Guide definitions are turned off")
+            return None
+        logger.info("Loading SNOMED CT Editorial Guide...")
+        try:
+            guide = await EditorialGuide.load(
+                await snomed.get_release_date(),
+                http_client,
+                PARAMS.api.editorial_guide_dir or DEFAULT_GUIDE_CACHE_DIR,
+                PARAMS.api.editorial_guide_tag,
+            )
+        except Exception as e:
+            logger.error(
+                "Could not load the Editorial Guide. It can be turned off "
+                'with the "editorial_guide" option.',
+                exc_info=e,
+            )
+            raise
+        logger.info("EDITORIAL GUIDE LOADED")
+        return guide
+
+    @staticmethod
+    async def get_prompter(
+        logger: logging.Logger,
+        http_client: httpx2.AsyncClient,
+        prep_dict: dict,
+        ready_callback: Callable,
+    ):
+        logger.info("Initializing prompter...")
+        repeat_prompts = (
+            DEFAULT_REPEAT_PROMPTS
+            if PARAMS.api.repeat_prompts is None
+            else PARAMS.api.repeat_prompts
+        )
+        prompter: Prompter
+        match PARAMS.api.prompter:
+            case "openai":
+                prompter = OpenAIPrompter(
+                    prompt_format=OpenAIPromptFormat(),
+                    api_parameters=PARAMS.api,
+                    http_client=http_client,
+                    repeat_prompts=repeat_prompts,
+                    model=PARAMS.api.llm_model_id,
+                )
+
+            case "azure":
+                prompter = OpenAIAzurePrompter(
+                    prompt_format=OpenAIPromptFormat(),
+                    api_parameters=PARAMS.api,
+                    http_client=http_client,
+                    repeat_prompts=repeat_prompts,
+                    api_key=PARAMS.env.AZURE_API_KEY,
+                    azure_endpoint=PARAMS.env.AZURE_API_ENDPOINT,
+                    model=PARAMS.api.llm_model_id,
+                )
+            case "human":
+                prompter = HumanPrompter(
+                    api_parameters=PARAMS.api,
+                    prompt_function=input,
+                    prompt_format=VerbosePromptFormat(),
+                )
+
+            case _:
+                raise ValueError("Invalid prompter option")
+        prep_dict["prompter"] = prompter
+        logger.info("PROMPTER INITIALIZED")
+        ready_callback()
+
+    @classmethod
+    async def prepare(cls, progress_callback) -> Self:
+        logger = LOGGER.getChild(cls.__name__)
+        progress_callback(0, 3)
+
+        prep_dict = {}
+
+        def report_completion():
+            progress_callback(len(prep_dict), 3)
+
+        limits = httpx2.Limits(
+            max_connections=20, max_keepalive_connections=0, keepalive_expiry=0
+        )
+        timeout = httpx2.Timeout(60.0)
+        http_client = httpx2.AsyncClient(limits=limits, timeout=timeout)
+        futures = []
+        for task in (cls.get_snomed, cls.get_prompter, cls.read_file):
+            futures.append(
+                task(logger, http_client, prep_dict, report_completion)
+            )
+
+        await asyncio.gather(*futures)
+        guide = await cls.get_guide(logger, http_client, prep_dict["snomed"])
+        if guide and PARAMS.api.editorial_guide_compress:
+            prompter = prep_dict["prompter"]
+            guide.compress_with(
+                prompter.compress_note,
+                PromptFormat.NOTE_COMPRESSION,
+            )
+        await asyncio.sleep(0.1)  # Let the progress bar catch up
+
+        return cls(**prep_dict, guide=guide)
+
+    async def _run(self, progress_callback) -> bool:
+        """Main routine"""
+        start_time = datetime.datetime.now()
+        self.logger.info(f"Started at: {start_time}")
+
+        workers = [
+            BouzygesWorker(i, portrait, self)
+            for i, portrait in enumerate(self.portraits.values())
+        ]
+
+        done: list[BouzygesWorker] = []
+
+        def report_progress(worker: BouzygesWorker):
+            done.append(worker)
+            progress_callback(len(done), len(workers))
+
+        semaphore = asyncio.Semaphore(PARAMS.api.max_concurrent_workers)
+
+        async def run_limited(worker: BouzygesWorker) -> WrappedResult:
+            async with semaphore:
+                return await worker.run(report_progress)
+
+        try:
+            self.results = await asyncio.gather(*map(run_limited, workers))
+        except Exception as e:
+            self.logger.error(f"An error occurred: {e}")
+            return False
+
+        self.logger.info("Routine finished")
+        self.logger.info(
+            f"Time taken (s): "
+            f"{(datetime.datetime.now() - start_time).total_seconds()}"
+        )
+
+        self.logger.info("Closing SNOMED server connection")
+        await self.snomed.async_client.aclose()
+
+        return True
+
+    async def run(self, progress_callback) -> bool:
+        """\
+Run the Bouzyges system.
+"""
+        if PARAMS.prof:
+            with cProfile.Profile() as prof:
+                try:
+                    return await self._run(progress_callback)
+                except ProfileMark:
+                    return True
+                finally:
+                    stats = pstats.Stats(prof)
+                    stats.sort_stats(pstats.SortKey.TIME)
+                    stats.dump_stats("stats.prof")
+        else:
+            return await self._run(progress_callback)

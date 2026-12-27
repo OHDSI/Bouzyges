@@ -3,7 +3,7 @@ import unittest
 
 import pydantic
 
-from parameters import PARAMS, APIParameters, RunParameters
+from bouzyges.parameters import PARAMS, APIParameters, RunParameters
 
 
 class ParametersTest(unittest.TestCase):

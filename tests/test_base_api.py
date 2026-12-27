@@ -4,15 +4,15 @@ import unittest
 
 import httpx2
 
-from models import MRCMDomainRefsetEntry, SemanticPortrait
+from bouzyges.models import MRCMDomainRefsetEntry, SemanticPortrait
 from tests.fakes import (
     HierarchyBackend,
     make_concept,
     make_constraints,
     make_range,
 )
-from utils.constants.sctid import ROOT_CONCEPT
-from utils.types import SCTID
+from bouzyges.utils.constants.sctid import ROOT_CONCEPT
+from bouzyges.utils.types import SCTID
 
 # Clinical tree
 FINDING, DISEASE, DEFINED, PRIM_LEAF, GROUPED, OTHER = (
@@ -205,7 +205,7 @@ class TestAncestorsAndSubsumption(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.api.descendant_checks, [])
 
     async def test_attr_val_pair_descendant_needs_both_parts(self):
-        from models import AttributeRelationship as Rel
+        from bouzyges.models import AttributeRelationship as Rel
 
         parent = Rel(ATTR, VAL)
         self.assertTrue(

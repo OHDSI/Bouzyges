@@ -2,8 +2,8 @@ import asyncio
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, mock
 
-from core.bouzyges import Bouzyges
-from parameters import PARAMS
+from bouzyges.core.bouzyges import Bouzyges
+from bouzyges.parameters import PARAMS
 
 
 class TestWorkerConcurrency(IsolatedAsyncioTestCase):
@@ -28,7 +28,7 @@ class TestWorkerConcurrency(IsolatedAsyncioTestCase):
         bouzyges.snomed = SimpleNamespace(async_client=mock.AsyncMock())
 
         with (
-            mock.patch("core.bouzyges.BouzygesWorker", FakeWorker),
+            mock.patch("bouzyges.core.bouzyges.BouzygesWorker", FakeWorker),
             mock.patch.object(PARAMS.api, "max_concurrent_workers", 2),
         ):
             self.assertTrue(await bouzyges._run(lambda *_: None))

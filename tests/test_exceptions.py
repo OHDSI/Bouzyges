@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from utils.exceptions import (
+from bouzyges.utils.exceptions import (
     BouzygesError,
     SnomedAPIError,
     SnomedRequestError,
