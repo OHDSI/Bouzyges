@@ -12,6 +12,8 @@ from bouzyges.core.bouzyges import _is_server_failure
 from bouzyges.prompter.openai import is_transient_api_error
 from bouzyges.snomed import HermesAPI, SnowstormAPI
 from bouzyges.utils.decorators import (
+    LLM_RETRIES,
+    SNOMED_RETRIES,
     RetryPolicy,
     bounded_retry,
     is_transient_request_error,
@@ -71,6 +73,22 @@ class TestBoundedRetry(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(httpx2.ConnectError):
             await self.call(*errors, attempts=100, budget=20)
         self.assertLessEqual(sum(self.waits), 20)
+
+    async def test_requests_outlast_an_outage_of_minutes(self):
+        for policy in (SNOMED_RETRIES, LLM_RETRIES):
+            self.waits.clear()
+            with self.assertRaises(httpx2.ConnectError):
+                await self.call(
+                    *[httpx2.ConnectError("down")] * 100, **policy._asdict()
+                )
+            self.assertGreaterEqual(sum(self.waits), 180)
+
+    async def test_rate_limit_is_waited_out_longer(self):
+        await self.call(
+            *[status_error(429)] * 3, attempts=6, max_wait=60.0, budget=600
+        )
+        for wait in self.waits:
+            self.assertGreaterEqual(wait, 10, self.waits)
 
     async def test_retry_after_is_obeyed(self):
         await self.call(status_error(429, **{"retry-after": "30"}))
@@ -133,7 +151,7 @@ class TestBoundedRetry(unittest.IsolatedAsyncioTestCase):
                     api = backend("http://server.test/", client)
                     with self.assertRaises(SnomedRequestError):
                         await api._get("version")
-                self.assertEqual(len(seen), 6)
+                self.assertEqual(len(seen), 12)
 
     async def test_pings_give_up_soon(self):
         for backend in (SnowstormAPI, HermesAPI):

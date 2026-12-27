@@ -29,9 +29,12 @@ class RetryPolicy(NamedTuple):
     max_wait: float  # Longest backoff; a Retry-After header may ask for more
 
 
-SNOMED_RETRIES = RetryPolicy(attempts=6, budget=300, max_wait=30)
-LLM_RETRIES = RetryPolicy(attempts=6, budget=300, max_wait=30)
+# Enough to ride out a restart or a rate limit of a few minutes
+SNOMED_RETRIES = RetryPolicy(attempts=12, budget=600, max_wait=60)
+LLM_RETRIES = RetryPolicy(attempts=12, budget=600, max_wait=60)
 GUIDE_RETRIES = RetryPolicy(attempts=4, budget=60, max_wait=8)
+# Least backoff ceiling when throttled: waits are between a half of it and it
+RATE_LIMIT_BACKOFF = 20
 # Connection checks: a wrong endpoint has to be reported within seconds
 PING_RETRIES = RetryPolicy(attempts=2, budget=15, max_wait=1)
 PING_TIMEOUT = httpx2.Timeout(10, connect=5)
@@ -100,7 +103,11 @@ Seconds the server asks to wait, given in the response that the error carries.
 
 def _backoff(policy: RetryPolicy, state: tenacity.RetryCallState) -> float:
     error = state.outcome.exception() if state.outcome else None
-    longest = min(policy.max_wait, 2 ** (state.attempt_number - 1))
+    longest = 2 ** (state.attempt_number - 1)
+    response = getattr(error, "response", None)
+    if getattr(response, "status_code", None) == 429:
+        longest = max(longest, RATE_LIMIT_BACKOFF)
+    longest = min(policy.max_wait, longest)
     backoff = random.uniform(longest / 2, longest)
     if (asked := _retry_after(error)) is None:
         return backoff

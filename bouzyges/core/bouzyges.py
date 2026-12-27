@@ -47,7 +47,7 @@ from bouzyges.models import (
 )
 
 
-# This many terms failing in a row means that a server is down
+# After this many terms fail in a row, the servers are checked
 MAX_CONSECUTIVE_FAILURES = 5
 
 
@@ -77,6 +77,15 @@ rejected a request, as one about a term too long for the model.
             error, (httpx2.TransportError, openai.APIConnectionError)
         ):
             return True
+        error = error.__cause__
+    return False
+
+
+def _is_out_of_quota(error: BaseException | None) -> bool:
+    """Has the LLM account run out of credit? No server check would show it."""
+    while error is not None:
+        if isinstance(error, openai.RateLimitError):
+            return error.code == "insufficient_quota"
         error = error.__cause__
     return False
 
@@ -262,6 +271,11 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
 
         return cls(**prep_dict, guide=guide)
 
+    async def _check_servers(self) -> None:
+        """Raise if the SNOMED server or the LLM API can not be used."""
+        await self.snomed.check_server()
+        await self.prompter.check_connection()
+
     async def _run(self, progress_callback) -> bool:
         """Main routine"""
         start_time = datetime.datetime.now()
@@ -288,6 +302,30 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         )
         self.failures = []
         consecutive_failures = 0
+        checking = asyncio.Lock()
+
+        async def abort_if_down(error: Exception) -> None:
+            nonlocal consecutive_failures
+            async with checking:
+                # Others wait here for the check, which may clear the count
+                if consecutive_failures < MAX_CONSECUTIVE_FAILURES:
+                    return
+                reason = (
+                    f"{consecutive_failures} terms in a row got no answer "
+                    f"from a server, the last one: {error}"
+                )
+                if _is_out_of_quota(error):
+                    raise _ServerDownError(reason) from error
+                try:
+                    await self._check_servers()
+                except Exception as down:
+                    raise _ServerDownError(
+                        f"{reason}; the server check failed: {down}"
+                    ) from down
+                self.logger.warning(
+                    f"{reason}. The servers pass their check, so going on"
+                )
+                consecutive_failures = 0
 
         async def run_limited(worker: BouzygesWorker) -> WrappedResult | None:
             nonlocal consecutive_failures
@@ -308,10 +346,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                         return None
                     consecutive_failures += 1
                     if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
-                        raise _ServerDownError(
-                            f"{consecutive_failures} terms in a row got no "
-                            f"answer from a server, the last one: {e}"
-                        ) from e
+                        await abort_if_down(e)
                     return None
                 consecutive_failures = 0
                 return result
