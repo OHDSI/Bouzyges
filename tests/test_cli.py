@@ -46,6 +46,7 @@ class FakeLLM(BaseHTTPRequestHandler):
 
     keys: list[str] = []
     status = 200
+    report_usage = True
 
     def do_POST(self):
         length = int(self.headers["Content-Length"])
@@ -55,17 +56,18 @@ class FakeLLM(BaseHTTPRequestHandler):
         answer = next(
             (w for w in ("[NAY]", "[NONE]") if w in request), "[Sign]"
         )
+        usage = {
+            "prompt_tokens": 1,
+            "completion_tokens": 1,
+            "total_tokens": 2,
+        }
         body = json.dumps(
             {
                 "id": "1",
                 "object": "chat.completion",
                 "created": 0,
                 "model": "fake",
-                "usage": {
-                    "prompt_tokens": 1,
-                    "completion_tokens": 1,
-                    "total_tokens": 2,
-                },
+                **({"usage": usage} if self.report_usage else {}),
                 "choices": [
                     {
                         "index": 0,
@@ -178,6 +180,7 @@ class HeadlessRunTest(CliTestCase):
         self.addCleanup(server.shutdown)
         FakeLLM.keys = []
         FakeLLM.status = 200
+        FakeLLM.report_usage = True
 
         self.write(
             "terms.tsv", '"code"\t"term"\t"vocab"\n"1"\t"Sore bellows"\t"x"\n'
@@ -228,6 +231,12 @@ class HeadlessRunTest(CliTestCase):
         result = self.headless("--env", "other.env", OPENAI_API_KEY="shell")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(set(FakeLLM.keys), {"Bearer shell"})
+
+    def test_server_that_reports_no_usage(self):
+        # Not every OpenAI-compatible server does
+        FakeLLM.report_usage = False
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_failed_preparation(self):
         self.config["read"]["file"] = "absent.tsv"

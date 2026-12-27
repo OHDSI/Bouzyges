@@ -230,10 +230,12 @@ A prompter that interfaces with the OpenAI API using.
                 f"Estimated token usage for answer: {token_count}"
             )
 
-        self._actual_token_usage[prompt] = (
-            self._actual_token_usage.get(prompt, 0)
-            + brain_answer.usage.total_tokens
-        )
+        # Optional: some OpenAI-compatible servers omit it
+        if brain_answer.usage:
+            self._actual_token_usage[prompt] = (
+                self._actual_token_usage.get(prompt, 0)
+                + brain_answer.usage.total_tokens
+            )
 
         self.logger.debug(f"Literal response: {response_message}")
         try:
