@@ -75,7 +75,7 @@ python -m bouzyges
 
 ## Installing without Qt
 
-The graphical interface needs PyQt6 and qasync, which are in the `gui` dependency group. uv installs it by default. For headless runs only, leave it out:
+The graphical interface needs PyQt6 and qasync, which are in the `gui` extra. In a clone, `uv sync` installs them by default, through the dependency group of the same name. For headless runs only, leave the group out:
 
 ```bash
 uv sync --no-group gui
@@ -83,7 +83,15 @@ export UV_NO_GROUP=gui  # or `uv run` installs the group again
 uv run bouzyges --headless --config run.yaml
 ```
 
-The group is not part of the package metadata, so `pip install .` installs no Qt either; `requirements.txt` includes it.
+Installing the package itself takes Qt only if asked for:
+
+```bash
+pip install .              # headless only
+pip install ".[gui]"       # with the graphical interface
+uv tool install ".[gui]"   # the same, as a uv tool
+```
+
+`requirements.txt` includes Qt.
 
 # Prerequisites
 

@@ -82,16 +82,19 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+gui = [
+    { name = "pyqt6" },
+    { name = "pyqt6-qt6" },
+    { name = "pyqt6-sip" },
+    { name = "qasync" },
+]
 rf2 = [
     { name = "rustworkx" },
 ]
 
 [package.dev-dependencies]
 gui = [
-    { name = "pyqt6" },
-    { name = "pyqt6-qt6" },
-    { name = "pyqt6-sip" },
-    { name = "qasync" },
+    { name = "bouzyges", extra = ["gui"] },
 ]
 
 [package.metadata]
@@ -121,10 +124,14 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.13.0" },
     { name = "pydantic-core", specifier = ">=2.46.0" },
     { name = "pygments", specifier = ">=2.20.0" },
+    { name = "pyqt6", marker = "extra == 'gui'", specifier = ">=6.11.0" },
+    { name = "pyqt6-qt6", marker = "extra == 'gui'", specifier = ">=6.11.0" },
+    { name = "pyqt6-sip", marker = "extra == 'gui'", specifier = ">=13.11.1" },
     { name = "python-dateutil", specifier = ">=2.9.0.post0" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
     { name = "pytz", specifier = ">=2026.1.post1" },
     { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "qasync", marker = "extra == 'gui'", specifier = ">=0.28.0" },
     { name = "regex", specifier = ">=2026.4.4" },
     { name = "requests", specifier = ">=2.33.1" },
     { name = "rich", specifier = ">=15.0.0" },
@@ -142,15 +149,10 @@ requires-dist = [
     { name = "urllib3", specifier = ">=2.6.3" },
     { name = "wheel", specifier = ">=0.46.3" },
 ]
-provides-extras = ["rf2"]
+provides-extras = ["rf2", "gui"]
 
 [package.metadata.requires-dev]
-gui = [
-    { name = "pyqt6", specifier = ">=6.11.0" },
-    { name = "pyqt6-qt6", specifier = ">=6.11.0" },
-    { name = "pyqt6-sip", specifier = ">=13.11.1" },
-    { name = "qasync", specifier = ">=0.28.0" },
-]
+gui = [{ name = "bouzyges", extras = ["gui"] }]
 
 [[package]]
 name = "certifi"

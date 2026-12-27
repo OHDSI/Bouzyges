@@ -80,7 +80,8 @@ def main(argv: list[str] | None = None) -> None:
             1,
             f"Cannot start the graphical interface: {e}\n"
             'Install the "gui" dependency group (`uv sync` installs it by '
-            "default), or run with --headless.\n",
+            'default) or the "gui" extra (`pip install ".[gui]"`), or run with '
+            "--headless.\n",
         )
 
     run_gui()

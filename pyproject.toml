@@ -58,16 +58,18 @@ bouzyges = "bouzyges.cli:main"
 rf2 = [
     "rustworkx>=0.17.1",
 ]
-
-# The graphical interface. Leave it out of headless installs with
-# `uv sync --no-group gui`
-[dependency-groups]
+# The graphical interface, for `pip install ".[gui]"`
 gui = [
     "pyqt6>=6.11.0",
     "pyqt6-qt6>=6.11.0",
     "pyqt6-sip>=13.11.1",
     "qasync>=0.28.0",
 ]
+
+# uv installs the graphical interface by default. Leave it out of headless
+# installs with `uv sync --no-group gui`
+[dependency-groups]
+gui = ["bouzyges[gui]"]
 
 [tool.uv]
 default-groups = ["gui"]
