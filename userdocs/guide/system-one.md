@@ -1,0 +1,37 @@
+# System One
+
+A System One model answers closed questions with probabilities rather than text, and costs much less than a large language model. Bouzyges can ask one first and ask the language model only what it is not sure about. It is off by default, and experimental: the default thresholds are guesses, not tuned on data.
+
+## Setting it up
+
+In the window, turn it on in the "System One" step. In a config file:
+
+```yaml
+s1:
+  enabled: true
+  endpoint: https://openrouter.ai/api/v1/systemone
+  model: typesafe/jev-1.14
+```
+
+The API key is read from `S1_API_KEY`, in the environment or [the `.env` file](language-models.md#api-keys-and-the-env-file). Without `endpoint`, `S1_ENDPOINT` is used, else the [TypeSafe API](https://docs.typesafe.ai/api). The language model has to be set up as usual.
+
+Before a run, and on "Test connection", Bouzyges checks that the server lists the model, which costs nothing: it reads `models` beside the endpoint, such as `/v1/models`. The TypeSafe API and OpenRouter name models differently, for example `jev-latest` and `typesafe/jev-latest`, so set `model` to match the endpoint.
+
+## What goes to the language model
+
+All four kinds of question go to System One first: the starting concept, the presence of an attribute, the value of an attribute and whether the term is a subtype of a concept. It gets the same context of the term and [Editorial Guide](editorial-guide.md) definitions, but not your [custom prompts](prompts.md). Questions that do not depend on each other are sent in one request, split into several where one would exceed the 64,000 tokens that a request may hold. Compressing the Editorial Guide is left to the language model.
+
+- A yes-or-no question is settled if the probability of "yes" is at most `noul_reject` (0.2) or at least `noul_accept` (0.8). Anything between goes to the language model.
+- A choice is settled if no other option is within `choice_band` (0.2) of the leading one, and the leader has at least `choice_min_probability` (0.6). Otherwise the language model is offered only the options within the band, without their probabilities, and may refuse them all. For the starting concept it is offered all of them, and can not refuse.
+- Where every value may be refused, System One is also asked whether any option fits. If it is sure that none does, that stands; if it is not sure either way, the language model is asked.
+- A choice between more than 255 options goes to the language model in full, and so does a question that does not fit in the 32,000 tokens it may take.
+
+The vote of `repeat_prompts` applies to the language model only: System One is asked once.
+
+## Records
+
+The [history](../developer/history.md) says who decided each question, and keeps the probabilities of System One. The run screen tells the two apart. With a `cache_db`, the answers of System One are cached question by question, so new thresholds apply to them without asking again.
+
+## When it can not be reached
+
+Throttling and short outages are retried. If System One still can not be used, the run stops: the language model does not take over by itself. Fix the cause and [resume the run](resume.md), or start a new one without System One. A request that System One turns down as invalid or too large (status 400, 413 or 422) fails only its term.

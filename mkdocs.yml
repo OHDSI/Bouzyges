@@ -48,6 +48,7 @@ nav:
   - Setting up:
       - SNOMED CT source: guide/snomed.md
       - Language model: guide/language-models.md
+      - System One: guide/system-one.md
       - Editorial Guide: guide/editorial-guide.md
   - Running:
       - Graphical interface: guide/gui.md

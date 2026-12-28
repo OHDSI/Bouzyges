@@ -2,7 +2,7 @@
 
 ## The run does not start
 
-Bouzyges checks the SNOMED CT source and the language model before processing any term. If a check fails, the message says why. Usual causes are a wrong endpoint, a missing or rejected API key, or a model name the provider does not offer. With Azure, the deployment name can not always be checked. A wrong one then stops the run at the first question.
+Bouzyges checks the SNOMED CT source, the language model and, if used, [System One](system-one.md) before processing any term. If a check fails, the message says why. Usual causes are a wrong endpoint, a missing or rejected API key, or a model name the provider does not offer. With Azure, the deployment name can not always be checked. A wrong one then stops the run at the first question.
 
 ## Some terms fail
 
@@ -15,6 +15,6 @@ To try the failed terms again, [resume the run](resume.md).
 
 ## The run stops early
 
-A run stops at once if retrying can not help: the API key is rejected, your quota runs out, the model or deployment is missing, or the SNOMED CT server answers "not found". It also stops if the SNOMED CT source or the language model stays unavailable.
+A run stops at once if retrying can not help: the API key is rejected, your quota runs out, the model or deployment is missing, or the SNOMED CT server answers "not found". It also stops if the SNOMED CT source, the language model or System One stays unavailable.
 
 Fix the cause, then [resume the run](resume.md).
