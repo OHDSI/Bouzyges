@@ -36,6 +36,16 @@
           "title": "Snomed Url",
           "type": "string"
         },
+        "entry_domain_sctid": {
+          "description": "SCTIDs of the concepts a term can start from, Clinical finding and Procedure by\ndefault. Any active concept will do. The model picks one for each term, and can\nnot refuse all; a single one is used without asking",
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Entry Domain Sctid",
+          "type": "array"
+        },
         "snomed_api_schema": {
           "default": "snowstorm",
           "description": "Kind of the SNOMED backend",

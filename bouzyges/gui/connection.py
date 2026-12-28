@@ -47,6 +47,17 @@ async def ping_snomed() -> str:
     return f"{AVAILABLE_SNOMED_SCHEMAS[schema]} answered."
 
 
+async def look_up_entry_domains(sctids: list[int]):
+    """What the configured SNOMED source says about these SCTIDs."""
+    schema = PARAMS.api.snomed_api_schema
+    async with httpx2.AsyncClient(timeout=httpx2.Timeout(60.0)) as client:
+        api = AVAILABLE_SCHEMAS[schema](PARAMS.api.snomed_url, client)
+        await api.ping()
+        found, problems = await api.find_entry_domains(sctids)
+        overlaps = await api.find_overlaps(found.values())
+    return found, problems, overlaps
+
+
 async def ping_guide() -> str:
     repository = PARAMS.api.editorial_guide_repo
     tag = PARAMS.api.editorial_guide_tag
@@ -116,8 +127,11 @@ class ConnectionTest(QtWidgets.QWidget):
         self,
         probe: Callable[[], Awaitable[str]],
         timeout: Callable[[], float],
+        label: str = "Test connection",
+        failure: str = "Connection failed",
     ) -> None:
         super().__init__()
+        self.failure = failure
         self.probe = probe
         self.timeout = timeout
         self.logger = LOGGER.getChild("GUI").getChild(type(self).__name__)
@@ -125,7 +139,7 @@ class ConnectionTest(QtWidgets.QWidget):
         # Tells the outcome of an abandoned test from the current one
         self._generation = 0
 
-        self.button = QtWidgets.QPushButton("Test connection")
+        self.button = QtWidgets.QPushButton(label)
         self.button.clicked.connect(self.clicked)
         self.cancel_button = QtWidgets.QPushButton("Cancel")
         self.cancel_button.clicked.connect(self.cancel)
@@ -172,8 +186,8 @@ class ConnectionTest(QtWidgets.QWidget):
                 raise
             outcome = "Cancelled."
         except Exception as e:  # anything the server or client raises
-            self.logger.warning(f"Connection test failed: {e}")
-            outcome = f"Connection failed: {str(e) or type(e).__name__}"
+            self.logger.warning(f"{self.failure}: {e}")
+            outcome = f"{self.failure}: {str(e) or type(e).__name__}"
         if generation == self._generation:
             self._task = None
             self._set_busy(False)

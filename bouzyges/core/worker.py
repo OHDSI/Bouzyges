@@ -1,4 +1,5 @@
 import asyncio
+from collections import Counter
 import dataclasses
 import datetime
 import json
@@ -196,7 +197,14 @@ Editorial Guide definition of the attribute, for the domain of the term.
         domains = [
             entry.term
             for entry in self.__mrcm_entries
-            if entry.sctid in self.portrait.ancestor_anchors
+            if any(
+                [
+                    await self.snomed.is_concept_descendant_of(
+                        anchor, entry.sctid
+                    )
+                    for anchor in sorted(self.portrait.ancestor_anchors)
+                ]
+            )
         ]
         return await self.__guide.note(attribute, domains)
 
@@ -214,10 +222,29 @@ Initialize supertypes for all terms to start building portraits.
                 "and yet initialize_supertypes is called"
             )
 
+        domains = self.snomed.entry_domains
+        # Terms can repeat across hierarchies: tell those apart by the FSN
+        repeated = Counter(concept.pt for concept in domains)
         supertypes_decode = {
-            entry.term: entry.sctid for entry in self.__mrcm_entries
+            concept.fsn if repeated[concept.pt] > 1 else concept.pt: (
+                concept.sctid
+            )
+            for concept in domains
         }
         options = sorted(supertypes_decode.values())
+        if len(options) == 1:
+            ((term, supertype),) = supertypes_decode.items()
+            self.portrait.ancestor_anchors.add(supertype)
+            self.history.decision(
+                "rule",
+                "supertype",
+                True,
+                reason="only_entry_domain",
+                concept=concept_ref(supertype, term),
+                parents=[],
+                options=options,
+            )
+            return
         recorded = self.answers.take("supertype", options=options)
         if recorded:
             supertype_term = next(

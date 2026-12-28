@@ -197,6 +197,7 @@ Initialize the SnomedAPI object for the configured schema.
         except Exception as e:
             logger.error("Could not connect to SNOMED server", exc_info=e)
             raise
+        await snomed.load_entry_domains(PARAMS.api.entry_domain_sctid)
         prep_dict["snomed"] = snomed
         logger.info("SNOMED SERVER INITIALIZED")
         ready_callback()

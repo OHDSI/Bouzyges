@@ -46,6 +46,7 @@ class Concept:
     defined: bool
     # Inferred direct 'Is a' parents
     parents: frozenset[SCTID] = frozenset()
+    active: bool = True
 
     @classmethod
     def from_rela_json(cls, relationship_data: list[dict]):
@@ -136,6 +137,7 @@ class Concept:
             ungrouped=frozenset(ungrouped),
             defined=defined,
             parents=frozenset(parents),
+            active=json_data.get("active", True),
         )
 
 

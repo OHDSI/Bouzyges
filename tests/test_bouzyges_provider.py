@@ -31,6 +31,9 @@ def fake_backend(name: str) -> type:
             cls.inits.append((url, http_client))
             return cls(url, http_client)
 
+        async def load_entry_domains(self, sctids):
+            self.entry_domain_sctid = sctids
+
     Fake.__name__ = name
     return Fake
 

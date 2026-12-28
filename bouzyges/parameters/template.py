@@ -42,7 +42,7 @@ def _setting(name: str, value, indent: str) -> str:
     dumped = yaml.safe_dump(
         {name: value}, allow_unicode=True, width=float("inf")
     )
-    return indent + dumped.rstrip("\n")
+    return textwrap.indent(dumped.rstrip("\n"), indent)
 
 
 def config_template() -> str:

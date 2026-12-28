@@ -12,6 +12,7 @@ from bouzyges.utils.types import SCTID, EscapeHatch, SCTDescription
 
 # Hierarchy: FINDING > DISEASE > LEAF (LEAF needs attribute SUB_ATTR)
 FINDING, DISEASE, LEAF = SCTID(1), SCTID(2), SCTID(3)
+EVENT = SCTID(4)  # A second entry domain
 BASE_ATTR, SUB_ATTR = SCTID(100), SCTID(101)
 V1, V1_CHILD, V2, V2_CHILD = SCTID(50), SCTID(51), SCTID(10), SCTID(11)
 NAMES = {
@@ -52,6 +53,16 @@ class FakeSnomed:
     """Stub of the terminology server calls the worker makes."""
 
     mrcm_entries = [SimpleNamespace(term="Finding", sctid=FINDING)]
+    # Two, so that the model is asked which
+    entry_domains = [
+        SimpleNamespace(sctid=FINDING, pt="Finding", fsn="Finding (finding)"),
+        SimpleNamespace(sctid=EVENT, pt="Event", fsn="Event (event)"),
+    ]
+    # Two, so that the model is asked which
+    entry_domains = [
+        SimpleNamespace(sctid=FINDING, pt="Finding", fsn="Finding (finding)"),
+        SimpleNamespace(sctid=EVENT, pt="Event", fsn="Event (event)"),
+    ]
 
     def __init__(self, sub_domain: bool = True, range_change: bool = False):
         self.sub_domain = sub_domain

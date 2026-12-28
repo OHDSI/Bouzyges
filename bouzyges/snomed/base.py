@@ -17,6 +17,11 @@ from bouzyges.models import (
     SemanticPortrait,
 )
 from bouzyges.utils.constants.sctid import ROOT_CONCEPT
+from bouzyges.utils.exceptions import (
+    BouzygesError,
+    SnomedAPIError,
+    SnomedRequestError,
+)
 from bouzyges.utils.logger import LOGGER
 from bouzyges.utils.types import (
     SCTID,
@@ -25,6 +30,13 @@ from bouzyges.utils.types import (
     SCTDescription,
     Url,
 )
+
+
+def overlap_warning(child: Concept, parent: Concept) -> str:
+    return (
+        f"Entry domain '{child.pt}' ({child.sctid}) is a subtype of "
+        f"'{parent.pt}' ({parent.sctid}): the model picks between them"
+    )
 
 
 class SnomedAPI(abc.ABC):
@@ -48,6 +60,8 @@ implements.
         self.logger = LOGGER.getChild(self.__class__.__name__)
         self.url: Url = url
         self.mrcm_entries: list[MRCMDomainRefsetEntry] = []
+        # Where terms start from, see load_entry_domains
+        self.entry_domains: list[Concept] = []
 
         self.logger.debug(
             f"{self.__class__.__name__} URL: {self.url}; "
@@ -106,7 +120,10 @@ Effective date of the SNOMED CT release served, None if unknown.
 
     @abc.abstractmethod
     async def get_mrcm_entries(self) -> list[MRCMDomainRefsetEntry]:
-        """MRCM domain entries of the supertypes in WHITELISTED_SUPERTYPES."""
+        """\
+MRCM domain entries of the supertypes in WHITELISTED_SUPERTYPES, under which the
+Editorial Guide files its definitions.
+"""
 
     @abc.abstractmethod
     async def _fetch_concept(self, sctid: SCTID) -> Concept:
@@ -141,6 +158,58 @@ Effective date of the SNOMED CT release served, None if unknown.
         """MRCM attributes applicable under the parents, with their ranges."""
 
     ## Shared logic
+    async def find_entry_domains(
+        self, sctids: Iterable[int]
+    ) -> tuple[dict[int, Concept], dict[int, str]]:
+        """\
+The concepts that can start a term, and what is wrong with the other SCTIDs.
+"""
+        found: dict[int, Concept] = {}
+        problems: dict[int, str] = {}
+        for sctid in sctids:
+            try:
+                concept = await self.get_concept(SCTID(sctid))
+            except SnomedRequestError as e:
+                # Anything else is trouble with the server, not the SCTID
+                if e.response.status_code not in (400, 404):
+                    raise
+                problems[sctid] = "Not found"
+            except SnomedAPIError:
+                problems[sctid] = "Not an active concept"
+            else:
+                if concept.active:
+                    found[sctid] = concept
+                else:
+                    problems[sctid] = "Inactive concept"
+        return found, problems
+
+    async def find_overlaps(
+        self, concepts: Iterable[Concept]
+    ) -> list[tuple[Concept, Concept]]:
+        """Pairs of which the first is a subtype of the second."""
+        return [
+            (child, parent)
+            for child, parent in itertools.permutations(concepts, 2)
+            if await self.is_concept_descendant_of(
+                child.sctid, parent.sctid, self_is_parent=False
+            )
+        ]
+
+    async def load_entry_domains(self, sctids: Iterable[int]) -> None:
+        """Set where terms start from; raise if an SCTID can not be used."""
+        found, problems = await self.find_entry_domains(sctids)
+        if problems:
+            raise BouzygesError(
+                "Can not start terms from these SCTIDs: "
+                + "; ".join(f"{k}: {v}" for k, v in problems.items())
+            )
+        # A stable order, whatever the order they were written in
+        self.entry_domains = [found[k] for k in sorted(found)]
+        for concept in self.entry_domains:
+            self.logger.info(f"Entry domain: {concept.sctid} {concept.pt}")
+        for child, parent in await self.find_overlaps(self.entry_domains):
+            self.logger.warning(overlap_warning(child, parent))
+
     async def get_concept(self, sctid: SCTID) -> Concept:
         """\
 Get full concept information.

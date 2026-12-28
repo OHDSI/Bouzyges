@@ -1,5 +1,6 @@
 import json
 import os
+from collections import Counter
 from typing import Any, Literal
 
 import pydantic
@@ -8,6 +9,7 @@ from pydantic.json_schema import SkipJsonSchema
 
 from bouzyges.history import HISTORY_FILE
 from bouzyges.parameters.defaults import (
+    DEFAULT_ENTRY_DOMAINS,
     DEFAULT_GUIDE_REPOSITORY,
     DEFAULT_MODEL,
     DEFAULT_REQUEST_TIMEOUT,
@@ -64,6 +66,14 @@ cached and the outcome of the vote. Takes much more space
 """
 
 
+def repeated_sctids(sctids: list[int]) -> list[int]:
+    return [sctid for sctid, n in Counter(sctids).items() if n > 1]
+
+
+def repeated_message(sctids: list[int]) -> str:
+    return f"Listed more than once: {', '.join(map(str, sctids))}"
+
+
 class APIParameters(ConfigModel):
     """\
 Parameters to control the interface to the SNOMED server, cache and LLMs.
@@ -83,6 +93,14 @@ from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
 URL of the SNOMED server, or the RF2 Snapshot directory for "rf2". If omitted,
 the default of `snomed_api_schema` is used: "http://localhost:8080/" for
 snowstorm, "http://127.0.0.1:8090/" for hermes; rf2 has none.
+"""
+    entry_domain_sctid: list[pydantic.PositiveInt] = pydantic.Field(
+        default_factory=lambda: list(DEFAULT_ENTRY_DOMAINS), min_length=1
+    )
+    """\
+SCTIDs of the concepts a term can start from, Clinical finding and Procedure by
+default. Any active concept will do. The model picks one for each term, and can
+not refuse all; a single one is used without asking
 """
     snomed_api_schema: SnomedSchemaOption = "snowstorm"
     """Kind of the SNOMED backend"""
@@ -139,6 +157,13 @@ upstream Hermes only, assuming `/mrcm-domain-attributes` not YET exists
                     "re-create the config file."
                 )
         return data
+
+    @pydantic.field_validator("entry_domain_sctid")
+    @classmethod
+    def refuse_repeated_domains(cls, sctids: list[int]) -> list[int]:
+        if repeated := repeated_sctids(sctids):
+            raise ValueError(repeated_message(repeated))
+        return sctids
 
     @pydantic.model_validator(mode="after")
     def default_url_of_schema(self):

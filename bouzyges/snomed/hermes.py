@@ -75,6 +75,7 @@ Build a Concept from Hermes' `/concepts/:id/extended` and
         groups=frozenset(AttributeGroup(frozenset(g)) for g in groups.values()),
         ungrouped=frozenset(ungrouped),
         defined=extended["concept"]["definitionStatusId"] == FULLY_DEFINED_ID,
+        active=extended["concept"].get("active", True),
         parents=frozenset(
             SCTID(p)
             for p in extended.get("directParentRelationships", {}).get(

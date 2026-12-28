@@ -4,12 +4,21 @@ import os
 
 from PyQt6 import QtWidgets
 
-from bouzyges.parameters import PARAMS
-from bouzyges.parameters.defaults import DEFAULT_SNOMED_URLS
+from bouzyges.parameters import PARAMS, repeated_message, repeated_sctids
+from bouzyges.parameters.defaults import (
+    DEFAULT_ENTRY_DOMAINS,
+    DEFAULT_SNOMED_URLS,
+)
 from bouzyges.utils.constants import AVAILABLE_SNOMED_SCHEMAS
 from bouzyges.utils.types import Url
 
-from ..connection import ConnectionTest, ping_snomed, snomed_timeout
+from ..connection import (
+    ConnectionTest,
+    look_up_entry_domains,
+    ping_snomed,
+    snomed_timeout,
+)
+from ..entry_domains import EntryDomains
 from ..widgets import PathEdit
 from .base import Problem, StepPage
 
@@ -43,9 +52,19 @@ class SnomedPage(StepPage):
         self.body.addWidget(self.connection)
         self.changed.connect(self.connection.reset)
 
+        self.entry_domains = EntryDomains(look_up_entry_domains, snomed_timeout)
+        self.entry_domains_box = self.add_field(
+            "Entry domains",
+            self.entry_domains,
+            "The concepts a term can start from, by SCTID. The model picks "
+            "one for each term.",
+        )
+        self.changed.connect(self.entry_domains.reset)
+
         self.load()
         self.on(self.schema_options.currentIndexChanged, self.schema_changed)
         self.on(self.url_input.textChanged, self.url_changed)
+        self.on(self.entry_domains.edited, self.entry_domains_changed)
 
     def _choose_snapshot(self) -> str:
         return QtWidgets.QFileDialog.getExistingDirectory(
@@ -58,6 +77,13 @@ class SnomedPage(StepPage):
         )
         self._show_url_hints()
         self.url_input.setText(PARAMS.api.snomed_url)
+        self.entry_domains.set_values(PARAMS.api.entry_domain_sctid)
+
+    def entry_domains_changed(self) -> None:
+        PARAMS.api.entry_domain_sctid = self.entry_domains.values()
+        self.logger.debug(
+            f"Entry domains changed to: {PARAMS.api.entry_domain_sctid}"
+        )
 
     def _show_url_hints(self) -> None:
         """Label the URL field: the "rf2" schema takes a directory."""
@@ -93,6 +119,18 @@ class SnomedPage(StepPage):
             self.url_changed(self.url_input.text())
 
     def check(self) -> list[Problem]:
+        return self._check_url() + self._check_entry_domains()
+
+    def _check_entry_domains(self) -> list[Problem]:
+        if self.entry_domains.has_blank():
+            message = "Fill in or remove the empty SCTID field."
+            return [(self.entry_domains_box, message)]
+        if repeated := repeated_sctids(self.entry_domains.values()):
+            message = f"{repeated_message(repeated)}."
+            return [(self.entry_domains_box, message)]
+        return []
+
+    def _check_url(self) -> list[Problem]:
         url = PARAMS.api.snomed_url.strip()
         if PARAMS.api.snomed_api_schema == "rf2":
             if not url:
@@ -106,7 +144,12 @@ class SnomedPage(StepPage):
 
     def reset(self) -> None:
         self.connection.reset()
+        self.entry_domains.reset()
 
     def summary(self) -> str:
         schema = SOURCE_NAMES[PARAMS.api.snomed_api_schema]
-        return f"{schema}: {PARAMS.api.snomed_url}"
+        summary = f"{schema}: {PARAMS.api.snomed_url}"
+        if sorted(PARAMS.api.entry_domain_sctid) != DEFAULT_ENTRY_DOMAINS:
+            listed = ", ".join(map(str, PARAMS.api.entry_domain_sctid))
+            summary += f", from {listed}"
+        return summary

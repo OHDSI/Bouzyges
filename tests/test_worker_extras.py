@@ -15,6 +15,7 @@ from tests.test_worker_attribute_refresh import (
     LEAF,
     NAMES,
     FakePrompter,
+    EVENT,
     FakeSnomed,
     make_worker,
 )
@@ -128,7 +129,7 @@ class TestInitializeSupertypes(unittest.IsolatedAsyncioTestCase):
         await worker.initialize_supertypes()
         self.assertEqual(worker.portrait.ancestor_anchors, {FINDING})
         _term, decode, args = asked[0]
-        self.assertEqual(decode, {"Finding": FINDING})
+        self.assertEqual(decode, {"Finding": FINDING, "Event": EVENT})
         # escape not allowed; context is joined
         self.assertEqual(args, (False, "a; b"))
 
