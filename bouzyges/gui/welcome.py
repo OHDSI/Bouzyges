@@ -1,4 +1,4 @@
-"""The start screen: set up a new run, or open an earlier one."""
+"""The start screen: set up a run, from a file or by hand, or open one."""
 
 from PyQt6 import QtCore, QtWidgets
 
@@ -35,6 +35,7 @@ class WelcomeScreen(QtWidgets.QScrollArea):
 
     new_requested = QtCore.pyqtSignal()
     open_requested = QtCore.pyqtSignal()
+    load_requested = QtCore.pyqtSignal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -50,6 +51,13 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         )
         self.new_button = new.button
         self.new_button.clicked.connect(lambda: self.new_requested.emit())
+        load = _Choice(
+            "Load config",
+            "Fill in the steps of a run from a saved configuration file.",
+            "Choose file...",
+        )
+        self.load_button = load.button
+        self.load_button.clicked.connect(lambda: self.load_requested.emit())
         earlier = _Choice(
             "Open a run",
             "Review or resume an earlier run: pick the directory with its "
@@ -63,10 +71,12 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         choices = QtWidgets.QHBoxLayout()
         choices.setSpacing(12)
         choices.addWidget(new, 1)
+        choices.addWidget(load, 1)
         choices.addWidget(earlier, 1)
 
         column = QtWidgets.QWidget()
-        column.setMaximumWidth(self.animation.natural_size().width())
+        # Wider than the ox, for the three choices to fit side by side
+        column.setMaximumWidth(self.animation.natural_size().width() * 3 // 2)
         layout = QtWidgets.QVBoxLayout(column)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
@@ -75,7 +85,11 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         layout.addWidget(heading("Bouzyges", 1.8))
         layout.addWidget(hint("Find the SNOMED CT ancestors of your terms."))
         layout.addSpacing(6)
-        layout.addWidget(self.animation, 1000)
+        ox = QtWidgets.QHBoxLayout()
+        ox.addStretch(1)
+        ox.addWidget(self.animation, 1000)
+        ox.addStretch(1)
+        layout.addLayout(ox, 1000)
         layout.addSpacing(6)
         layout.addLayout(choices)
         layout.addStretch(1)

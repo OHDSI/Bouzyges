@@ -3,6 +3,7 @@
 from .advanced import AdvancedPage
 from .base import StepPage
 from .guide import GuidePage
+from .imports import ImportPage
 from .inputs import InputPage
 from .model import ModelPage
 from .output import OutputPage
@@ -12,6 +13,7 @@ from .snomed import SnomedPage
 __all__ = [
     "AdvancedPage",
     "GuidePage",
+    "ImportPage",
     "InputPage",
     "ModelPage",
     "OutputPage",

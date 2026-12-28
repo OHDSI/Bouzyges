@@ -102,4 +102,4 @@ def main(argv: list[str] | None = None) -> None:
             "--headless.\n",
         )
 
-    run_gui(welcome=args.config is None, resume=resume)
+    run_gui(welcome=args.config is None, resume=resume, config=args.config)

@@ -531,7 +531,11 @@ class GuiConfigTest(CliTestCase):
 
         with mock.patch("bouzyges.gui.app.run_gui") as run_gui:
             main(["--config", str(self.directory / "run.yaml")])
-        run_gui.assert_called_once_with(welcome=False, resume=None)
+        run_gui.assert_called_once_with(
+            welcome=False,
+            resume=None,
+            config=str(self.directory / "run.yaml"),
+        )
 
         window = BouzygesWindow(loop=None)
         self.addCleanup(window.deleteLater)

@@ -1,16 +1,17 @@
 # Graphical interface
 
-Start the program with `uv run bouzyges`, then choose a new run, or open an earlier one to review or [resume](resume.md) it.
+Start the program with `uv run bouzyges`, then choose a new run, load a configuration file for one, or open an earlier run to review or [resume](resume.md) it.
 
 A new run is set up in steps:
 
-1. **SNOMED source**: the [server or release files](snomed.md) to use, and the [entry domains](snomed.md#entry-domains) that terms start from.
-2. **Editorial Guide**: whether to give the model [attribute definitions](editorial-guide.md).
-3. **Language model**: the [provider and model](language-models.md). API keys go in `Edit > Environment variables`.
-4. **Input**: the [file with your terms](input-output.md#input).
-5. **Output**: the [format](input-output.md#output-formats) and the directory for results.
-6. **Advanced**: optional settings and [custom prompts](prompts.md).
-7. **Review and run**: check the settings and start the run.
+1. **Import configuration**: load a saved configuration to fill in the steps, or go on to fill them in by hand.
+2. **SNOMED source**: the [server or release files](snomed.md) to use, and the [entry domains](snomed.md#entry-domains) that terms start from.
+3. **Editorial Guide**: whether to give the model [attribute definitions](editorial-guide.md).
+4. **Language model**: the [provider and model](language-models.md). API keys go in `Edit > Environment variables`.
+5. **Input**: the [file with your terms](input-output.md#input).
+6. **Output**: the [format](input-output.md#output-formats) and the directory for results.
+7. **Advanced**: optional settings and [custom prompts](prompts.md).
+8. **Review and run**: check the settings and start the run.
 
 ## The run screen
 

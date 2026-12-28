@@ -136,6 +136,40 @@ class RunScreenTest(WindowTest):
         bar = self.screen.progress_bar
         self.assertEqual((bar.value(), bar.maximum()), (2, 5))
 
+    def test_config_loaded_from_the_start_screen_fills_the_steps(self):
+        file = self.directory / "run.yaml"
+        file.write_text("api:\n  llm_model_id: from-file\n", "utf-8")
+        self.window._show_welcome()
+        dialog = mock.patch.object(
+            QtWidgets.QFileDialog,
+            "getOpenFileName",
+            return_value=("", ""),
+        )
+        with dialog:
+            self.window.welcome.load_button.click()
+        self.assertIs(self.window.screens.currentWidget(), self.window.welcome)
+
+        dialog = mock.patch.object(
+            QtWidgets.QFileDialog,
+            "getOpenFileName",
+            return_value=(str(file), ""),
+        )
+        with dialog:
+            self.window.welcome.load_button.click()
+        self.assertIs(self.window.screens.currentWidget(), self.window.wizard)
+        self.assertEqual(PARAMS.api.llm_model_id, "from-file")
+
+    def test_skip_goes_on_as_next_does(self):
+        self.window.importer.skip_button.click()
+        self.assertEqual(self.window.stack.currentIndex(), 1)
+
+    def test_imported_configuration_marks_every_step(self):
+        self.window.show_imported("run.yaml")
+        self.assertIn("run.yaml", self.window.importer.loaded.text())
+        outline = self.window.outline
+        for row in range(len(self.window.steps) - 1):
+            self.assertFalse(outline.item(row).icon().isNull(), row)
+
     def test_history_off_leaves_only_the_progress(self):
         PARAMS.history.enabled = False
         job = mock.Mock(run=mock.AsyncMock(return_value=True))
