@@ -19,6 +19,11 @@ class TestFileReader(unittest.TestCase):
         )
         return super().setUp()
 
+    def test_empty_cells_are_no_context(self):
+        self.row["foo"] = float("nan")  # What pandas reads an empty cell as
+        portrait = FileReader._portrait_from_row(self.row)
+        self.assertEqual(list(portrait.context), ["Another context"])
+
     def test_parse(self):
         portrait = FileReader._portrait_from_row(self.row)
         self.assertEqual(portrait.source_term, "Test term")

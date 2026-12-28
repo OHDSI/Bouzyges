@@ -72,7 +72,7 @@ Parse the file into a list of SemanticPortrait objects
         context = [
             str(v)
             for k, v in row.to_dict().items()
-            if k not in ["vocab", "code", "term"]
+            if k not in ["vocab", "code", "term"] and pd.notna(v)
         ]
         return SemanticPortrait(
             term,
