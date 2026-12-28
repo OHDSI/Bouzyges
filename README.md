@@ -223,7 +223,7 @@ The list of models has to include `llm_model_id` (a name without a tag also matc
 
 Every run records `history.jsonl` in its directory, one JSON object to a line, appended as it happens, so that it holds up to the moment a run stops or breaks. Each line has an `event` and a `time`, and all but `run` a `job`, which identifies an input row by a hash of its `vocab`, `code`, `term` and context:
 
-- `run`, the first line and one more for every [resume](#resuming-a-run): what is needed to judge whether the history is stale, namely the SNOMED release, model, prompts, application version and configuration (secrets are never part of it), and the absolute path of the input file;
+- `run`, the first line and one more for every [resume](#resuming-a-run): what is needed to judge whether the history is stale, namely the SNOMED release, model, prompts, application version and configuration (secrets are never part of it), the absolute path of the input file, and `format`, the schema version of the history;
 - `job`: an input row and its identifier;
 - `decision`: an answer of the LLM (`by` is `llm`) or of a rule (`rule`, with its `reason`: `attribute_match`, `attribute_mismatch`, `descendant_of_rejected`, `no_values`, `out_of_range` or `redundant_ancestor`). `question` is `supertype`, `attribute` or `value`, with `accepted`, the `attribute` or `concept` in question, its `parents`, and the `options` there were. An answer that a resumed run took from the history is marked `replayed`;
 - `done`, `failed` or `stopped`: how a term ended, with its result, the error, or the `reason` (`cancelled` or `aborted`);
@@ -238,7 +238,7 @@ Resuming is for recovering a run that failed, stopped or crashed. It continues i
 - finished terms are skipped;
 - failed and unfinished terms take the LLM answers recorded in the history and ask only the missing questions, with or without the prompt cache. The old failure entries of the terms retried are removed.
 
-The settings recorded in the history, prompts included, are used as they are; `--config` can not be given with `--resume`. Secrets still come from `.env` or the environment. The input file is assumed unchanged, and rows are matched by the hash of their `vocab`, `code`, `term` and context. A server with another SNOMED CT release than the recorded one is refused: start a new run. So is a directory without a history, with nothing left to do, or whose settings no longer load. Relative paths in the settings other than the input file, such as `cache_db` or the path of an RF2 release, are read from the current directory.
+The settings recorded in the history, prompts included, are used as they are; `--config` can not be given with `--resume`. Secrets still come from `.env` or the environment. The input file is assumed unchanged, and rows are matched by the hash of their `vocab`, `code`, `term` and context. A history of another schema version than this Bouzyges writes, or with none, is refused, and so is a server with another SNOMED CT release than the recorded one: start a new run. The schema version changes when the history or the default prompts do, not with every release. So is a directory without a history, with nothing left to do, or whose settings no longer load. Relative paths in the settings other than the input file, such as `cache_db` or the path of an RF2 release, are read from the current directory.
 
 Nothing keeps two processes from resuming one directory at once, so do not. A crash just after a result is written, before the history records it, leads to that result being written again.
 

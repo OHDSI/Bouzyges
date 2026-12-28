@@ -1,6 +1,8 @@
 """Resuming a run from its history."""
 
+import dataclasses
 import datetime
+import hashlib
 import json
 import tempfile
 import unittest
@@ -10,10 +12,16 @@ from unittest import mock
 from bouzyges.core.bouzyges import Bouzyges
 from bouzyges.core.worker import BouzygesWorker
 from bouzyges.file_io import FileReader
-from bouzyges.history import HISTORY_FILE, Answers, History, read_history
+from bouzyges.history import (
+    HISTORY_FILE,
+    SCHEMA_VERSION,
+    Answers,
+    History,
+    read_history,
+)
 from bouzyges.models import WrappedResult
 from bouzyges.parameters import PARAMS, RunParameters
-from bouzyges.prompt import VerbosePromptFormat
+from bouzyges.prompt import OpenAIPromptFormat, VerbosePromptFormat
 from bouzyges.resume import ResumeError, load_resume
 from bouzyges.utils.exceptions import BouzygesError
 from tests.test_worker_attribute_refresh import (
@@ -267,8 +275,24 @@ class TestRefusals(RunCase):
         self.assert_refused("does not record")
 
     def test_config_that_no_longer_loads(self):
-        self.path.write_text('{"event": "run", "config": {"gone": 1}}\n')
+        header = {"event": "run", "format": SCHEMA_VERSION}
+        self.path.write_text(json.dumps(header | {"config": {"gone": 1}}))
         self.assert_refused("no longer load")
+
+    def test_another_schema_version(self):
+        for fields, recorded in (
+            ({"format": SCHEMA_VERSION + 1}, str(SCHEMA_VERSION + 1)),
+            ({}, "(not recorded)"),
+        ):
+            with self.subTest(recorded=recorded):
+                header = {"event": "run", "config": {}} | fields
+                self.path.write_text(json.dumps(header))
+                with self.assertRaises(ResumeError) as refusal:
+                    load_resume(str(self.directory))
+                message = str(refusal.exception)
+                self.assertIn(f"schema version {recorded},", message)
+                self.assertIn(f"schema version {SCHEMA_VERSION}.", message)
+                self.assertIn("Start a new run", message)
 
     async def test_missing_input(self):
         await self.run_job(bad=("bad",))
@@ -290,6 +314,39 @@ class TestRefusals(RunCase):
         await resume.check_release(self.snomed())
         with self.assertRaisesRegex(ResumeError, "new run"):
             await resume.check_release(self.snomed(datetime.date(2026, 12, 1)))
+
+
+class TestSchemaVersion(unittest.TestCase):
+    """\
+A resumed run asks its remaining questions with the default prompts of the
+installed version, so they are part of the schema.
+"""
+
+    # Of the default prompts, by the schema version that came with them
+    PROMPTS = {
+        1: "f29f44e18fb6ac96e3faa02bbe103a34f24fbddeeddac24a319ecce9ff184d9e",
+    }
+
+    def test_default_prompts_are_those_of_the_schema_version(self):
+        default = OpenAIPromptFormat()
+        prompts = {
+            "templates": {
+                name: [dict(message) for message in template]
+                for name, template in default.templates.items()
+            },
+            "words": dataclasses.asdict(default.words),
+            "api_options": dict(default.default_api_options),
+        }
+        text = json.dumps(prompts, sort_keys=True)
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        self.assertEqual(
+            digest,
+            self.PROMPTS.get(SCHEMA_VERSION),
+            "The default prompts are not those of schema version "
+            f"{SCHEMA_VERSION}: raise SCHEMA_VERSION in bouzyges/history.py "
+            "and add the new hash here, so that runs made with the old "
+            "prompts are not resumed with the new ones",
+        )
 
 
 if __name__ == "__main__":

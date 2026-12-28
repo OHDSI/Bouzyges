@@ -11,7 +11,7 @@ from frozendict import frozendict
 
 from bouzyges.core.bouzyges import Bouzyges
 from bouzyges.core.worker import BouzygesWorker
-from bouzyges.history import HISTORY_FILE, History
+from bouzyges.history import HISTORY_FILE, SCHEMA_VERSION, History
 from bouzyges.models import SemanticPortrait, WrappedResult
 from bouzyges.parameters import PARAMS, APIParameters, OutputParameters
 from bouzyges.prompt import VerbosePromptFormat
@@ -243,6 +243,7 @@ class TestTerminalEvents(HistoryCase):
         header = self.events()[0]
         self.assertEqual(header["event"], "run")
         self.assertEqual(header["model"], "model")
+        self.assertEqual(header["format"], SCHEMA_VERSION)
         self.assertIsNone(header["snomed_release"])
         self.assertEqual(header["run"], self.directory.name)
         self.assertIn("app_version", header)

@@ -11,7 +11,7 @@ from bouzyges.snomed.editorial_guide import EditorialGuide
 from bouzyges.parameters import PARAMS
 from bouzyges.history import (
     HISTORY_FILE,
-    HISTORY_FORMAT,
+    SCHEMA_VERSION,
     Answers,
     History,
     concept_ref,
@@ -339,7 +339,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         release = await self.snomed.get_release_date()
         self.history.write(
             "run",
-            format=HISTORY_FORMAT,
+            format=SCHEMA_VERSION,
             run=os.path.basename(self.run_dir),
             app_version=importlib.metadata.version("Bouzyges"),
             snomed_release=release and release.isoformat(),

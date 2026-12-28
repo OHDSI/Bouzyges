@@ -9,7 +9,12 @@ import dataclasses
 import os
 
 from bouzyges.file_io import FileReader
-from bouzyges.history import HISTORY_FILE, Answers, read_history
+from bouzyges.history import (
+    HISTORY_FILE,
+    SCHEMA_VERSION,
+    Answers,
+    read_history,
+)
 from bouzyges.parameters import PARAMS, RunParameters
 from bouzyges.prompt.validation import prompt_problems
 from bouzyges.snomed import SnomedAPI
@@ -77,6 +82,15 @@ def load_resume(run_dir: str, allow_finished: bool = False) -> Resume:
     header = next((e for e in events if e.get("event") == "run"), None)
     if header is None:
         raise ResumeError(f"{path} does not record the settings of the run")
+
+    # First, as the rest of another version may not be what is expected here
+    version = header.get("format")
+    if version != SCHEMA_VERSION:
+        recorded = "(not recorded)" if version is None else version
+        raise ResumeError(
+            f"The history has schema version {recorded}, and this Bouzyges "
+            f"resumes schema version {SCHEMA_VERSION}. Start a new run instead"
+        )
 
     try:
         params = RunParameters(**header["config"])

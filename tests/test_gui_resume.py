@@ -10,7 +10,7 @@ from gui_support import QtWidgets, WindowTest
 
 from bouzyges.cli import main
 from bouzyges.file_io import FileReader
-from bouzyges.history import HISTORY_FILE, History
+from bouzyges.history import HISTORY_FILE, SCHEMA_VERSION, History
 from bouzyges.parameters import PARAMS
 from bouzyges.resume import load_resume
 from bouzyges.utils.logger import LOGGER
@@ -35,7 +35,12 @@ class ResumeScreenTest(WindowTest):
         config = PARAMS.model_dump()
         config["api"]["llm_model_id"] = "recorded-model"
         history = History(str(self.run_dir / HISTORY_FILE))
-        history.write("run", config=config, input_file=str(self.input))
+        history.write(
+            "run",
+            format=SCHEMA_VERSION,
+            config=config,
+            input_file=str(self.input),
+        )
         reader = FileReader(PARAMS.read)
         reader.read()
         good, bad, _ = (p.job_id for p in reader.parse())
@@ -147,6 +152,14 @@ class ResumeScreenTest(WindowTest):
         box = self.pick(self.directory)
         box.assert_called_once()
         self.assertIn(HISTORY_FILE, box.call_args.args[2])
+        self.assertIs(self.window.screens.currentWidget(), self.window.welcome)
+
+    def test_run_of_another_schema_version_is_refused(self):
+        history = self.run_dir / HISTORY_FILE
+        history.unlink()
+        History(str(history)).write("run", format=0, config={})
+        box = self.pick(self.run_dir)
+        self.assertIn("schema version 0,", box.call_args.args[2])
         self.assertIs(self.window.screens.currentWidget(), self.window.welcome)
 
     def test_resume_runs_in_the_same_directory(self):

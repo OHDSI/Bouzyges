@@ -485,6 +485,17 @@ class HeadlessRunTest(CliTestCase):
         self.assertEqual([i["term"] for i in output["items"]], ["Sore bellows"])
         self.assertEqual([f["term"] for f in output["failed"]], ["Broken wing"])
 
+        # Nor is a history of another schema version
+        lines = history.read_text().splitlines()
+        old = json.loads(lines[0]) | {"format": 0}
+        history.write_text("\n".join([json.dumps(old), *lines[1:], ""]))
+        result = self.run_cli(
+            "--headless", "--resume", str(run_dir), OPENAI_API_KEY="key"
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("schema version 0,", result.stderr)
+        history.write_text("\n".join([*lines, ""]))
+
         # A run of another SNOMED release is not resumed
         lines = history.read_text().splitlines()
         header = json.loads(lines[0]) | {"snomed_release": "2000-01-31"}
