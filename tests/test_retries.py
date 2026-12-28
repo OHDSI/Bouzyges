@@ -323,6 +323,29 @@ class TestCheckConnection(unittest.IsolatedAsyncioTestCase):
         self.assertIn("base models", "".join(logs.output))
         self.assertTrue(await asyncio.to_thread(prompter.ping))
 
+    def deployments(self, *names: str):
+        """Answers of a resource that lists base models and deployments."""
+        models = self.listing("base-model")
+
+        def answer(request):
+            if not request.url.path.endswith("/openai/deployments"):
+                return models(request)
+            self.assertEqual(request.headers["api-key"], "key")
+            data = [{"id": n, "object": "deployment"} for n in names]
+            return httpx2.Response(200, json={"data": data})
+
+        return answer
+
+    async def test_listed_azure_deployment_is_verified(self):
+        prompter = self.azure(self.deployments("other", "my-deployment"))
+        self.assertIsNone(await prompter.check_connection())
+
+    async def test_unlisted_azure_deployment_stops_the_run(self):
+        with self.assertRaisesRegex(
+            PrompterInitError, "no deployment named 'my-deployment'.*other"
+        ):
+            await self.azure(self.deployments("other")).check_connection()
+
     async def test_missing_azure_deployment_is_named(self):
         body = {"error": {"code": "DeploymentNotFound", "message": "gone"}}
         prompter = self.azure(lambda r: httpx2.Response(404, json=body))

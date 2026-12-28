@@ -387,6 +387,8 @@ A prompter that interfaces with the OpenAI API using Azure.
 """
 
     DEFAULT_VERSION = "2024-06-01"
+    # The last GA data-plane version known to list deployments
+    DEPLOYMENTS_VERSION = "2024-10-21"
 
     def _init_client(
         self,
@@ -405,6 +407,10 @@ A prompter that interfaces with the OpenAI API using Azure.
             max_retries=0,  # Retries are our own, to count and bound them
         )
         self._ping_headers = {"api-key": self._client.api_key}
+        self._http_client = http_client
+        self._deployments_url = (
+            f"{azure_endpoint.rstrip('/')}/openai/deployments"
+        )
 
     # Azure lists base models, while completions name a deployment
     def _check_model(self, models) -> str:
@@ -412,10 +418,46 @@ A prompter that interfaces with the OpenAI API using Azure.
         return f"The deployment name {self._model_id} was not verified."
 
     def _model_not_listed(self, offered: list[str]) -> None:
-        self.logger.warning(
-            f"Can not tell whether the deployment '{self._model_id}' exists: "
-            "Azure lists base models, not deployments"
-        )
+        pass  # Deployments are looked up by check_connection
+
+    async def _list_deployments(self) -> list[str] | None:
+        """Names of the deployments of the resource, None if it can not tell."""
+        # HACK: Microsoft documents listing deployments only on the management
+        # plane, which needs an Entra ID sign-in. This old data-plane route
+        # takes the API key and costs no tokens, as used by OpenUsage:
+        # https://openusage.sh/docs/providers/azure-openai/
+        # It may vanish at any time, so any unexpected reply is not an error
+        try:
+            response = await self._http_client.get(
+                self._deployments_url,
+                params={"api-version": self.DEPLOYMENTS_VERSION},
+                headers=self._ping_headers,
+                timeout=PING_TIMEOUT,
+            )
+            response.raise_for_status()
+            data = response.json()["data"]
+            names = [d["id"] for d in data if d["object"] == "deployment"]
+        except (httpx2.HTTPError, ValueError, KeyError, TypeError) as e:
+            self.logger.info(f"Could not list the deployments: {e}")
+            return None
+        # An empty list may as well mean that the route no longer works
+        return names or None
+
+    async def check_connection(self) -> str | None:
+        warning = await super().check_connection()
+        deployments = await self._list_deployments()
+        if deployments is None:
+            self.logger.warning(
+                f"Can not tell whether the deployment '{self._model_id}' "
+                "exists: Azure lists base models, not deployments"
+            )
+            return warning
+        if self._model_id not in deployments:
+            raise PrompterInitError(
+                f"Azure has no deployment named '{self._model_id}'. It has: "
+                f"{', '.join(sorted(deployments))}"
+            )
+        return None
 
     def _describe_api_error(self, error: openai.APIError) -> str:
         if getattr(error, "code", None) != "DeploymentNotFound":
