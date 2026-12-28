@@ -99,12 +99,17 @@ rejected a request, as one about a term too long for the model.
 
 def _refuses_everything(error: BaseException | None) -> bool:
     """\
-Would the LLM API refuse any other term too? So if the account has run out of
-credit or the model is not found, which a server check may not show.
+Is the run beyond saving, whatever the next term is? So if the LLM API rejects
+the key, has run out of credit or does not find the model, or the SNOMED server
+answers 404: it is only asked for concepts that are built in or came from it.
 """
     while error is not None:
-        if isinstance(error, openai.NotFoundError):
+        if isinstance(
+            error, (openai.NotFoundError, openai.AuthenticationError)
+        ):
             return True
+        if isinstance(error, (SnomedRequestError, httpx2.HTTPStatusError)):
+            return error.response.status_code == 404
         if isinstance(error, openai.RateLimitError):
             return error.code == "insufficient_quota"
         error = error.__cause__
@@ -437,8 +442,6 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                     raise _ServerDownError(
                         f"{reason}; the server check failed: {down}"
                     ) from down
-                if _refuses_everything(error):
-                    raise _ServerDownError(reason) from error
                 self.logger.warning(
                     f"{reason}. The servers pass their check, so going on"
                 )
@@ -473,6 +476,8 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                     )
                     unfinished.discard(job_id)
                     report_progress(worker)
+                    if _refuses_everything(e):
+                        raise _ServerDownError(failure.error) from e
                     if not _is_server_failure(e):
                         consecutive_failures = 0
                         return None

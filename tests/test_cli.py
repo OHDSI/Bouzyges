@@ -422,14 +422,14 @@ class HeadlessRunTest(CliTestCase):
         return output["failed"]
 
     def test_run_stops_if_the_server_check_fails_too(self):
-        FakeLLM.status, FakeLLM.revoke = 401, True
+        FakeLLM.status, FakeLLM.revoke = 403, True
         result = self.run_nine_failing_terms()
         self.assertIn("Run aborted: 5 terms in a row", result.stderr)
         self.assertIn("(4 terms were not processed)", result.stderr)
         self.assertEqual(len(self.failed_terms()), 5)
 
     def test_run_goes_on_while_the_server_check_passes(self):
-        FakeLLM.status = 401
+        FakeLLM.status = 403
         result = self.run_nine_failing_terms()
         self.assertNotIn("Run aborted", result.stderr)
         self.assertEqual(len(self.failed_terms()), 9)
@@ -442,22 +442,28 @@ class HeadlessRunTest(CliTestCase):
     def test_run_stops_when_the_model_disappears(self):
         FakeLLM.unload = True
         result = self.run_nine_failing_terms()
-        self.assertIn("Run aborted: 5 terms in a row", result.stderr)
-        self.assertIn("does not offer the model", result.stderr)
-        self.assertIn("(4 terms were not processed)", result.stderr)
+        self.assertIn("Run aborted: PrompterError", result.stderr)
+        self.assertLess(len(self.failed_terms()), 9)
 
     def test_run_stops_when_completions_find_no_model(self):
         # Listed all the same, as deployments and empty lists can not tell
         FakeLLM.status = 404
         result = self.run_nine_failing_terms()
-        self.assertIn("Run aborted: 5 terms in a row", result.stderr)
-        self.assertIn("(4 terms were not processed)", result.stderr)
+        self.assertIn("Run aborted: PrompterError", result.stderr)
+        self.assertLess(len(self.failed_terms()), 9)
 
     def test_run_stops_when_out_of_quota(self):
         # No server check would show it
         FakeLLM.error_code = "insufficient_quota"
         result = self.run_nine_failing_terms()
-        self.assertIn("Run aborted: 5 terms in a row", result.stderr)
+        self.assertIn("Run aborted: PrompterError", result.stderr)
+        self.assertLess(len(self.failed_terms()), 9)
+
+    def test_run_stops_at_once_on_a_rejected_key(self):
+        FakeLLM.status = 401
+        result = self.run_nine_failing_terms()
+        self.assertIn("Run aborted: PrompterError", result.stderr)
+        self.assertLess(len(self.failed_terms()), 9)
 
     def test_rejected_terms_do_not_stop_the_run(self):
         self.write_terms(*(f"Broken wing {i}" for i in range(9)))

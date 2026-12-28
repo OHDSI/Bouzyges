@@ -235,12 +235,16 @@ class TestServerFailure(unittest.TestCase):
             with self.subTest(error=error, cause=error.__cause__):
                 self.assertTrue(_is_server_failure(error))
 
+    def test_snomed_not_found_is_fatal(self):
+        self.assertTrue(_refuses_everything(status_error(404)))
+        self.assertFalse(_refuses_everything(status_error(400)))
+
     def test_rejected_term_does_not_count(self):
         errors = [
             PrompterError("Failed to parse the answer"),
             KeyError(1),
         ]
-        errors.append(status_error(404))  # One concept
+        errors.append(status_error(404))  # Fatal by itself, not counted
         for status in (400, 413, 422):
             errors += [status_error(status), self.llm_error(status)]
         for error in errors:
