@@ -177,6 +177,16 @@ class UsageTest(CliTestCase):
     def test_headless_needs_a_config(self):
         self.assert_fails(2, "--headless requires --config", "--headless")
 
+    def test_resume_takes_no_config(self):
+        self.assert_fails(
+            2, "not allowed with", "--resume", "x", "--config", "run.yaml"
+        )
+
+    def test_nothing_to_resume(self):
+        self.assert_fails(
+            2, "Can not resume", "--headless", "--resume", "absent"
+        )
+
     def test_missing_env_file(self):
         self.write("run.yaml", "")
         self.assert_fails(
@@ -455,6 +465,35 @@ class HeadlessRunTest(CliTestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertNotIn("Run aborted", result.stderr)
         self.assertIn("9 of 9 terms failed", result.stderr)
+
+    def test_resume(self):
+        self.write_terms("Broken wing", "Sore bellows")
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        history = self.in_run_directory("history.jsonl")
+        run_dir = history.parent
+
+        FakeLLM.keys.clear()
+        result = self.run_cli(
+            "--headless", "--resume", str(run_dir), OPENAI_API_KEY="other"
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Run: 1/1", result.stderr)
+        self.assertEqual(set(FakeLLM.keys), {"Bearer other"})
+        # Still the only run directory, with each term listed once
+        output = json.loads(self.in_run_directory("out.json").read_text())
+        self.assertEqual([i["term"] for i in output["items"]], ["Sore bellows"])
+        self.assertEqual([f["term"] for f in output["failed"]], ["Broken wing"])
+
+        # A run of another SNOMED release is not resumed
+        lines = history.read_text().splitlines()
+        header = json.loads(lines[0]) | {"snomed_release": "2000-01-31"}
+        history.write_text("\n".join([json.dumps(header), *lines[1:], ""]))
+        result = self.run_cli(
+            "--headless", "--resume", str(run_dir), OPENAI_API_KEY="key"
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Start a new run instead", result.stderr)
 
     def test_unwritable_output_stops_the_run(self):
         self.write_terms("Sore bellows", "Sore wing")

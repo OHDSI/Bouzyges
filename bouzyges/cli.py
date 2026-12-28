@@ -23,12 +23,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--headless",
         action="store_true",
-        help="run the job described by --config without a window, and exit",
+        help="run the job of --config or --resume without a window, and exit",
     )
-    parser.add_argument(
+    settings = parser.add_mutually_exclusive_group()
+    settings.add_argument(
         "--config",
         metavar="PATH",
         help="YAML config file; without --headless it fills in the window",
+    )
+    settings.add_argument(
+        "--resume",
+        metavar="DIR",
+        help="continue the run in a run directory, with the settings it had",
     )
     parser.add_argument(
         "--env",
@@ -51,8 +57,10 @@ def main(argv: list[str] | None = None) -> None:
         print(config_template(), end="")
         return
 
-    if args.headless and args.config is None:
-        parser.error("--headless requires --config")
+    if args.headless and args.config is None and args.resume is None:
+        parser.error("--headless requires --config or --resume")
+    if args.resume is not None and not args.headless:
+        parser.error("--resume requires --headless")
 
     try:
         load_dotenv(args.env)
@@ -66,10 +74,21 @@ def main(argv: list[str] | None = None) -> None:
             LOGGER.error(f"Invalid configuration {args.config}: {e}")
             sys.exit(2)
 
+    resume = None
+    if args.resume is not None:
+        from bouzyges.resume import ResumeError, load_resume
+
+        try:
+            resume = load_resume(args.resume)
+            resume.apply()
+        except ResumeError as e:
+            LOGGER.error(f"Can not resume: {e}")
+            sys.exit(2)
+
     if args.headless:
         from bouzyges.headless import run_headless
 
-        sys.exit(run_headless())
+        sys.exit(run_headless(resume))
 
     try:
         from bouzyges.gui.app import run_gui

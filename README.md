@@ -195,14 +195,15 @@ Bouzyges will cache all calls to LLM APIs in an SQLite database `prompt_cache.db
 uv run bouzyges                                # the GUI
 uv run bouzyges --config run.yaml              # the GUI, filled in from a file
 uv run bouzyges --headless --config run.yaml   # run the job and exit
+uv run bouzyges --headless --resume RUN_DIR    # continue an earlier run
 uv run bouzyges --print-config > run.yaml      # a config with every default
 ```
 
-`--headless` needs `--config`. It logs its progress, imports no Qt, and exits with:
+`--headless` needs `--config` or `--resume`. It logs its progress, imports no Qt, and exits with:
 
 - `0` if the run succeeded;
 - `1` if preparing or running the job failed, including a run that finished with failed terms;
-- `2` if the command line, the `--env` file or the config file is wrong.
+- `2` if the command line, the `--env` file or the config file is wrong, or the directory can not be resumed.
 
 A request that fails for a passing reason (no connection, timeout, throttling, server error) is retried with growing pauses, honouring `Retry-After`: at most 12 attempts, none started later than 10 minutes after the first, with pauses of up to a minute (at least 10 s when throttled). An LLM answer that does not come within `request_timeout` is asked for again with twice the time, up to 6 times and 10 minutes, so a slow local model is waited for. Bad credentials, exhausted quota and invalid requests are not retried. A job deadline, if you need one, is for your scheduler to set.
 
@@ -228,6 +229,17 @@ Every run records `history.jsonl` in its directory, one JSON object to a line, a
 - `llm_response` and `llm_vote`, only with `history.llm_detail: true`: the messages of a question with each raw answer to them and whether it came from the cache, then the answer that won and the votes.
 
 `history.enabled: false` turns it off, and `history.rules: false` leaves out the decisions of rules.
+
+## Resuming a run
+
+Resuming is for recovering a run that failed, stopped or crashed. It continues in the same run directory, appending to the history, the results and the failed terms:
+
+- finished terms are skipped;
+- failed and unfinished terms take the LLM answers recorded in the history and ask only the missing questions, with or without the prompt cache. The old failure entries of the terms retried are removed.
+
+The settings recorded in the history, prompts included, are used as they are; `--config` can not be given with `--resume`. Secrets still come from `.env` or the environment. The input file is assumed unchanged, and rows are matched by the hash of their `vocab`, `code`, `term` and context. A server with another SNOMED CT release than the recorded one is refused: start a new run. So is a directory without a history, with nothing left to do, or whose settings no longer load. Relative paths in the settings other than the input file, such as `cache_db` or the path of an RF2 release, are read from the current directory.
+
+Nothing keeps two processes from resuming one directory at once, so do not. A crash just after a result is written, before the history records it, leads to that result being written again.
 
 ## Graphical interface
 
