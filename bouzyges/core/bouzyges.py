@@ -413,7 +413,10 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
 
         def report_progress(worker: BouzygesWorker):
             done.append(worker)
-            progress_callback(len(done), len(workers))
+            # Of all terms: a resumed run has some of them behind it
+            progress_callback(len(finished) + len(done), len(self.portraits))
+
+        progress_callback(len(finished), len(self.portraits))
 
         semaphore = asyncio.Semaphore(PARAMS.api.max_concurrent_workers)
         writer = FileWriter(

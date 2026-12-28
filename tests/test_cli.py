@@ -484,7 +484,7 @@ class HeadlessRunTest(CliTestCase):
             "--headless", "--resume", str(run_dir), OPENAI_API_KEY="other"
         )
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("Run: 1/1", result.stderr)
+        self.assertIn("Run: 2/2", result.stderr)
         self.assertEqual(set(FakeLLM.keys), {"Bearer other"})
         # Still the only run directory, with each term listed once
         output = json.loads(self.in_run_directory("out.json").read_text())
