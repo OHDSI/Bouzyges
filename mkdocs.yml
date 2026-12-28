@@ -1,0 +1,62 @@
+site_name: Bouzyges
+site_url: https://ohdsi.github.io/Bouzyges/
+repo_url: https://github.com/OHDSI/Bouzyges
+repo_name: OHDSI/Bouzyges
+edit_uri: edit/dev/userdocs/
+docs_dir: userdocs
+
+theme:
+  name: material
+  variant: classic
+  # Follows the system setting until the reader picks one
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to system setting
+  features:
+    - navigation.sections
+    - content.code.copy
+    - content.action.edit
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - tables
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+
+validation:
+  anchors: warn
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Setting up:
+      - SNOMED CT source: guide/snomed.md
+      - Language model: guide/language-models.md
+      - Editorial Guide: guide/editorial-guide.md
+  - Running:
+      - Graphical interface: guide/gui.md
+      - Input and output: guide/input-output.md
+      - Resuming a run: guide/resume.md
+      - When something fails: guide/errors.md
+      - Custom prompts: guide/prompts.md
+  - Developer:
+      - Headless runs: developer/headless.md
+      - Configuration reference: developer/configuration.md
+      - Run history format: developer/history.md
+      - Adding a prompter: developer/prompters.md

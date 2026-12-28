@@ -69,6 +69,8 @@ gui = [
 # installs with `uv sync --no-group gui`
 [dependency-groups]
 gui = ["bouzyges[gui]"]
+# The documentation site, built from userdocs/ with the settings in mkdocs.yml
+docs = ["zensical==0.1.8"]
 
 [tool.uv]
 default-groups = ["gui"]
