@@ -5,9 +5,19 @@ import datetime
 import json
 import os
 import re
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Callable, Iterable, Sequence
 from typing import TYPE_CHECKING
 
+from bouzyges.decider import (
+    ATTRIBUTE,
+    SUBSUMPTION,
+    SUPERTYPE,
+    VALUE,
+    Decider,
+    LLMDecider,
+    Question,
+    Verdict,
+)
 from bouzyges.file_io import FileWriter
 from bouzyges.history import Answers, History, concept_ref
 from bouzyges.models import (
@@ -64,6 +74,8 @@ source term.
     history = History()
     # Answers recorded before the run was resumed
     answers = Answers()
+    # Answers the questions, by default by asking the prompter
+    decider: Decider | None = None
 
     def __init__(
         self, idx: int, portrait: SemanticPortrait, bouzyges: Bouzyges
@@ -86,6 +98,7 @@ source term.
         self.logger = bouzyges.logger.getChild(f"Worker {idx}:{term_abbrev}")
         self.snomed = bouzyges.snomed
         self.prompter = bouzyges.prompter
+        self.decider = getattr(bouzyges, "decider", None)
         self.__guide = bouzyges.guide
         self.history = bouzyges.history.for_job(portrait.job_id)
         self.answers = bouzyges.answers.get(portrait.job_id, Answers())
@@ -117,7 +130,7 @@ Run the worker thread.
                 f"Time taken (s): "
                 f"{(datetime.datetime.now() - start_time).total_seconds()}"
             )
-            self.prompter.report_usage()
+            self.__decider().report_usage()
 
     async def _run(self, report_progress) -> WrappedResult:
         await self.initialize_supertypes()
@@ -212,6 +225,29 @@ Editorial Guide definition of the attribute, for the domain of the term.
         constraints = self.portrait.relevant_constraints[attribute]
         return concept_ref(attribute, constraints.pt)
 
+    def __decider(self) -> Decider:
+        return self.decider or LLMDecider(self.prompter)
+
+    def __decide(
+        self, questions: Sequence[Question], asking: Callable[[int], None]
+    ) -> AsyncIterator[tuple[int, Verdict]]:
+        context = self.portrait.context
+        return self.__decider().decide(
+            self.source_term,
+            "; ".join(context) if context else None,
+            questions,
+            asking,
+        )
+
+    @staticmethod
+    def __replayed(recorded: dict, answer) -> Verdict:
+        return Verdict(
+            answer,
+            recorded.get("by", "llm"),
+            recorded.get("s1"),
+            replayed=True,
+        )
+
     async def initialize_supertypes(self):
         """\
 Initialize supertypes for all terms to start building portraits.
@@ -245,23 +281,24 @@ Initialize supertypes for all terms to start building portraits.
                 options=options,
             )
             return
-        recorded = self.answers.take("supertype", options=options)
-        if recorded:
-            supertype_term = next(
-                SCTDescription(term)
-                for term, sctid in supertypes_decode.items()
-                if sctid == recorded["concept"]["id"]
+        verdict: Verdict
+        if recorded := self.answers.take("supertype", options=options):
+            verdict = self.__replayed(
+                recorded,
+                next(
+                    SCTDescription(term)
+                    for term, sctid in supertypes_decode.items()
+                    if sctid == recorded["concept"]["id"]
+                ),
             )
         else:
-            self.history.write("asking", question="supertype")
-            supertype_term = await self.prompter.prompt_supertype(
-                self.source_term,
-                supertypes_decode,
-                False,
-                "; ".join(self.portrait.context)
-                if self.portrait.context
-                else None,
-            )
+            question = Question(SUPERTYPE, options=supertypes_decode)
+            async for _, verdict in self.__decide(
+                [question],
+                lambda _: self.history.write("asking", question="supertype"),
+            ):
+                pass
+        supertype_term = verdict.answer
         if _is_null_answer(supertype_term):
             raise BouzygesError(
                 "Should not happen: null-like response from prompter; "
@@ -275,13 +312,13 @@ Initialize supertypes for all terms to start building portraits.
                 )
                 self.portrait.ancestor_anchors.add(supertype)
                 self.history.decision(
-                    "llm",
+                    verdict.by,
                     "supertype",
                     True,
                     concept=concept_ref(supertype, answer_term),
                     parents=[],
                     options=options,
-                    replayed=recorded is not None,
+                    **verdict.recorded_with(),
                 )
 
     async def populate_attribute_candidates(self) -> set[SCTID]:
@@ -319,47 +356,7 @@ whose range changed with the current anchors.
         self.logger.debug("\n".join(possible_message))
 
         # Confirm the attributes
-        for attribute in attributes.values():
-            recorded = self.answers.take(
-                "attribute",
-                attribute=attribute.sctid,
-                parents=self.portrait.ancestor_anchors,
-            )
-            if not recorded:
-                self.history.write(
-                    "asking",
-                    question="attribute",
-                    attribute=concept_ref(attribute.sctid, attribute.pt),
-                )
-            accept: bool = (
-                recorded["accepted"]
-                if recorded
-                else await self.prompter.prompt_attr_presence(
-                    self.source_term,
-                    attribute.pt,
-                    "; ".join(self.portrait.context)
-                    if self.portrait.context
-                    else None,
-                    attribute_context=await self.__attribute_note(attribute.pt),
-                )
-            )
-            self.logger.info(
-                f"{attribute.sctid} {attribute.pt}: " + "Present"
-                if accept
-                else "Not present"
-            )
-
-            self.history.decision(
-                "llm",
-                "attribute",
-                accept,
-                attribute=concept_ref(attribute.sctid, attribute.pt),
-                parents=sorted(self.portrait.ancestor_anchors),
-                replayed=recorded is not None,
-            )
-            self.portrait.asked_attributes.add(attribute.sctid)
-            if accept:
-                self.portrait.unchecked_attributes.add(attribute.sctid)
+        await self.__confirm_attributes(list(attributes.values()))
 
         # Remember the constraints
         for sctid, attribute in attributes.items():
@@ -368,6 +365,62 @@ whose range changed with the current anchors.
             self.portrait.relevant_constraints[sctid] = attribute
 
         return changed_ranges
+
+    async def __confirm_attributes(
+        self, attributes: list[AttributeConstraints]
+    ) -> None:
+        def apply(attribute: AttributeConstraints, verdict: Verdict) -> None:
+            accept = bool(verdict.answer)
+            self.logger.info(
+                f"{attribute.sctid} {attribute.pt}: " + "Present"
+                if accept
+                else "Not present"
+            )
+            self.history.decision(
+                verdict.by,
+                "attribute",
+                accept,
+                attribute=concept_ref(attribute.sctid, attribute.pt),
+                parents=sorted(self.portrait.ancestor_anchors),
+                **verdict.recorded_with(),
+            )
+            self.portrait.asked_attributes.add(attribute.sctid)
+            if accept:
+                self.portrait.unchecked_attributes.add(attribute.sctid)
+
+        pending: list[AttributeConstraints] = []
+        for attribute in attributes:
+            recorded = self.answers.take(
+                "attribute",
+                attribute=attribute.sctid,
+                parents=self.portrait.ancestor_anchors,
+            )
+            if recorded:
+                apply(
+                    attribute,
+                    self.__replayed(recorded, recorded["accepted"]),
+                )
+            else:
+                pending.append(attribute)
+
+        def asking(index: int) -> None:
+            attribute = pending[index]
+            self.history.write(
+                "asking",
+                question="attribute",
+                attribute=concept_ref(attribute.sctid, attribute.pt),
+            )
+
+        questions = [
+            Question(
+                ATTRIBUTE,
+                attribute.pt,
+                note=await self.__attribute_note(attribute.pt),
+            )
+            for attribute in pending
+        ]
+        async for index, verdict in self.__decide(questions, asking):
+            apply(pending[index], verdict)
 
     async def refresh_attributes(self) -> bool:
         """\
@@ -404,8 +457,76 @@ ones. Return True if the chosen attribute values changed.
         )
         return self.portrait.attributes != before
 
+    def __asking_value(self, attribute: SCTID) -> None:
+        self.history.write(
+            "asking",
+            question="value",
+            attribute=self.__attribute_ref(attribute),
+        )
+
+    async def __value_question(
+        self, attribute: SCTID, options: Iterable[SCTDescription]
+    ) -> Question:
+        pt = self.portrait.relevant_constraints[attribute].pt
+        return Question(
+            VALUE, pt, options, note=await self.__attribute_note(pt)
+        )
+
     async def populate_unchecked_attributes(self) -> None:
-        rejected = set()
+        rejected: set[SCTID] = set()
+
+        def apply(
+            attribute: SCTID,
+            values_options: dict[SCTID, SCTDescription],
+            verdict: Verdict,
+        ) -> None:
+            options = sorted(values_options)
+            attribute_ref = self.__attribute_ref(attribute)
+            value_term = verdict.answer
+            if _is_null_answer(value_term):
+                self.history.decision(
+                    verdict.by,
+                    "value",
+                    False,
+                    attribute=attribute_ref,
+                    concept=None,
+                    parents=[],
+                    options=options,
+                    **verdict.recorded_with(),
+                )
+                # Choosing no attribute on initial prompt
+                # means rejection
+                rejected.add(attribute)
+                return
+
+            match value_term:
+                case SCTDescription(answer_term):
+                    sctid = next(
+                        (
+                            SCTID(sctid)
+                            for sctid, term in values_options.items()
+                            if term == answer_term
+                        ),
+                        None,
+                    )
+                    if sctid is None:
+                        raise BouzygesError(
+                            f"Prompter answered '{answer_term}' for "
+                            f"{attribute}, which is not among the options"
+                        )
+                    self.portrait.attributes[attribute] = sctid
+                    self.history.decision(
+                        verdict.by,
+                        "value",
+                        True,
+                        attribute=attribute_ref,
+                        concept=concept_ref(sctid, answer_term),
+                        parents=[],
+                        options=options,
+                        **verdict.recorded_with(),
+                    )
+
+        pending: list[tuple[SCTID, dict[SCTID, SCTDescription]]] = []
         for attribute in self.portrait.unchecked_attributes:
             self.logger.debug(f"Attribute: {attribute}")
             # Get possible attribute values
@@ -436,80 +557,32 @@ ones. Return True if the chosen attribute values changed.
                     )
                 self.logger.debug("\n".join(possible_message))
 
-            # Prompt for the value
-            options = sorted(values_options)
             recorded = self.answers.take(
-                "value", attribute=attribute, options=options
+                "value", attribute=attribute, options=sorted(values_options)
             )
-            value_term: SCTDescription | EscapeHatch
             if recorded:
-                value_term = (
+                answer = (
                     values_options[recorded["concept"]["id"]]
                     if recorded["accepted"]
                     else NULL_ANSWER
                 )
+                apply(
+                    attribute,
+                    values_options,
+                    self.__replayed(recorded, answer),
+                )
             else:
-                self.history.write(
-                    "asking",
-                    question="value",
-                    attribute=self.__attribute_ref(attribute),
-                )
-                value_term = await self.prompter.prompt_attr_value(
-                    self.source_term,
-                    self.portrait.relevant_constraints[attribute].pt,
-                    values_options.values(),
-                    "; ".join(self.portrait.context)
-                    if self.portrait.context
-                    else None,
-                    attribute_context=await self.__attribute_note(
-                        self.portrait.relevant_constraints[attribute].pt
-                    ),
-                    allow_escape=True,
-                )
+                pending.append((attribute, values_options))
 
-            attribute_ref = self.__attribute_ref(attribute)
-            if _is_null_answer(value_term):
-                self.history.decision(
-                    "llm",
-                    "value",
-                    False,
-                    attribute=attribute_ref,
-                    concept=None,
-                    parents=[],
-                    options=options,
-                    replayed=recorded is not None,
-                )
-                # Choosing no attribute on initial prompt
-                # means rejection
-                rejected.add(attribute)
-                continue
-
-            match value_term:
-                case SCTDescription(answer_term):
-                    sctid = next(
-                        (
-                            SCTID(sctid)
-                            for sctid, term in values_options.items()
-                            if term == answer_term
-                        ),
-                        None,
-                    )
-                    if sctid is None:
-                        raise BouzygesError(
-                            f"Prompter answered '{answer_term}' for "
-                            f"{attribute}, which is not among the options"
-                        )
-                    self.portrait.attributes[attribute] = sctid
-                    self.history.decision(
-                        "llm",
-                        "value",
-                        True,
-                        attribute=attribute_ref,
-                        concept=concept_ref(sctid, answer_term),
-                        parents=[],
-                        options=options,
-                        replayed=recorded is not None,
-                    )
+        # Prompt for the values
+        questions = [
+            await self.__value_question(attribute, values_options.values())
+            for attribute, values_options in pending
+        ]
+        async for index, verdict in self.__decide(
+            questions, lambda i: self.__asking_value(pending[i][0])
+        ):
+            apply(*pending[index], verdict)
 
         self.portrait.rejected_attributes |= rejected
         # All are seen by now
@@ -520,78 +593,85 @@ ones. Return True if the chosen attribute values changed.
     ) -> None:
         """\
 Update existing attribute values with the most precise descendant for all terms.
-Limited to the `only` attributes if given.
+Limited to the `only` attributes if given. All attributes go down one level of
+the hierarchy at a time, so that their questions can be answered together.
 """
-        new_attributes = {}
         only = None if only is None else set(only)
-        for attribute, value in self.portrait.attributes.items():
-            if only is not None and attribute not in only:
-                continue
-            new_attributes[attribute] = value
-            while True:
+        new_attributes = {
+            attribute: value
+            for attribute, value in self.portrait.attributes.items()
+            if only is None or attribute in only
+        }
+        # Attributes whose value may still have a better child
+        frontier = list(new_attributes)
+
+        def apply(
+            attribute: SCTID,
+            children: dict[SCTID, SCTDescription],
+            verdict: Verdict,
+        ) -> None:
+            descriptions = {v: k for k, v in children.items()}
+            value_term = verdict.answer
+            accepted = not isinstance(value_term, EscapeHatch)
+            self.history.decision(
+                verdict.by,
+                "value",
+                accepted,
+                attribute=self.__attribute_ref(attribute),
+                concept=concept_ref(descriptions[value_term], value_term)
+                if accepted
+                else None,
+                parents=[new_attributes[attribute]],
+                options=sorted(children),
+                **verdict.recorded_with(),
+            )
+            # Otherwise, none of the children are correct
+            if accepted:
+                new_attributes[attribute] = descriptions[value_term]
+                frontier.append(attribute)
+
+        while frontier:
+            level, frontier = frontier, []
+            pending: list[tuple[SCTID, dict[SCTID, SCTDescription]]] = []
+            for attribute in level:
                 # Get children of the current value
                 children = await self.snomed.get_concept_children(
                     new_attributes[attribute]
                 )
                 if not children:
                     # Leaf node
-                    break
-
-                descriptions = {v: k for k, v in children.items()}
-
-                # Prompt for the most precise value
+                    continue
                 recorded = self.answers.take(
                     "value",
                     attribute=attribute,
                     parents=[new_attributes[attribute]],
                     options=children,
                 )
-                value_term: SCTDescription | EscapeHatch
                 if recorded:
-                    value_term = (
+                    answer = (
                         children[recorded["concept"]["id"]]
                         if recorded["accepted"]
                         else NULL_ANSWER
                     )
+                    apply(
+                        attribute,
+                        children,
+                        self.__replayed(recorded, answer),
+                    )
                 else:
-                    self.history.write(
-                        "asking",
-                        question="value",
-                        attribute=self.__attribute_ref(attribute),
-                    )
-                    value_term = await self.prompter.prompt_attr_value(
-                        self.source_term,
-                        attribute=self.portrait.relevant_constraints[
-                            attribute
-                        ].pt,
-                        options=descriptions,
-                        term_context="; ".join(self.portrait.context)
-                        if self.portrait.context
-                        else None,
-                        attribute_context=await self.__attribute_note(
-                            self.portrait.relevant_constraints[attribute].pt
-                        ),
-                        allow_escape=True,
-                    )
+                    pending.append((attribute, children))
 
-                accepted = not isinstance(value_term, EscapeHatch)
-                self.history.decision(
-                    "llm",
-                    "value",
-                    accepted,
-                    attribute=self.__attribute_ref(attribute),
-                    concept=concept_ref(descriptions[value_term], value_term)
-                    if accepted
-                    else None,
-                    parents=[new_attributes[attribute]],
-                    options=sorted(children),
-                    replayed=recorded is not None,
+            # Prompt for the most precise values
+            questions = [
+                await self.__value_question(
+                    attribute, {v: k for k, v in children.items()}
                 )
-                if not accepted:
-                    # None of the children are correct
-                    break
-
-                new_attributes[attribute] = descriptions[value_term]
+                for attribute, children in pending
+            ]
+            async for index, verdict in self.__decide(
+                questions, lambda i: self.__asking_value(pending[i][0])
+            ):
+                apply(*pending[index], verdict)
 
         self.portrait.attributes.update(new_attributes)
 
@@ -672,6 +752,34 @@ otherwise.
 
         # Iterate over descendants and ask LLM/SNOMED server if to include them
         # to the new anchors
+        def accept(child: Concept) -> None:
+            # Child is confirmed by ontology inference and the agent
+            self.logger.debug(
+                f"Adding {child.sctid} {child.pt} as a new ancestor"
+            )
+            new_anchors.add(child.sctid)
+
+        def apply(child: Concept, verdict: Verdict) -> None:
+            accepted = bool(verdict.answer)
+            self.history.decision(
+                verdict.by,
+                "supertype",
+                accepted,
+                concept=concept_ref(child.sctid, child.pt),
+                parents=sorted(parents[child.sctid]),
+                **verdict.recorded_with(),
+            )
+            if accepted:
+                accept(child)
+                return
+            self.logger.debug(
+                f"{child.sctid} {child.pt} is not a supertype of "
+                f"{self.source_term} according to the agent"
+            )
+            self.portrait.rejected_supertypes.add(child.sctid)
+            self.__llm_rejected.add(child.sctid)
+
+        pending: list[Concept] = []
         for child in good_children.values():
             is_inferrable_supertype: bool = (
                 await self.snomed.check_inferred_subsumption(
@@ -696,52 +804,7 @@ otherwise.
                 continue
 
             # Primitive concepts must be confirmed by the LLM
-            primitive = not child.defined
-            if primitive:
-                source_term_context = (
-                    "; ".join(self.portrait.context)
-                    if self.portrait.context
-                    else None
-                )
-
-                recorded = self.answers.take(
-                    "supertype",
-                    concept=child.sctid,
-                    parents=parents[child.sctid],
-                )
-                if not recorded:
-                    self.history.write(
-                        "asking",
-                        question="supertype",
-                        concept=concept_ref(child.sctid, child.pt),
-                        parents=sorted(parents[child.sctid]),
-                    )
-                accepted = (
-                    recorded["accepted"]
-                    if recorded
-                    else await self.prompter.prompt_subsumption(
-                        self.portrait.source_term,
-                        prospective_supertype=child.pt,
-                        term_context=source_term_context,
-                    )
-                )
-                self.history.decision(
-                    "llm",
-                    "supertype",
-                    accepted,
-                    concept=concept_ref(child.sctid, child.pt),
-                    parents=sorted(parents[child.sctid]),
-                    replayed=recorded is not None,
-                )
-                if not accepted:
-                    self.logger.debug(
-                        f"{child.sctid} {child.pt} is not a supertype of "
-                        f"{self.source_term} according to the agent"
-                    )
-                    self.portrait.rejected_supertypes.add(child.sctid)
-                    self.__llm_rejected.add(child.sctid)
-                    continue
-            else:
+            if child.defined:
                 self.history.decision(
                     "rule",
                     "supertype",
@@ -750,12 +813,31 @@ otherwise.
                     concept=concept_ref(child.sctid, child.pt),
                     parents=sorted(parents[child.sctid]),
                 )
+                accept(child)
+                continue
 
-            # Child is confirmed by ontology inference and the agent
-            self.logger.debug(
-                f"Adding {child.sctid} {child.pt} as a new ancestor"
+            recorded = self.answers.take(
+                "supertype",
+                concept=child.sctid,
+                parents=parents[child.sctid],
             )
-            new_anchors.add(child.sctid)
+            if recorded:
+                apply(child, self.__replayed(recorded, recorded["accepted"]))
+            else:
+                pending.append(child)
+
+        def asking(index: int) -> None:
+            child = pending[index]
+            self.history.write(
+                "asking",
+                question="supertype",
+                concept=concept_ref(child.sctid, child.pt),
+                parents=sorted(parents[child.sctid]),
+            )
+
+        questions = [Question(SUBSUMPTION, child.pt) for child in pending]
+        async for index, verdict in self.__decide(questions, asking):
+            apply(pending[index], verdict)
 
         if not new_anchors:
             self.logger.debug("No new ancestors found")
