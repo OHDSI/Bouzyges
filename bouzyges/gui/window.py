@@ -23,6 +23,7 @@ from .pages import (
     ReviewPage,
     SnomedPage,
     StepPage,
+    SystemOnePage,
 )
 from .pages.model import HUMAN_MESSAGE
 from .run_screen import RunScreen
@@ -107,6 +108,7 @@ on that screen, to review or resume it.
         self.snomed = SnomedPage()
         self.guide = GuidePage()
         self.model = ModelPage()
+        self.systemone = SystemOnePage()
         self.inputs = InputPage()
         self.output = OutputPage()
         self.advanced = AdvancedPage()
@@ -115,6 +117,7 @@ on that screen, to review or resume it.
             self.snomed,
             self.guide,
             self.model,
+            self.systemone,
             self.inputs,
             self.output,
             self.advanced,
@@ -131,6 +134,7 @@ on that screen, to review or resume it.
             page.changed.connect(self.settings_changed)
         self.review.step_requested.connect(self.go_to)
         self.model.environment_requested.connect(self.edit_environment)
+        self.systemone.environment_requested.connect(self.edit_environment)
         self.importer.load_requested.connect(self.load_config)
         self.importer.skip_requested.connect(lambda: self.next_button.click())
         self.review.run_requested.connect(self.start_run)
@@ -469,6 +473,7 @@ on that screen, to review or resume it.
 
     def environment_changed(self) -> None:
         self.model.connection.reset()
+        self.systemone.connection.reset()
         self.settings_changed()
 
     ## Menu

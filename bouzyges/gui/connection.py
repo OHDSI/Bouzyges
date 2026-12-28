@@ -6,6 +6,7 @@ here they only get a time limit and a way to give up.
 """
 
 import asyncio
+import os
 import re
 from collections.abc import Awaitable, Callable
 
@@ -14,10 +15,12 @@ import qasync
 from PyQt6 import QtWidgets
 
 from bouzyges.parameters import PARAMS, APIParameters, EnvironmentParameters
+from bouzyges.parameters.defaults import DEFAULT_S1_ENDPOINT
 from bouzyges.prompt import OpenAIPromptFormat
 from bouzyges.prompter import OpenAIAzurePrompter, OpenAIPrompter
 from bouzyges.snomed import AVAILABLE_SCHEMAS
 from bouzyges.snomed.editorial_guide import list_editions
+from bouzyges.systemone import SystemOneClient
 from bouzyges.utils.constants import AVAILABLE_SNOMED_SCHEMAS
 from bouzyges.utils.decorators import LOADING_RETRIES, PING_TIMEOUT
 from bouzyges.utils.exceptions import BouzygesError
@@ -117,6 +120,29 @@ async def ping_model() -> str:
         unchecked = await prompter.check_connection()
     if unchecked is None:
         return f"The API answered and lists the model {params.llm_model_id}."
+    return f"The connection works. {unchecked}"
+
+
+async def ping_systemone() -> str:
+    """The check that a run with System One starts with."""
+    api_key = os.getenv("S1_API_KEY")
+    if not api_key:
+        raise BouzygesError("S1_API_KEY is not set.")
+    async with httpx2.AsyncClient(
+        limits=httpx2.Limits(max_keepalive_connections=0),
+        timeout=httpx2.Timeout(60.0),
+    ) as client:
+        unchecked = await SystemOneClient(
+            PARAMS.s1.endpoint
+            or os.getenv("S1_ENDPOINT")
+            or DEFAULT_S1_ENDPOINT,
+            PARAMS.s1.model,
+            api_key,
+            client,
+            PARAMS.s1.request_timeout,
+        ).check_connection()
+    if unchecked is None:
+        return f"The API answered and lists the model {PARAMS.s1.model}."
     return f"The connection works. {unchecked}"
 
 
