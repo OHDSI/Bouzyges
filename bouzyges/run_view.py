@@ -21,10 +21,21 @@ ASKING = "asking"
 ACCEPTED_LLM = "accepted by LLM"
 ACCEPTED_RULE = "accepted by rule"
 REJECTED_LLM = "rejected by LLM"
+ACCEPTED_S1 = "accepted by System One"
+REJECTED_S1 = "rejected by System One"
 PRUNED = "pruned by rule"
 
-ACCEPTED = (ACCEPTED_LLM, ACCEPTED_RULE)
-REJECTED = (REJECTED_LLM, PRUNED)
+ACCEPTED = (ACCEPTED_LLM, ACCEPTED_S1, ACCEPTED_RULE)
+REJECTED = (REJECTED_LLM, REJECTED_S1, PRUNED)
+
+# States of a concept by who decided, if it accepted or not
+_STATES = {
+    "llm": (ACCEPTED_LLM, REJECTED_LLM),
+    "s1": (ACCEPTED_S1, REJECTED_S1),
+    "rule": (ACCEPTED_RULE, PRUNED),
+}
+DECIDERS = {"llm": "LLM", "s1": "System One"}
+"""Names of the models that decide"""
 
 REASONS = {
     "only_entry_domain": "the only starting concept",
@@ -49,6 +60,10 @@ class Node:
 class Attribute:
     sctid: int
     value: int | None = None
+    by: str | None = None
+    """Which model found it present"""
+    value_by: str | None = None
+    """Which model chose the value"""
 
 
 @dataclasses.dataclass
@@ -154,7 +169,7 @@ class RunView:
 
     def _decision(self, term: Term, event: dict) -> None:
         accepted = event["accepted"]
-        by_llm = event["by"] == "llm"
+        by = event["by"]
         attribute = event.get("attribute")
         concept = event.get("concept")
         if concept:
@@ -165,17 +180,16 @@ class RunView:
                 if concept is None:
                     return
                 node = self._node(term, concept, event.get("parents", ()))
-                if by_llm:
-                    node.state = ACCEPTED_LLM if accepted else REJECTED_LLM
-                else:
-                    node.state = ACCEPTED_RULE if accepted else PRUNED
+                accepted_state, rejected_state = _STATES[by]
+                node.state = accepted_state if accepted else rejected_state
                 node.reason = event.get("reason")
                 verb = "Accepted" if accepted else "Rejected"
                 term.step = f"{verb} {self.name(node.sctid)}"
             case "attribute":
                 sctid = self._ref(attribute)
                 if accepted:
-                    term.attributes.setdefault(sctid, Attribute(sctid))
+                    found = term.attributes.setdefault(sctid, Attribute(sctid))
+                    found.by = by
                 else:
                     term.attributes.pop(sctid, None)
                 term.step = f"Attribute {self.name(sctid)}"
@@ -184,10 +198,12 @@ class RunView:
                 if accepted:
                     value = term.attributes.setdefault(sctid, Attribute(sctid))
                     value.value = concept["id"]
-                elif not by_llm:
+                    value.value_by = by
+                elif by == "rule":
                     # The chosen value left the range: to be chosen again
                     if sctid in term.attributes:
                         term.attributes[sctid].value = None
+                        term.attributes[sctid].value_by = None
                 elif not event.get("parents"):
                     # No value of the range fits. Declining to refine a
                     # value, which has it as a parent, keeps that one
@@ -199,10 +215,16 @@ class RunView:
         term.scg = event.get("scg")
         # A resumed history has no more than this of an unknown term
         term.anchors = [self._ref(a) for a in event.get("anchors", ())]
-        term.attributes = {
-            a["attribute"]: Attribute(a["attribute"], a["value"])
-            for a in event.get("attributes", ())
-        }
+        known = term.attributes
+        term.attributes = {}
+        for a in event.get("attributes", ()):
+            sctid, value = a["attribute"], a["value"]
+            attribute = Attribute(sctid, value)
+            if before := known.get(sctid):
+                attribute.by = before.by
+                if before.value == value:
+                    attribute.value_by = before.value_by
+            term.attributes[sctid] = attribute
 
     def _no_longer_asking(self, term: Term) -> None:
         for node in term.nodes.values():

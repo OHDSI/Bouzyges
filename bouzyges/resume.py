@@ -1,6 +1,6 @@
 """\
-Resuming a run in its directory: what its history says is done, and what the LLM
-has already answered about the other terms.
+Resuming a run in its directory: what its history says is done, and what the models
+have already answered about the other terms.
 """
 
 from __future__ import annotations
@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 import os
 
+from bouzyges.decider import MODELS
 from bouzyges.file_io import FileReader
 from bouzyges.history import (
     HISTORY_FILE,
@@ -118,7 +119,7 @@ def load_resume(run_dir: str, allow_finished: bool = False) -> Resume:
                 done.add(event["job"])
             case "failed":
                 failed.add(event["job"])
-            case "decision" if event["by"] == "llm":
+            case "decision" if event["by"] in MODELS:
                 # Replayed answers repeat what is above
                 if not event.get("replayed"):
                     decisions.setdefault(event["job"], []).append(event)

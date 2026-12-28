@@ -21,6 +21,8 @@ COLORS = {
     run_view.ACCEPTED_LLM: "#a6e3a1",
     run_view.ACCEPTED_RULE: "#a9d4f5",
     run_view.REJECTED_LLM: "#f5b5b5",
+    run_view.ACCEPTED_S1: "#bfe39a",
+    run_view.REJECTED_S1: "#f5a9c0",
     run_view.PRUNED: "#d4d4d4",
 }
 
@@ -117,22 +119,39 @@ def attribute_boxes(term: run_view.Term, view: run_view.RunView) -> list[Box]:
     root = "term"
     boxes = [Box(root, (term.term,), color=COLORS[run_view.ASKING])]
     for sctid in anchors:
+        node = term.nodes.get(sctid)
+        by_s1 = node is not None and node.state == run_view.ACCEPTED_S1
         boxes.append(
             Box(
                 ("is a", sctid),
                 ("is a", view.name(sctid)),
                 [root],
-                COLORS[run_view.ACCEPTED_LLM],
+                COLORS[
+                    run_view.ACCEPTED_S1 if by_s1 else run_view.ACCEPTED_LLM
+                ],
                 str(sctid),
                 above=True,
             )
         )
+    # Who decided is only worth saying if it was not always the LLM
+    cascade = any(
+        "s1" in (a.by, a.value_by) for a in term.attributes.values()
+    ) or any(
+        node.state in (run_view.ACCEPTED_S1, run_view.REJECTED_S1)
+        for node in term.nodes.values()
+    )
+
+    def lines(name: str, by: str | None) -> tuple[str, ...]:
+        if cascade and by:
+            return (name, f"by {run_view.DECIDERS[by]}")
+        return (name,)
+
     for attribute in term.attributes.values():
         key = ("attribute", attribute.sctid)
         boxes.append(
             Box(
                 key,
-                (view.name(attribute.sctid),),
+                lines(view.name(attribute.sctid), attribute.by),
                 [root],
                 COLORS[run_view.CANDIDATE],
                 str(attribute.sctid),
@@ -142,7 +161,10 @@ def attribute_boxes(term: run_view.Term, view: run_view.RunView) -> list[Box]:
         boxes.append(
             Box(
                 ("value", attribute.sctid),
-                ("not chosen yet" if value is None else view.name(value),),
+                lines(
+                    "not chosen yet" if value is None else view.name(value),
+                    attribute.value_by,
+                ),
                 [key],
                 COLORS[run_view.ACCEPTED_RULE],
                 "" if value is None else str(value),

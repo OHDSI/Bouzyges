@@ -7,11 +7,12 @@ Every line has an `event` and a `time`, and all but "run" a `job`:
 - "run": the first line, with what is needed to judge whether it is stale, and
   one more for every time the run was resumed;
 - "job": an input row and its identifier;
-- "decision": a concept or attribute accepted or rejected, `by` the "llm" or a
-  "rule", then with its `reason`. A resumed run marks as `replayed` the answers
-  it took from the earlier ones;
+- "decision": a concept or attribute accepted or rejected, `by` the "llm", "s1"
+  (a System One model) or a "rule", then with its `reason`. `s1` holds the
+  scores of System One if it was asked, also when the LLM decided. A resumed run
+  marks as `replayed` the answers it took from the earlier ones;
 - "candidates": children of the anchors that are about to be judged;
-- "asking": a question that is with the LLM, not yet answered;
+- "asking": a question that is with a model, not yet answered;
 - "done", "failed" and "stopped": how a term ended;
 - "llm_response" and "llm_vote", if asked for: the messages of a question with
   each raw answer to them, and what the answers came to.
@@ -173,7 +174,7 @@ def _question_key(
 
 class Answers:
     """\
-The decisions of the LLM recorded about one job, to take in place of asking
+The decisions of the models recorded about one job, to take in place of asking
 again. Questions are told apart by what was asked, not by their order; one asked
 more than once gets its answers in turn.
 """

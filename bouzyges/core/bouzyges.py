@@ -18,6 +18,8 @@ from bouzyges.history import (
     end_last_line,
 )
 from bouzyges.resume import Resume
+from bouzyges.decider import CascadeDecider, Decider, LLMDecider
+from bouzyges.systemone import AnswerCache, SystemOneClient
 
 from bouzyges.utils.logger import LOGGER
 from .worker import BouzygesWorker
@@ -32,6 +34,7 @@ from bouzyges.utils.exceptions import (
     BouzygesError,
     OutputError,
     SnomedRequestError,
+    SystemOneUnavailableError,
 )
 from bouzyges.utils.decorators import TRANSIENT_STATUSES
 
@@ -45,6 +48,7 @@ from bouzyges.prompt.validation import prompt_problems
 from bouzyges.parameters.defaults import (
     DEFAULT_GUIDE_CACHE_DIR,
     DEFAULT_REPEAT_PROMPTS,
+    DEFAULT_S1_ENDPOINT,
 )
 
 from bouzyges.prompter import (
@@ -122,6 +126,9 @@ class Bouzyges:
 Main logic host for the Bouzyges system.
 """
 
+    # Answers the questions of the workers, None to ask the prompter
+    decider: Decider | None = None
+
     def __init__(
         self,
         snomed: SnomedAPI,
@@ -131,7 +138,9 @@ Main logic host for the Bouzyges system.
         *,
         run_dir: str,
         resume: Resume | None = None,
+        decider: Decider | None = None,
     ):
+        self.decider = decider
         self.run_dir = run_dir
         self.history = History()
         self.resume = resume
@@ -286,6 +295,33 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         logger.info("PROMPTER INITIALIZED")
         ready_callback()
 
+    @staticmethod
+    async def get_decider(
+        http_client: httpx2.AsyncClient, prompter: Prompter
+    ) -> Decider | None:
+        """A cascade from System One to the LLM, if asked for."""
+        if not PARAMS.s1.enabled:
+            return None
+        api_key = os.getenv("S1_API_KEY") or PARAMS.env.S1_API_KEY
+        if not api_key:
+            raise BouzygesError("Can not use System One without S1_API_KEY")
+        cache = None
+        if PARAMS.api.cache_db is not None:
+            cache = AnswerCache(PARAMS.api.cache_db)
+        client = SystemOneClient(
+            PARAMS.s1.endpoint
+            or os.getenv("S1_ENDPOINT")
+            or DEFAULT_S1_ENDPOINT,
+            PARAMS.s1.model,
+            api_key,
+            http_client,
+            PARAMS.s1.request_timeout,
+            cache,
+        )
+        decider = CascadeDecider(client, LLMDecider(prompter), PARAMS.s1)
+        await decider.check_connection()
+        return decider
+
     @classmethod
     async def prepare(
         cls, progress_callback, run_dir: str, resume: Resume | None = None
@@ -312,6 +348,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             )
 
         await asyncio.gather(*futures)
+        decider = await cls.get_decider(http_client, prep_dict["prompter"])
         if resume:
             await resume.check_release(prep_dict["snomed"])
         guide = await cls.get_guide(logger, http_client, prep_dict["snomed"])
@@ -320,12 +357,20 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             guide.compress_with(prompter.compress_note)
         await asyncio.sleep(0.1)  # Let the progress bar catch up
 
-        return cls(**prep_dict, guide=guide, run_dir=run_dir, resume=resume)
+        return cls(
+            **prep_dict,
+            guide=guide,
+            run_dir=run_dir,
+            resume=resume,
+            decider=decider,
+        )
 
     async def _check_servers(self) -> None:
-        """Raise if the SNOMED server or the LLM API can not be used."""
+        """Raise if the SNOMED server or a model API can not be used."""
         await self.snomed.check_server()
         await self.prompter.check_connection()
+        if self.decider:
+            await self.decider.check_connection()
 
     async def _record_start(self, job_ids: set[str]) -> None:
         """Head the history with what its staleness is judged by, and jobs."""
@@ -351,6 +396,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             snomed_release=release and release.isoformat(),
             model=self.prompter.model_id,
             repeat_prompts=self.prompter.min_attempts,
+            s1=self.decider and self.decider.describe(),
             editorial_guide_tag=self.guide and self.guide.tag,
             prompts=prompts,
             # To be found when resuming from another directory
@@ -465,7 +511,8 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             async with semaphore:
                 try:
                     result = await worker.run(report_progress)
-                except OutputError:
+                except OutputError, SystemOneUnavailableError:
+                    # No fault of the term, and the run can not go on
                     raise
                 except Exception as e:  # noqa: BLE001, logged by the worker
                     failure = FailedTerm(
