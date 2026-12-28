@@ -115,6 +115,33 @@ The events of a history. A line that a crash has cut short is left out.
     return events
 
 
+class HistoryTail:
+    """\
+Reads a history that is still being written: every call of `read` returns the
+events of the lines completed since the last one.
+"""
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self._offset = 0
+
+    def read(self) -> list[dict]:
+        try:
+            with open(self.path, "rb") as f:
+                f.seek(self._offset)
+                data = f.read()
+        except FileNotFoundError:
+            return []  # Nothing is recorded yet
+        complete = data.rfind(b"\n") + 1
+        self._offset += complete
+        events = []
+        for line in data[:complete].splitlines():
+            # A line that a crash has cut short is left out
+            with contextlib.suppress(ValueError):
+                events.append(json.loads(line))
+        return events
+
+
 def end_last_line(path: str) -> None:
     """End a line that was cut short, so that the next one is not lost in it."""
     try:
