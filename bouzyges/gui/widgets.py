@@ -18,6 +18,16 @@ def hint(text: str = "") -> QtWidgets.QLabel:
     return label
 
 
+def heading(text: str, scale: float = 1.5) -> QtWidgets.QLabel:
+    """A bold title, `scale` times the size of the text."""
+    label = QtWidgets.QLabel(text)
+    font = label.font()
+    font.setPointSizeF(font.pointSizeF() * scale)
+    font.setBold(True)
+    label.setFont(font)
+    return label
+
+
 class PathEdit(QtWidgets.QWidget):
     """A path that can be typed or selected in a dialog."""
 

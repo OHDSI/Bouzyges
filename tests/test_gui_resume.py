@@ -1,0 +1,178 @@
+"""Resuming a run from the window, with the job itself replaced."""
+
+import asyncio
+import os
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from gui_support import QtWidgets, WindowTest
+
+from bouzyges.cli import main
+from bouzyges.file_io import FileReader
+from bouzyges.history import HISTORY_FILE, History
+from bouzyges.parameters import PARAMS
+from bouzyges.resume import load_resume
+from bouzyges.utils.logger import LOGGER
+
+try:
+    from bouzyges.core import Bouzyges
+    from bouzyges.gui import BouzygesWindow
+    from bouzyges.gui.environment import EnvironmentDialog
+except ImportError:  # pragma: no cover
+    Bouzyges = None
+
+
+class ResumeScreenTest(WindowTest):
+    def setUp(self):
+        super().setUp()
+        self.run_dir = self.directory / "run"
+        self.run_dir.mkdir()
+        self.input.write_text(
+            "vocab\tcode\tterm\nv\t1\tgood\nv\t2\tbad\nv\t3\tlate\n",
+            encoding="utf-8",
+        )
+        config = PARAMS.model_dump()
+        config["api"]["llm_model_id"] = "recorded-model"
+        history = History(str(self.run_dir / HISTORY_FILE))
+        history.write("run", config=config, input_file=str(self.input))
+        reader = FileReader(PARAMS.read)
+        reader.read()
+        good, bad, _ = (p.job_id for p in reader.parse())
+        history.for_job(good).write("done")
+        history.for_job(bad).write("failed", error="no")
+        self.window = BouzygesWindow(loop=None, welcome=True)
+        self.addCleanup(self.window.deleteLater)
+        self.addCleanup(LOGGER.removeHandler, self.window.log_display)
+        self.review = self.window.review
+
+    def pick(self, directory: Path) -> mock.Mock:
+        dialog = mock.patch.object(
+            QtWidgets.QFileDialog,
+            "getExistingDirectory",
+            return_value=str(directory),
+        )
+        with dialog, mock.patch.object(QtWidgets.QMessageBox, "warning") as box:
+            self.window.welcome.resume_button.click()
+        return box
+
+    def test_welcome_leads_to_the_wizard(self):
+        self.assertIs(self.window.screens.currentWidget(), self.window.welcome)
+        self.window.welcome.new_button.click()
+        self.assertIs(self.window.screens.currentWidget(), self.window.wizard)
+        self.assertEqual(self.window.stack.currentIndex(), 0)
+
+    def leave(self, answer: str) -> mock.Mock:
+        """Press "Start screen" and answer the question it may ask."""
+        button = getattr(QtWidgets.QMessageBox.StandardButton, answer)
+        with mock.patch.object(
+            QtWidgets.QMessageBox, "question", return_value=button
+        ) as question:
+            self.window.start_button.click()
+        return question
+
+    def enter_settings(self) -> None:
+        def save(dialog):
+            dialog.fields["OPENAI_API_KEY"].setText("entered")
+            dialog.save()
+            return True
+
+        self.window.welcome.new_button.click()
+        with mock.patch.object(EnvironmentDialog, "exec", save):
+            self.window.edit_environment()
+        self.window.go_to(2)
+        PARAMS.api.llm_model_id = "entered-model"
+        self.window.model.load()
+
+    def test_start_screen_discards_after_asking(self):
+        fresh = PARAMS.model_dump()
+        self.enter_settings()
+
+        question = self.leave("Yes")
+        self.assertIn("discarded", question.call_args.args[2])
+        self.assertEqual(
+            question.call_args.args[4],
+            QtWidgets.QMessageBox.StandardButton.No,
+        )
+        self.assertIs(self.window.screens.currentWidget(), self.window.welcome)
+        self.assertEqual(PARAMS.model_dump(), fresh)
+        self.assertIsNone(PARAMS.env.OPENAI_API_KEY)
+        self.assertNotIn("OPENAI_API_KEY", os.environ)
+
+        self.window.welcome.new_button.click()
+        self.assertEqual(self.window.stack.currentIndex(), 0)
+        self.assertEqual(self.window.visited, {self.window.steps[0]})
+        self.assertEqual(
+            self.window.model.model_input.text(), fresh["api"]["llm_model_id"]
+        )
+
+    def test_refusing_to_discard_stays_put(self):
+        self.enter_settings()
+        self.leave("No")
+        self.assertIs(self.window.screens.currentWidget(), self.window.wizard)
+        self.assertEqual(self.window.stack.currentIndex(), 2)
+        self.assertEqual(PARAMS.api.llm_model_id, "entered-model")
+        self.assertEqual(os.environ["OPENAI_API_KEY"], "entered")
+
+    def test_start_screen_is_out_of_reach_during_a_run(self):
+        self.window.welcome.new_button.click()
+        self.window.running_changed(True)
+        self.review.running = True
+        self.assertFalse(self.window.start_button.isEnabled())
+        self.window.to_start()
+        self.assertIs(self.window.screens.currentWidget(), self.window.wizard)
+        self.review.running = False
+        self.window.running_changed(False)
+        self.assertTrue(self.window.start_button.isEnabled())
+
+    def test_counts_are_shown_and_settings_are_out_of_reach(self):
+        os.environ["OPENAI_API_KEY"] = "key"
+        self.pick(self.run_dir).assert_not_called()
+        self.assertIn(
+            "1 done, 1 failed, 1 pending", self.review.overview.text()
+        )
+        self.assertEqual(self.review.run_button.text(), "Resume")
+        self.assertTrue(self.review.run_button.isEnabled())
+        self.assertTrue(self.window.outline.isHidden())
+        self.assertTrue(self.window.back_button.isHidden())
+        self.assertFalse(self.window.load_action.isEnabled())
+        self.assertEqual(PARAMS.api.llm_model_id, "recorded-model")
+
+        self.leave("No").assert_not_called()
+        self.assertIs(self.window.screens.currentWidget(), self.window.welcome)
+        self.assertNotEqual(PARAMS.api.llm_model_id, "recorded-model")
+        self.assertEqual(self.review.run_button.text(), "Run")
+
+    def test_refused_directory_stays_on_the_welcome_screen(self):
+        box = self.pick(self.directory)
+        box.assert_called_once()
+        self.assertIn(HISTORY_FILE, box.call_args.args[2])
+        self.assertIs(self.window.screens.currentWidget(), self.window.welcome)
+
+    def test_resume_runs_in_the_same_directory(self):
+        os.environ["OPENAI_API_KEY"] = "key"
+        self.pick(self.run_dir)
+        job = mock.Mock(run=mock.AsyncMock(return_value=True))
+        prepare = mock.AsyncMock(return_value=job)
+        with mock.patch.object(Bouzyges, "prepare", prepare):
+            asyncio.run(self.review.run())
+        kwargs = prepare.call_args.kwargs
+        self.assertEqual(kwargs["run_dir"], str(self.run_dir))
+        self.assertEqual(kwargs["resume"].run_dir, str(self.run_dir))
+        self.assertEqual(self.review.run_status.text(), "Status: Finished")
+
+    def test_command_line_opens_the_run(self):
+        with mock.patch("bouzyges.gui.app.run_gui") as run_gui:
+            main(["--resume", str(self.run_dir)])
+        kwargs = run_gui.call_args.kwargs
+        self.assertEqual(kwargs["resume"].run_dir, str(self.run_dir))
+
+        window = BouzygesWindow(loop=None, resume=load_resume(self.run_dir))
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(LOGGER.removeHandler, window.log_display)
+        self.assertIs(window.screens.currentWidget(), window.wizard)
+        self.assertIs(window.stack.currentWidget().widget(), window.review)
+
+
+if __name__ == "__main__":
+    unittest.main()

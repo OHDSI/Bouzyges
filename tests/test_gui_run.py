@@ -56,7 +56,7 @@ class RunTest(WindowTest):
     def test_settings_are_locked_during_a_run(self):
         seen = []
 
-        async def prepare(progress_callback, run_dir):
+        async def prepare(progress_callback, run_dir, resume=None):
             seen.append(self.window.inputs.isEnabled())
             seen.append(self.window.load_action.isEnabled())
             seen.append(self.review.run_button.isEnabled())
@@ -70,7 +70,7 @@ class RunTest(WindowTest):
     def test_stop_abandons_the_run(self):
         cancelled = []
 
-        async def hang(progress_callback, run_dir):
+        async def hang(progress_callback, run_dir, resume=None):
             try:
                 await asyncio.Event().wait()
             except asyncio.CancelledError:

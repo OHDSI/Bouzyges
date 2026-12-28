@@ -193,6 +193,7 @@ Bouzyges will cache all calls to LLM APIs in an SQLite database `prompt_cache.db
 
 ```bash
 uv run bouzyges                                # the GUI
+uv run bouzyges --resume RUN_DIR               # the GUI, to continue a run
 uv run bouzyges --config run.yaml              # the GUI, filled in from a file
 uv run bouzyges --headless --config run.yaml   # run the job and exit
 uv run bouzyges --headless --resume RUN_DIR    # continue an earlier run
@@ -243,7 +244,9 @@ Nothing keeps two processes from resuming one directory at once, so do not. A cr
 
 ## Graphical interface
 
-The window walks through a run in seven steps, listed on the left:
+The window opens on a choice between a new run and [resuming](#resuming-a-run) one; with `--config` it goes straight to the new run. The "Start screen" button leads back to that choice at any time but during a run. From the steps of a new run it asks first: what you have entered, environment variables included, is discarded, and the steps are as they were when the window opened (with `--config`, as that file has them). To resume, pick the directory of the run: the window shows how many terms are done, failed and pending before anything is asked. Its settings can not be edited; secrets can, under Edit > Environment variables.
+
+For a new run, the window walks through it in seven steps, listed on the left:
 
 1. SNOMED source
 2. Editorial Guide

@@ -1,4 +1,5 @@
 import asyncio
+import os
 import webbrowser
 from importlib import resources
 
@@ -6,6 +7,7 @@ import yaml
 from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges.parameters import PARAMS, read_config
+from bouzyges.resume import Resume, ResumeError, load_resume
 from bouzyges.utils.logger import LOGGER
 
 from .environment import EnvironmentDialog
@@ -21,6 +23,7 @@ from .pages import (
     StepPage,
 )
 from .pages.model import HUMAN_MESSAGE
+from .welcome import WelcomeScreen
 
 CONFIG_FILE_FILTER = "Configuration (*.yaml *.yml *.json);;All files (*)"
 
@@ -58,10 +61,18 @@ The status mark of a step in the outline: wrong, fine, or (None) nothing to say.
 class BouzygesWindow(QtWidgets.QMainWindow):
     """\
 Main window of Bouzyges: the steps of a configuration in an outline, and the
-run at the end of it.
+run at the end of it. It may start on a welcome screen, from which an earlier
+run can be resumed: then only the last step is shown.
 """
 
-    def __init__(self, loop: asyncio.AbstractEventLoop, *args, **kwargs):
+    def __init__(
+        self,
+        loop: asyncio.AbstractEventLoop,
+        *args,
+        welcome: bool = False,
+        resume: Resume | None = None,
+        **kwargs,
+    ):
         super().__init__(*args, **kwargs)
         self.logger = LOGGER.getChild("GUI")
         self.setWindowTitle("OHDSI Bouzyges")
@@ -70,6 +81,10 @@ run at the end of it.
         )
         # .env is loaded by now; secrets reach PARAMS from the environment
         PARAMS.env.fill_from_env()
+        # What the steps go back to when their settings are discarded
+        self._fresh_settings = PARAMS.model_copy(deep=True)
+        # Variables changed in the window since, with their former values
+        self._former_environment: dict[str, str | None] = {}
         LOGGER.setLevel(PARAMS.log.logging_level)
 
         # Async support
@@ -107,14 +122,22 @@ run at the end of it.
         self.review.step_requested.connect(self.go_to)
         self.model.environment_requested.connect(self.edit_environment)
         self.review.running_changed.connect(self.running_changed)
+        self.welcome.new_requested.connect(self.start_new)
+        self.welcome.resume_requested.connect(self.pick_resume)
 
+        # Smaller than this, the steps and the log leave each other no room
+        # The width is left to the layout, which knows that of the buttons
+        self.setMinimumHeight(600)
         self.resize(980, 800)
         self.go_to(0)
+        if resume:
+            self.open_resume(resume)
+        elif welcome:
+            self._show_welcome()
         self.logger.info("Logging to GUI is initialized")
 
     def _build_layout(self) -> None:
         self.outline = QtWidgets.QListWidget()
-        self.outline.setFixedWidth(210)
         self.outline.setIconSize(QtCore.QSize(18, 18))
         self.outline.setSpacing(3)
         self.stack = QtWidgets.QStackedWidget()
@@ -126,6 +149,11 @@ run at the end of it.
             scroll.setWidget(page)
             self.stack.addWidget(scroll)
         self.outline.item(len(self.steps) - 1).setIcon(_mark(None))
+        # Wide enough for the names of the steps in whatever font
+        # (the icon, which most steps do not have yet, and the margins)
+        self.outline.setFixedWidth(
+            max(210, self.outline.sizeHintForColumn(0) + 40)
+        )
 
         self.back_button = QtWidgets.QPushButton("Back")
         self.back_button.clicked.connect(
@@ -158,7 +186,12 @@ run at the end of it.
         log_button = QtWidgets.QToolButton()
         log_button.setDefaultAction(self.log_action)
 
+        self.start_button = QtWidgets.QPushButton("Start screen")
+        self.start_button.setToolTip("Start anew, or resume a run")
+        self.start_button.clicked.connect(self.to_start)
+
         navigation = QtWidgets.QHBoxLayout()
+        navigation.addWidget(self.start_button)
         navigation.addWidget(log_button)
         navigation.addStretch()
         navigation.addWidget(self.back_button)
@@ -168,13 +201,103 @@ run at the end of it.
         right.addWidget(split)
         right.addLayout(navigation)
 
-        central = QtWidgets.QWidget()
-        layout = QtWidgets.QHBoxLayout(central)
+        self.wizard = QtWidgets.QWidget()
+        layout = QtWidgets.QHBoxLayout(self.wizard)
         layout.addWidget(self.outline)
         layout.addLayout(right, 1)
-        self.setCentralWidget(central)
+        self.welcome = WelcomeScreen()
+        self.screens = QtWidgets.QStackedWidget()
+        self.screens.addWidget(self.wizard)
+        self.screens.addWidget(self.welcome)
+        self.setCentralWidget(self.screens)
 
         self.outline.currentRowChanged.connect(self._show_step)
+
+    ## Screens
+    def _show_welcome(self) -> None:
+        # A configuration is loaded into the steps, which are not in sight
+        self.load_action.setEnabled(False)
+        self.screens.setCurrentWidget(self.welcome)
+
+    def _show_wizard(self, resuming: bool) -> None:
+        for widget in (self.outline, self.back_button, self.next_button):
+            widget.setVisible(not resuming)
+        self.load_action.setEnabled(not resuming)
+        self.screens.setCurrentWidget(self.wizard)
+
+    def start_new(self) -> None:
+        """Go to the steps of a new run, where the user left them."""
+        self._show_wizard(resuming=False)
+
+    def to_start(self) -> None:
+        """Leave for the start screen, discarding what was entered."""
+        if self.review.running:
+            return
+        if self.review.resume:
+            # Nothing was entered for it, and secrets stay as they are
+            self.review.show_resume(None)
+            self._restore_settings()
+        elif self._confirm_discard():
+            self._restore_environment()
+            self._restore_settings()
+        else:
+            return
+        self._show_welcome()
+
+    def _confirm_discard(self) -> bool:
+        buttons = QtWidgets.QMessageBox.StandardButton
+        answer = QtWidgets.QMessageBox.question(
+            self,
+            "Return to the start screen?",
+            "The settings entered here will be discarded, environment "
+            "variables included.",
+            buttons.Yes | buttons.No,
+            buttons.No,
+        )
+        return answer == buttons.Yes
+
+    def _restore_settings(self) -> None:
+        """Put the settings and the steps as they were at the start."""
+        fresh = self._fresh_settings.model_copy(deep=True)
+        for name in type(fresh).model_fields:
+            if name != "env":
+                setattr(PARAMS, name, getattr(fresh, name))
+        PARAMS.log.update(PARAMS.log.logging_level)
+        self.go_to(0)
+        self.visited = {self.steps[0]}
+        self.load_pages()
+
+    def _restore_environment(self) -> None:
+        for name, value in self._former_environment.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        self._former_environment.clear()
+        PARAMS.env = self._fresh_settings.env.model_copy()
+
+    def pick_resume(self) -> None:
+        run_dir = QtWidgets.QFileDialog.getExistingDirectory(
+            self, "Select the directory of the run", PARAMS.out_dir
+        )
+        if not run_dir:  # empty if the dialog was cancelled
+            return
+        try:
+            resume = load_resume(run_dir)
+        except ResumeError as e:
+            self.logger.error(f"Can not resume: {e}")
+            QtWidgets.QMessageBox.warning(self, "Can not resume", str(e))
+            return
+        self.open_resume(resume)
+
+    def open_resume(self, resume: Resume) -> None:
+        """Show what is left of a run, with its settings in place."""
+        resume.apply()
+        self.load_pages()
+        self.review.show_resume(resume)
+        self._show_wizard(resuming=True)
+        self.go_to(self.steps.index(self.review))
+        self.warn_about_prompter()
 
     ## Navigation
     def go_to(self, index: int) -> None:
@@ -215,8 +338,9 @@ run at the end of it.
         for page in self.steps:
             if page is not self.review:
                 page.setEnabled(not running)
-        self.load_action.setEnabled(not running)
+        self.load_action.setEnabled(not running and not self.review.resume)
         self.environment_action.setEnabled(not running)
+        self.start_button.setEnabled(not running)
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         for page in self.steps:
@@ -239,7 +363,11 @@ run at the end of it.
             )
 
     def edit_environment(self) -> None:
+        before = dict(os.environ)
         if EnvironmentDialog(self).exec():
+            for name in before.keys() | os.environ.keys():
+                if before.get(name) != os.environ.get(name):
+                    self._former_environment.setdefault(name, before.get(name))
             self.environment_changed()
 
     def environment_changed(self) -> None:

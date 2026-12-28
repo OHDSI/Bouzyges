@@ -59,8 +59,6 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.headless and args.config is None and args.resume is None:
         parser.error("--headless requires --config or --resume")
-    if args.resume is not None and not args.headless:
-        parser.error("--resume requires --headless")
 
     try:
         load_dotenv(args.env)
@@ -80,7 +78,6 @@ def main(argv: list[str] | None = None) -> None:
 
         try:
             resume = load_resume(args.resume)
-            resume.apply()
         except ResumeError as e:
             LOGGER.error(f"Can not resume: {e}")
             sys.exit(2)
@@ -88,6 +85,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.headless:
         from bouzyges.headless import run_headless
 
+        if resume:
+            resume.apply()
         sys.exit(run_headless(resume))
 
     try:
@@ -103,4 +102,4 @@ def main(argv: list[str] | None = None) -> None:
             "--headless.\n",
         )
 
-    run_gui()
+    run_gui(welcome=args.config is None, resume=resume)

@@ -6,7 +6,7 @@ from PyQt6 import QtCore, QtWidgets
 
 from bouzyges.utils.logger import LOGGER
 
-from ..widgets import hint
+from ..widgets import heading, hint
 
 FIELD_WIDTH = 680
 ERROR_STYLE = "color: #c0392b;"
@@ -34,12 +34,6 @@ they edit, and knows what is wrong with those.
         self._loading = False
         self._errors: dict[QtWidgets.QWidget, QtWidgets.QLabel] = {}
 
-        heading = QtWidgets.QLabel(self.title)
-        font = heading.font()
-        font.setPointSizeF(font.pointSizeF() * 1.5)
-        font.setBold(True)
-        heading.setFont(font)
-
         body = QtWidgets.QWidget()
         if not self.fill:
             body.setMaximumWidth(FIELD_WIDTH)
@@ -48,8 +42,9 @@ they edit, and knows what is wrong with those.
         self.body.setSpacing(14)
 
         outer = QtWidgets.QVBoxLayout(self)
-        outer.addWidget(heading)
-        outer.addWidget(hint(self.intro))
+        outer.addWidget(heading(self.title))
+        self.intro_label = hint(self.intro)
+        outer.addWidget(self.intro_label)
         outer.addSpacing(12)
         outer.addWidget(body, 1 if self.fill else 0)
         if not self.fill:

@@ -10,6 +10,7 @@ from PyQt6 import QtCore, QtWidgets
 from bouzyges.core import Bouzyges
 from bouzyges.file_io import create_run_directory
 from bouzyges.parameters import PARAMS
+from bouzyges.resume import Resume, ResumeError, load_resume
 from bouzyges.utils.logger import run_log_file
 
 from .base import ERROR_STYLE, StepPage
@@ -29,6 +30,8 @@ class ReviewPage(StepPage):
         super().__init__()
         self.steps = steps
         self.running = False
+        self.resume: Resume | None = None
+        """The run that is being resumed, if it is not a new one"""
         self.outcome: str | None = None
         """How the last run ended, until a setting changes"""
         self._job: asyncio.Task | None = None
@@ -84,8 +87,43 @@ class ReviewPage(StepPage):
         self.outcome = None
         self.reset_progress()
 
+    def show_resume(self, resume: Resume | None) -> None:
+        self.resume = resume
+        self.outcome = None
+        self.run_button.setText("Resume" if resume else "Run")
+        self.intro_label.setText(
+            "Check what is left to do, then resume." if resume else self.intro
+        )
+        self.show_state()
+
+    def _show_resume_state(self) -> None:
+        """Count the terms of the run to resume, and gate the button."""
+        resume = self.resume
+        problems = [p for step in self.steps for p in step.problems()]
+        lines = [
+            f"Resuming the run in <b>{html.escape(resume.run_dir)}</b>, with "
+            "the settings it had.",
+            f"Terms: {len(resume.done)} done, {len(resume.failed)} failed, "
+            f"{resume.pending} pending.",
+        ]
+        lines += [
+            f'<span style="{ERROR_STYLE}">{html.escape(p)}</span>'
+            for p in problems
+        ]
+        self.overview.setText("<br>".join(lines))
+        self.run_button.setEnabled(
+            not problems and not self.running and resume.remaining > 0
+        )
+        if self.running:
+            return
+        status = "Not ready" if problems else self.outcome or "Ready"
+        self.run_status.setText(f"Status: {status}")
+
     def show_state(self) -> None:
         """List the settings and what is wrong with them, and gate Run."""
+        if self.resume:
+            self._show_resume_state()
+            return
         rows = []
         invalid = []
         for index, step in enumerate(self.steps):
@@ -117,7 +155,7 @@ class ReviewPage(StepPage):
         await self.run()
 
     async def run(self) -> None:
-        """Run the job described by PARAMS."""
+        """Run the job described by PARAMS, or resume one."""
         # Files may have changed since the last check
         self.show_state()
         if not self.run_button.isEnabled():
@@ -127,7 +165,12 @@ class ReviewPage(StepPage):
         self._set_running(True)
         outcome = "Error occurred"
         try:
-            run_dir = create_run_directory(PARAMS.out_dir)
+            if self.resume:
+                # Anew: what is done may have changed
+                self.resume = load_resume(self.resume.run_dir)
+                run_dir = self.resume.run_dir
+            else:
+                run_dir = create_run_directory(PARAMS.out_dir)
             with run_log_file(PARAMS.log.log_to_file, run_dir):
                 self.logger.info(f"Run directory: {run_dir}")
                 self._job = asyncio.ensure_future(self._run_job(run_dir))
@@ -146,6 +189,8 @@ class ReviewPage(StepPage):
                     self.logger.exception("Could not complete the run")
         except OSError:
             self.logger.exception("Could not write to the output directory")
+        except ResumeError:
+            self.logger.exception("Could not resume the run")
         finally:
             if self._stopping:
                 outcome = "Stopped. Results already written are kept"
@@ -153,12 +198,22 @@ class ReviewPage(StepPage):
             self._job = None
             self.reset_progress()
             self.outcome = outcome
+            if self.resume:
+                self._count_again()
             self._set_running(False)
+
+    def _count_again(self) -> None:
+        try:
+            self.resume = load_resume(self.resume.run_dir, allow_finished=True)
+        except ResumeError:
+            self.logger.exception("Could not read the history of the run")
 
     async def _run_job(self, run_dir: str) -> bool:
         self._start_stage("Preparation")
         bouzyges = await Bouzyges.prepare(
-            progress_callback=self.update_progress, run_dir=run_dir
+            progress_callback=self.update_progress,
+            run_dir=run_dir,
+            resume=self.resume,
         )
         self._start_stage("Run")
         return await bouzyges.run(progress_callback=self.update_progress)
