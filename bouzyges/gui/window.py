@@ -242,16 +242,19 @@ on that screen, to review or resume it.
     def _show_welcome(self) -> None:
         # A configuration is loaded into the steps, which are not in sight
         self.load_action.setEnabled(False)
+        self.save_action.setEnabled(False)
         self.screens.setCurrentWidget(self.welcome)
 
     def _show_wizard(self) -> None:
         self._take_log(self.wizard_split)
         self.load_action.setEnabled(True)
+        self.save_action.setEnabled(True)
         self.screens.setCurrentWidget(self.wizard)
 
     def _show_run_screen(self) -> None:
         self._take_log(self.run_screen.split)
         self.load_action.setEnabled(False)
+        self.save_action.setEnabled(False)
         self.screens.setCurrentWidget(self.run_screen)
 
     def _take_log(self, split: QtWidgets.QSplitter) -> None:
@@ -496,7 +499,7 @@ on that screen, to review or resume it.
             self.load_config,
             keys.Open,
         )
-        action(
+        self.save_action = action(
             file_menu,
             "document-save",
             "Save configuration",

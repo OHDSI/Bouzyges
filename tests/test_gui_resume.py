@@ -62,7 +62,9 @@ class ResumeScreenTest(WindowTest):
 
     def test_welcome_leads_to_the_wizard(self):
         self.assertIs(self.window.screens.currentWidget(), self.window.welcome)
+        self.assertFalse(self.window.save_action.isEnabled())
         self.window.welcome.new_button.click()
+        self.assertTrue(self.window.save_action.isEnabled())
         self.assertIs(self.window.screens.currentWidget(), self.window.wizard)
         self.assertEqual(self.window.stack.currentIndex(), 0)
 
