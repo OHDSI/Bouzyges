@@ -47,7 +47,7 @@ You need two things before a run:
 1. [SNOMED CT](guide/snomed.md), from a terminology server or an RF2 release.
 2. A [language model](guide/language-models.md) and its API key.
 
-Then start the program and follow the [steps of the window](guide/gui.md):
+Then start the program:
 
 ```bash
 uv run bouzyges

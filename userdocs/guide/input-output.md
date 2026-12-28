@@ -48,12 +48,10 @@ A `failed` list is added if a term [fails](errors.md#some-terms-fail). The CSV o
 
 ### SNOMED CT Compositional Grammar (`SCG`)
 
-A table with `term`, a column for each attribute, `scg`, `ancestors_json` and `ancestors_scg`. Expressions are not normalized or verified, and grouping rules are not applied.
+Columns: `term`, one for each attribute, `scg`, `ancestors_json` and `ancestors_scg`. Grouping rules are not applied.
 
 ### Concept Relationship Stage (`CRS`)
 
-A table in the layout of the OMOP `concept_relationship_stage` table, one `Is a` row for each supertype: `concept_code_1`, `vocabulary_id_1`, `concept_code_2`, `vocabulary_id_2`, `relationship_id`, `valid_start_date`, `valid_end_date` and `invalid_reason`.
+Columns: `concept_code_1`, `vocabulary_id_1`, `concept_code_2`, `vocabulary_id_2`, `relationship_id`, `valid_start_date`, `valid_end_date` and `invalid_reason`.
 
-!!! warning
-
-    The Concept Relationship Stage output is naive. It does not consider the standard status of concepts, version differences or duplicate codes. Post-processing is required.
+Duplicate codes are not handled.

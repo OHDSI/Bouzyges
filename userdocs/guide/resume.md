@@ -9,7 +9,7 @@ If a run failed, was stopped or crashed, you can continue it instead of starting
 
 ## How to resume
 
-In the window, choose "Open a run" on the start screen and pick the run directory. The run screen shows how many terms are done, failed and pending; "Resume" continues at once. If something is missing, such as an API key, the screen says what. A run that has ended with terms left has the same button.
+In the window, use "Open a run" on the start screen.
 
 From the command line:
 

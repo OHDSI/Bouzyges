@@ -6,7 +6,7 @@ Bouzyges gets SNOMED CT from a terminology server over REST, or reads an RF2 rel
 - `hermes` (default endpoint `http://127.0.0.1:8090/`)
 - `rf2` (no server; `snomed_url` is the path to the `Snapshot` directory of a release)
 
-Set `snomed_url` in the config file, or the "Endpoint URL" field in the GUI, to the endpoint of your server. If `snomed_url` is omitted from the config file, or the GUI field is left empty, the default for the selected schema is used.
+Set `snomed_url` to the endpoint of your server. If it is omitted, the default of the schema is used.
 
 ## Entry domains
 
@@ -17,9 +17,7 @@ api:
   entry_domain_sctid: [404684003, 272379006]
 ```
 
-In the window, edit "Entry domains" on the "SNOMED source" step. "Verify" shows the preferred term of each one.
-
-- The model picks one entry domain for each term and can not refuse all of them, so your input terms should fit the list. If you list only one, it is used without asking.
+- The model can not refuse all of the entry domains, so your input terms should fit the list. A single domain is used without asking.
 - An unknown or inactive SCTID stops the run before it starts. An empty list or a repeated SCTID is an error.
 - If one entry domain is a subtype of another, you get a warning and the run goes on.
 
@@ -38,8 +36,6 @@ api:
 ```
 
 It serves active concepts of the International Edition with en-US terms. The release is parsed at every start, which takes several seconds; no cache is written.
-
-Configuration files saved before version 1.0.0 (with `snowstorm_url` and `snomed_provider`) are rejected and must be re-created.
 
 Snowstorm version 10 with SNOMED International (July 2024 release) was tested. We recommend using the Docker image provided by SNOMED International to run Snowstorm locally and loading the SNOMED RF2 release archive via the Swagger UI.
 
