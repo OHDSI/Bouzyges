@@ -1,0 +1,502 @@
+"""\
+The screen of a run: the one under way, one to resume, or an earlier one to
+look at. All it shows about the terms is read from the history of the run.
+"""
+
+import asyncio
+import os
+from collections.abc import Callable, Hashable
+
+import qasync
+from PyQt6 import QtCore, QtGui, QtWidgets
+
+from bouzyges import run_view
+from bouzyges.core import Bouzyges
+from bouzyges.file_io import create_run_directory
+from bouzyges.history import HISTORY_FILE, HistoryTail
+from bouzyges.parameters import PARAMS, config_yaml
+from bouzyges.resume import Resume, ResumeError, load_resume
+from bouzyges.utils.logger import LOGGER, run_log_file
+
+from .graph import GraphView, attribute_boxes, hierarchy_boxes
+from .pages.base import ERROR_STYLE
+from .widgets import heading, hint
+
+REFRESH_MS = 300
+COLUMNS = ("Term", "Status", "Step", "Accepted", "Rejected")
+
+
+class ConfigDialog(QtWidgets.QDialog):
+    """The settings of a run, to read, copy or save, not to change."""
+
+    def __init__(self, config: dict, parent: QtWidgets.QWidget) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Configuration of the run")
+        self.resize(640, 600)
+        self.text = QtWidgets.QPlainTextEdit(config_yaml(config))
+        self.text.setReadOnly(True)
+        self.text.setFont(
+            QtGui.QFontDatabase.systemFont(
+                QtGui.QFontDatabase.SystemFont.FixedFont
+            )
+        )
+
+        buttons = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Close
+        )
+        self.save_button = buttons.addButton(
+            "Save...", QtWidgets.QDialogButtonBox.ButtonRole.ActionRole
+        )
+        self.copy_button = buttons.addButton(
+            "Copy", QtWidgets.QDialogButtonBox.ButtonRole.ActionRole
+        )
+        self.save_button.clicked.connect(self.save)
+        self.copy_button.clicked.connect(self.copy)
+        buttons.rejected.connect(self.reject)
+
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.addWidget(self.text)
+        layout.addWidget(buttons)
+
+    def copy(self) -> None:
+        QtWidgets.QApplication.clipboard().setText(self.text.toPlainText())
+
+    def save(self) -> None:
+        file, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "Save configuration", "config.yaml"
+        )
+        if not file:
+            return
+        try:
+            with open(file, "w", encoding="utf-8") as f:
+                f.write(self.text.toPlainText())
+        except OSError as e:
+            QtWidgets.QMessageBox.warning(self, "Could not save", str(e))
+
+
+class RunScreen(QtWidgets.QWidget):
+    running_changed = QtCore.pyqtSignal(bool)
+    start_requested = QtCore.pyqtSignal()
+    """The user is leaving for the start screen"""
+    resume_requested = QtCore.pyqtSignal(str)
+    """The run in this directory is to be continued"""
+    failed_to_start = QtCore.pyqtSignal(str)
+    """A new run has not begun, so its settings are to be looked at again"""
+
+    def __init__(self, problems: Callable[[], list[str]]) -> None:
+        super().__init__()
+        self.logger = LOGGER.getChild("GUI").getChild(type(self).__name__)
+        self.problems = problems
+        self.running = False
+        self.resume: Resume | None = None
+        """What the history of the run shown says is left of it"""
+        self.resumed = False
+        """The settings in place are those recorded by the run"""
+        self.viewing = False
+        """An earlier run is only looked at"""
+        self.outcome: str | None = None
+        self.view = run_view.RunView()
+        self.config: dict | None = None
+        self._tail: HistoryTail | None = None
+        self._job: asyncio.Task | None = None
+        self._job_started = False
+        """The terms of the job under way are being worked on"""
+        self._stopping = False
+        self._expanded: set[Hashable] = set()
+        self._toggles: dict[Hashable, Hashable] = {}
+        self._rows: dict[str, int] = {}
+        self._timer = QtCore.QTimer(self)
+        self._timer.setInterval(REFRESH_MS)
+        self._timer.timeout.connect(self.poll)
+        self._build()
+
+    def _build(self) -> None:
+        self.title = heading("Run")
+        self.overview = hint()
+        self.run_status = QtWidgets.QLabel()
+        self.run_status.setStyleSheet("font-weight: bold;")
+        self.run_status.setWordWrap(True)
+        self.progress_bar = QtWidgets.QProgressBar()
+
+        self.resume_button = QtWidgets.QPushButton("Resume")
+        self.resume_button.clicked.connect(
+            lambda: self.resume_requested.emit(self.resume.run_dir)
+        )
+        self.stop_button = QtWidgets.QPushButton("Stop")
+        self.stop_button.clicked.connect(self.stop)
+        self.config_button = QtWidgets.QPushButton("Review configuration")
+        self.config_button.clicked.connect(self.review_configuration)
+        self.start_button = QtWidgets.QPushButton("Start screen")
+        self.start_button.clicked.connect(lambda: self.start_requested.emit())
+        self.buttons = QtWidgets.QHBoxLayout()
+        self.buttons.addWidget(self.resume_button)
+        self.buttons.addWidget(self.stop_button)
+        self.buttons.addWidget(self.config_button)
+        self.buttons.addStretch()
+        self.buttons.addWidget(self.start_button)
+
+        self.table = QtWidgets.QTableWidget(0, len(COLUMNS))
+        self.table.setHorizontalHeaderLabels(COLUMNS)
+        self.table.setEditTriggers(
+            QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers
+        )
+        self.table.setSelectionBehavior(
+            QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.table.setSelectionMode(
+            QtWidgets.QAbstractItemView.SelectionMode.SingleSelection
+        )
+        self.table.verticalHeader().hide()
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(
+            QtWidgets.QHeaderView.ResizeMode.ResizeToContents
+        )
+        for column in (COLUMNS.index("Term"), COLUMNS.index("Step")):
+            header.setSectionResizeMode(
+                column, QtWidgets.QHeaderView.ResizeMode.Interactive
+            )
+            self.table.setColumnWidth(column, 190)
+        self.table.itemSelectionChanged.connect(self._term_selected)
+
+        self.hierarchy = GraphView(legend=True)
+        self.hierarchy.clicked.connect(self.toggle_group)
+        self.attributes = GraphView()
+        # Not a label: compositions have no spaces to wrap at
+        self.term_note = QtWidgets.QPlainTextEdit()
+        self.term_note.setReadOnly(True)
+        self.term_note.setMaximumHeight(4 * self.fontMetrics().lineSpacing())
+        attributes = QtWidgets.QWidget()
+        column = QtWidgets.QVBoxLayout(attributes)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.addWidget(self.attributes, 1)
+        column.addWidget(self.term_note)
+        self.tabs = QtWidgets.QTabWidget()
+        self.tabs.addTab(self.hierarchy, "Hierarchy")
+        self.tabs.addTab(attributes, "Attributes")
+
+        self.terms = QtWidgets.QSplitter()
+        self.terms.addWidget(self.table)
+        self.terms.addWidget(self.tabs)
+        self.terms.setChildrenCollapsible(False)
+        self.terms.setSizes([310, 650])
+        self.terms.setStretchFactor(1, 1)
+        self.no_history = hint(
+            "Run history is off, so terms and graphs are not shown."
+        )
+        self.no_history.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
+
+        top = QtWidgets.QWidget()
+        layout = QtWidgets.QVBoxLayout(top)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.title)
+        layout.addWidget(self.overview)
+        layout.addLayout(self.buttons)
+        layout.addWidget(self.run_status)
+        layout.addWidget(self.progress_bar)
+        layout.addWidget(self.terms, 1)
+        layout.addWidget(self.no_history, 1)
+
+        # The window puts the run log below
+        self.split = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
+        self.split.addWidget(top)
+        self.split.setChildrenCollapsible(False)
+        outer = QtWidgets.QVBoxLayout(self)
+        outer.addWidget(self.split)
+
+    ## What is shown
+    def _clear(self, title: str) -> None:
+        self.title.setText(title)
+        self.view = run_view.RunView()
+        self.resume = None
+        self.resumed = False
+        self.viewing = False
+        self.outcome = None
+        self.config = None
+        self._tail = None
+        self._expanded.clear()
+        self._rows.clear()
+        self.table.setRowCount(0)
+        self.hierarchy.show_boxes([])
+        self.attributes.show_boxes([])
+        self.term_note.clear()
+        self.terms.setVisible(True)
+        self.no_history.setVisible(False)
+        self.reset_progress()
+
+    def open_new(self) -> None:
+        """Make way for a new run."""
+        self._clear("Run")
+        self.config = PARAMS.model_dump()
+        self.show_state()
+
+    def open_resume(self, resume: Resume) -> None:
+        """Show a run that can be continued, with its settings in place."""
+        self._clear("Resume a run")
+        self.resume = resume
+        self.resumed = True
+        self.config = PARAMS.model_dump()
+        self._follow(resume.run_dir)
+        self.show_state()
+
+    def open_view(self, run_dir: str) -> None:
+        """Show an earlier run."""
+        self._clear("Earlier run")
+        self.viewing = True
+        self._follow(run_dir)
+        self.config = self.view.config
+        self.resume = self._left_of(run_dir)
+        self.overview.setText(run_dir)
+        self.show_state()
+
+    def show_state(self) -> None:
+        """Gate the buttons, and say what a run to resume has left."""
+        resume = self.resume
+        left = resume is not None and resume.remaining > 0
+        # Until a viewed run is resumed, the settings in place are not its own
+        problems = self.problems() if left and not self.viewing else []
+        self.resume_button.setVisible(left)
+        self.resume_button.setEnabled(not problems and not self.running)
+        self.stop_button.setVisible(not self.viewing)
+        self.stop_button.setEnabled(self.running and not self._stopping)
+        self.config_button.setEnabled(self.config is not None)
+        self.start_button.setEnabled(not self.running)
+        self.progress_bar.setVisible(not self.viewing)
+        self.run_status.setVisible(not self.viewing)
+
+        if resume:
+            lines = [
+                f"{resume.run_dir}",
+                f"Terms: {len(resume.done)} done, {len(resume.failed)} "
+                f"failed, {resume.pending} pending.",
+            ]
+            lines += [
+                f'<span style="{ERROR_STYLE}">{problem}</span>'
+                for problem in problems
+            ]
+            self.overview.setTextFormat(QtCore.Qt.TextFormat.RichText)
+            self.overview.setText("<br>".join(lines))
+        elif not self.viewing:
+            self.overview.clear()
+        self.overview.setVisible(bool(self.overview.text()))
+        if not self.running:
+            if resume:
+                over = len(resume.done) + len(resume.failed)
+                self.update_progress(over, len(resume.jobs))
+                self.progress_bar.setEnabled(True)
+            status = "Not ready" if problems else self.outcome or "Ready"
+            self.run_status.setText(f"Status: {status}")
+
+    ## Reading the history
+    def _left_of(self, run_dir: str) -> Resume | None:
+        """What is left of a run, if its history can be resumed from."""
+        if not os.path.exists(os.path.join(run_dir, HISTORY_FILE)):
+            return None
+        try:
+            return load_resume(run_dir, allow_finished=True)
+        except ResumeError as e:
+            self.logger.warning(f"Can not resume: {e}")
+            return None
+
+    def _follow(self, run_dir: str) -> None:
+        self._tail = HistoryTail(os.path.join(run_dir, HISTORY_FILE))
+        self.poll()
+
+    def poll(self) -> None:
+        """Show what the history has gained."""
+        if self._tail is None:
+            return
+        try:
+            changed = self.view.apply(self._tail.read())
+        except OSError:
+            self.logger.exception("Could not read the history of the run")
+            self._timer.stop()
+            return
+        for job in changed:
+            self._show_row(job)
+        if not changed:
+            return
+        if not self.table.selectedItems():
+            self.table.selectRow(0)  # Draws it
+        elif self.selected_job() in changed:
+            self.show_term()
+
+    def _show_row(self, job: str) -> None:
+        term = self.view.terms[job]
+        row = self._rows.get(job)
+        if row is None:
+            row = self._rows[job] = self.table.rowCount()
+            self.table.insertRow(row)
+            for column in range(len(COLUMNS)):
+                self.table.setItem(row, column, QtWidgets.QTableWidgetItem())
+            self.table.item(row, 0).setData(
+                QtCore.Qt.ItemDataRole.UserRole, job
+            )
+        status = term.status
+        unfinished = status in (run_view.WAITING, run_view.RUNNING)
+        if unfinished and not self.running:
+            status = "unfinished"
+        values = (
+            term.term,
+            status,
+            term.step,
+            str(term.count(run_view.ACCEPTED)),
+            str(term.count(run_view.REJECTED)),
+        )
+        for column, value in enumerate(values):
+            item = self.table.item(row, column)
+            item.setText(value)
+            item.setToolTip(term.error or value)
+
+    def selected_job(self) -> str | None:
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return None
+        return rows[0].data(QtCore.Qt.ItemDataRole.UserRole)
+
+    def _term_selected(self) -> None:
+        self._expanded.clear()
+        for view in (self.hierarchy, self.attributes):
+            view.horizontalScrollBar().setValue(0)
+            view.verticalScrollBar().setValue(0)
+        self.show_term()
+
+    def show_term(self) -> None:
+        """Draw the selected term."""
+        term = self.view.terms.get(self.selected_job())
+        if term is None:
+            return
+        boxes, self._toggles = hierarchy_boxes(term, self.view, self._expanded)
+        self.hierarchy.show_boxes(boxes)
+        self.attributes.show_boxes(attribute_boxes(term, self.view))
+        note = term.error or term.scg or ""
+        if note != self.term_note.toPlainText():
+            self.term_note.setPlainText(note)
+        self.term_note.setVisible(bool(note))
+
+    def toggle_group(self, key: Hashable) -> None:
+        """Expand or collapse the group of rejected concepts clicked."""
+        if group := self._toggles.get(key):
+            self._expanded ^= {group}
+            self.show_term()
+
+    def review_configuration(self) -> None:
+        if self.config is not None:
+            ConfigDialog(self.config, self).exec()
+
+    ## Running
+    @qasync.asyncSlot()
+    async def resume_now(self) -> None:
+        await self.run()
+
+    async def run(self) -> None:
+        """Run the job described by PARAMS, or resume one."""
+        # Files may have changed since the last check
+        self.show_state()
+        resuming = self.resume is not None
+        if self.running or (
+            resuming
+            and not (self.resume.remaining and self.resume_button.isEnabled())
+        ):
+            return
+
+        self._stopping = False
+        self._set_running(True)
+        recording = PARAMS.history.enabled
+        self.terms.setVisible(recording)
+        self.no_history.setVisible(not recording)
+        self._job_started = False
+        outcome = "Error occurred"
+        run_dir = None
+        try:
+            if self.resume:
+                # Anew: what is done may have changed
+                self.resume = load_resume(self.resume.run_dir)
+                run_dir = self.resume.run_dir
+            else:
+                run_dir = create_run_directory(PARAMS.out_dir)
+                self._tail = HistoryTail(os.path.join(run_dir, HISTORY_FILE))
+            self.title.setText(f"Run {os.path.basename(run_dir)}")
+            self._timer.start()
+            with run_log_file(PARAMS.log.log_to_file, run_dir):
+                self.logger.info(f"Run directory: {run_dir}")
+                self._job = asyncio.ensure_future(self._run_job(run_dir))
+                try:
+                    # Results of the terms done are written either way
+                    outcome = (
+                        "Finished"
+                        if await self._job
+                        else "Finished with errors, see the log"
+                    )
+                except asyncio.CancelledError:
+                    # Not ours to swallow if the whole program is stopping
+                    if asyncio.current_task().cancelling():
+                        raise
+                except Exception:
+                    self.logger.exception("Could not complete the run")
+        except OSError:
+            self.logger.exception("Could not write to the output directory")
+        except ResumeError:
+            self.logger.exception("Could not resume the run")
+        finally:
+            self._timer.stop()
+            if self._stopping:
+                outcome = "Stopped. Results already written are kept"
+                self.logger.warning("The run was stopped")
+            self._job = None
+            self.outcome = outcome
+            if run_dir:
+                # What is left of any run can be resumed at once
+                self.resume = self._left_of(run_dir) or self.resume
+            self._set_running(False)
+            self.poll()
+            # Terms that are left are not running any more
+            for job in self.view.terms:
+                self._show_row(job)
+
+        if not (self._job_started or resuming or self._stopping):
+            self.failed_to_start.emit(outcome)
+
+    async def _run_job(self, run_dir: str) -> bool:
+        self._start_stage("Preparation")
+        bouzyges = await Bouzyges.prepare(
+            # The bar is for the terms, not for these steps
+            progress_callback=lambda done, total: None,
+            run_dir=run_dir,
+            resume=self.resume,
+        )
+        self._job_started = True
+        self._start_stage("Run")
+        return await bouzyges.run(progress_callback=self.update_progress)
+
+    def stop(self) -> None:
+        """Abandon the run under way. What it has written stays."""
+        if self._job is None or self._stopping:
+            return
+        self._stopping = True
+        self.logger.warning("Stopping the run")
+        self.stop_button.setEnabled(False)
+        self.run_status.setText("Status: Stopping...")
+        self._job.cancel()
+
+    def _set_running(self, running: bool) -> None:
+        self.running = running
+        self.running_changed.emit(running)
+        self.show_state()
+
+    def _start_stage(self, name: str) -> None:
+        self.logger.info(f"Starting {name}")
+        self.run_status.setText(f"Status: Bouzy ({name})")
+        self.reset_progress()
+        self.progress_bar.setEnabled(True)
+
+    def update_progress(self, value: int, maximum: int) -> None:
+        self.progress_bar.setRange(0, maximum)
+        self.progress_bar.setValue(value)
+        self.progress_bar.setTextVisible(True)
+        self.progress_bar.setFormat(f"{value}/{maximum}")
+
+    def reset_progress(self) -> None:
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setEnabled(False)

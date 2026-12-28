@@ -429,9 +429,12 @@ current working directory. It has to exist
 
     def save(self, file: str) -> None:
         with open(file, "w", encoding="utf-8") as f:
-            yaml.safe_dump(
-                self.model_dump(), f, sort_keys=False, allow_unicode=True
-            )
+            f.write(config_yaml(self.model_dump()))
+
+
+def config_yaml(config: dict) -> str:
+    """A configuration as it is written to a file."""
+    return yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
 
 
 # Default

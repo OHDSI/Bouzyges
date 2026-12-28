@@ -3,6 +3,7 @@ import os
 import webbrowser
 from importlib import resources
 
+import qasync
 import yaml
 from PyQt6 import QtCore, QtGui, QtWidgets
 
@@ -23,6 +24,7 @@ from .pages import (
     StepPage,
 )
 from .pages.model import HUMAN_MESSAGE
+from .run_screen import RunScreen
 from .welcome import WelcomeScreen
 
 CONFIG_FILE_FILTER = "Configuration (*.yaml *.yml *.json);;All files (*)"
@@ -61,8 +63,9 @@ The status mark of a step in the outline: wrong, fine, or (None) nothing to say.
 class BouzygesWindow(QtWidgets.QMainWindow):
     """\
 Main window of Bouzyges: the steps of a configuration in an outline, and the
-run at the end of it. It may start on a welcome screen, from which an earlier
-run can be resumed: then only the last step is shown.
+run at the end of it. A run has a screen of its own, without the steps. The
+window may start on a welcome screen, from which an earlier run can be opened
+on that screen, to review or resume it.
 """
 
     def __init__(
@@ -95,6 +98,9 @@ run can be resumed: then only the last step is shown.
         self.log_display = BouzygesLoggingSpace()
         LOGGER.addHandler(self.log_display)
         self.review = ReviewPage(settings)
+        self.run_screen = RunScreen(
+            lambda: [p for page in settings for p in page.problems()]
+        )
         self.snomed = SnomedPage()
         self.guide = GuidePage()
         self.model = ModelPage()
@@ -121,9 +127,13 @@ run can be resumed: then only the last step is shown.
             page.changed.connect(self.settings_changed)
         self.review.step_requested.connect(self.go_to)
         self.model.environment_requested.connect(self.edit_environment)
-        self.review.running_changed.connect(self.running_changed)
+        self.review.run_requested.connect(self.start_run)
+        self.run_screen.running_changed.connect(self.running_changed)
+        self.run_screen.start_requested.connect(self.to_start)
+        self.run_screen.failed_to_start.connect(self.back_to_review)
+        self.run_screen.resume_requested.connect(self.resume_run)
         self.welcome.new_requested.connect(self.start_new)
-        self.welcome.resume_requested.connect(self.pick_resume)
+        self.welcome.open_requested.connect(self.pick_run)
 
         # Smaller than this, the steps and the log leave each other no room
         # The width is left to the layout, which knows that of the buttons
@@ -170,7 +180,9 @@ run can be resumed: then only the last step is shown.
         log_layout.addWidget(QtWidgets.QLabel("Run log"))
         log_layout.addWidget(self.log_display.widget)
 
-        split = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
+        split = self.wizard_split = QtWidgets.QSplitter(
+            QtCore.Qt.Orientation.Vertical
+        )
         split.addWidget(self.stack)
         split.addWidget(self.log_panel)
         split.setChildrenCollapsible(False)
@@ -185,6 +197,9 @@ run can be resumed: then only the last step is shown.
         self.log_action.toggled.connect(self.log_panel.setVisible)
         log_button = QtWidgets.QToolButton()
         log_button.setDefaultAction(self.log_action)
+        run_log_button = QtWidgets.QToolButton()
+        run_log_button.setDefaultAction(self.log_action)
+        self.run_screen.buttons.insertWidget(3, run_log_button)
 
         self.start_button = QtWidgets.QPushButton("Start screen")
         self.start_button.setToolTip("Start anew, or resume a run")
@@ -209,6 +224,7 @@ run can be resumed: then only the last step is shown.
         self.screens = QtWidgets.QStackedWidget()
         self.screens.addWidget(self.wizard)
         self.screens.addWidget(self.welcome)
+        self.screens.addWidget(self.run_screen)
         self.setCentralWidget(self.screens)
 
         self.outline.currentRowChanged.connect(self._show_step)
@@ -219,23 +235,61 @@ run can be resumed: then only the last step is shown.
         self.load_action.setEnabled(False)
         self.screens.setCurrentWidget(self.welcome)
 
-    def _show_wizard(self, resuming: bool) -> None:
-        for widget in (self.outline, self.back_button, self.next_button):
-            widget.setVisible(not resuming)
-        self.load_action.setEnabled(not resuming)
+    def _show_wizard(self) -> None:
+        self._take_log(self.wizard_split)
+        self.load_action.setEnabled(True)
         self.screens.setCurrentWidget(self.wizard)
+
+    def _show_run_screen(self) -> None:
+        self._take_log(self.run_screen.split)
+        self.load_action.setEnabled(False)
+        self.screens.setCurrentWidget(self.run_screen)
+
+    def _take_log(self, split: QtWidgets.QSplitter) -> None:
+        """Move the run log below what `split` shows."""
+        if self.log_panel.parentWidget() is split:
+            return
+        split.addWidget(self.log_panel)
+        # What is above takes what a larger window adds
+        split.setStretchFactor(0, 1)
+        split.setSizes([590, 170])
+        self.log_panel.setVisible(self.log_action.isChecked())
 
     def start_new(self) -> None:
         """Go to the steps of a new run, where the user left them."""
-        self._show_wizard(resuming=False)
+        self._show_wizard()
+
+    @qasync.asyncSlot()
+    async def start_run(self) -> None:
+        await self.run_new()
+
+    async def run_new(self) -> None:
+        """Run what the steps describe, on the screen of the run."""
+        # Files may have changed since the last check
+        self.review.show_state()
+        if not self.review.run_button.isEnabled():
+            return
+        self.run_screen.open_new()
+        self._show_run_screen()
+        await self.run_screen.run()
+
+    def back_to_review(self, outcome: str) -> None:
+        """A run that has not begun leaves its settings to be changed."""
+        self._show_wizard()
+        self.go_to(self.steps.index(self.review))
+        self.review.outcome = outcome
+        self.review.show_state()
 
     def to_start(self) -> None:
         """Leave for the start screen, discarding what was entered."""
-        if self.review.running:
+        if self.run_screen.running:
             return
-        if self.review.resume:
+        screen = self.screens.currentWidget()
+        on_run = screen is self.run_screen
+        if on_run and self.run_screen.viewing:
+            pass  # Nothing was entered for it, and nothing was changed
+        elif on_run and self.run_screen.resumed:
             # Nothing was entered for it, and secrets stay as they are
-            self.review.show_resume(None)
             self._restore_settings()
         elif self._confirm_discard():
             self._restore_environment()
@@ -276,12 +330,8 @@ run can be resumed: then only the last step is shown.
         self._former_environment.clear()
         PARAMS.env = self._fresh_settings.env.model_copy()
 
-    def pick_resume(self) -> None:
-        run_dir = QtWidgets.QFileDialog.getExistingDirectory(
-            self, "Select the directory of the run", PARAMS.out_dir
-        )
-        if not run_dir:  # empty if the dialog was cancelled
-            return
+    def resume_run(self, run_dir: str) -> None:
+        """Continue the run in `run_dir`, if it can be."""
         try:
             resume = load_resume(run_dir)
         except ResumeError as e:
@@ -291,13 +341,37 @@ run can be resumed: then only the last step is shown.
         self.open_resume(resume)
 
     def open_resume(self, resume: Resume) -> None:
-        """Show what is left of a run, with its settings in place."""
+        """Resume a run at once, with its settings in place."""
         resume.apply()
         self.load_pages()
-        self.review.show_resume(resume)
-        self._show_wizard(resuming=True)
-        self.go_to(self.steps.index(self.review))
+        self.run_screen.open_resume(resume)
+        self._show_run_screen()
         self.warn_about_prompter()
+        # Once the event loop runs; with problems it waits for them to be fixed
+        if self.loop:
+            self.loop.call_soon(self.run_screen.resume_now)
+
+    def pick_run(self) -> None:
+        run_dir = QtWidgets.QFileDialog.getExistingDirectory(
+            self, "Select the directory of the run", PARAMS.out_dir
+        )
+        if not run_dir:  # empty if the dialog was cancelled
+            return
+        self.open_view(run_dir)
+
+    def open_view(self, run_dir: str) -> None:
+        """Show an earlier run."""
+        try:
+            self.run_screen.open_view(run_dir)
+        except (OSError, KeyError, TypeError) as e:
+            self.logger.error(f"Can not show the run: {e!r}")
+            problem = f"The history in {run_dir} can not be read: {e!r}"
+        else:
+            if self.run_screen.view.terms:
+                self._show_run_screen()
+                return
+            problem = f"There is no run history in {run_dir}."
+        QtWidgets.QMessageBox.warning(self, "Can not show the run", problem)
 
     ## Navigation
     def go_to(self, index: int) -> None:
@@ -324,6 +398,8 @@ run can be resumed: then only the last step is shown.
             item.setToolTip("\n".join(m for _, m in problems))
             item.setData(QtCore.Qt.ItemDataRole.UserRole, valid)
         self.review.show_state()
+        if self.run_screen.resume:
+            self.run_screen.show_state()
 
     def is_marked_valid(self, page: StepPage) -> bool:
         item = self.outline.item(self.steps.index(page))
@@ -334,15 +410,11 @@ run can be resumed: then only the last step is shown.
         self.refresh()
 
     def running_changed(self, running: bool) -> None:
-        # Settings must not change under a run, but can be looked at
-        for page in self.steps:
-            if page is not self.review:
-                page.setEnabled(not running)
-        self.load_action.setEnabled(not running and not self.review.resume)
+        # The steps are out of reach on the screen of a run; so are these
         self.environment_action.setEnabled(not running)
-        self.start_button.setEnabled(not running)
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
+        self.run_screen.stop()
         for page in self.steps:
             page.reset()
         super().closeEvent(event)

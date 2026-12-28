@@ -9,12 +9,12 @@ If a run failed, was stopped or crashed, you can continue it instead of starting
 
 ## How to resume
 
-In the window, choose to resume on the start screen and pick the run directory. You see how many terms are done, failed and pending before you start.
+In the window, choose "Open a run" on the start screen and pick the run directory. The run screen shows how many terms are done, failed and pending; "Resume" continues at once. If something is missing, such as an API key, the screen says what. A run that has ended with terms left has the same button.
 
 From the command line:
 
 ```bash
-uv run bouzyges --resume RUN_DIR               # in the window
+uv run bouzyges --resume RUN_DIR               # in the window, starting at once
 uv run bouzyges --headless --resume RUN_DIR    # without a window
 ```
 

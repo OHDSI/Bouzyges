@@ -23,25 +23,37 @@ class RunTest(WindowTest):
         os.environ["OPENAI_API_KEY"] = "key"
         self.window = self.open_window()
         self.review = self.window.review
+        self.screen = self.window.run_screen
 
     def run_job(self, **prepare) -> mock.Mock:
         with mock.patch.object(Bouzyges, "prepare", **prepare) as patched:
-            asyncio.run(self.review.run())
+            asyncio.run(self.window.run_new())
         return patched
 
     def assert_status(self, status: str):
+        """The run has ended and is reported on its own screen."""
+        self.assertIs(self.window.screens.currentWidget(), self.screen)
+        self.assertTrue(self.screen.start_button.isEnabled())
+        self.assertFalse(self.screen.stop_button.isEnabled())
+        self.assertEqual(self.screen.run_status.text(), f"Status: {status}")
+
+    def assert_back_to_review(self):
+        """A run that did not begin leaves its settings to be changed."""
+        self.assertIs(self.window.screens.currentWidget(), self.window.wizard)
+        self.assertIs(self.window.stack.currentWidget().widget(), self.review)
         self.assertTrue(self.review.run_button.isEnabled())
-        self.assertEqual(self.review.run_status.text(), f"Status: {status}")
+        self.assertEqual(
+            self.review.run_status.text(), "Status: Error occurred"
+        )
 
     def test_failed_preparation_leaves_the_window_usable(self):
         self.run_job(side_effect=ValueError("no server"))
-        self.assert_status("Error occurred")
+        self.assert_back_to_review()
 
     def test_finished_run_leaves_the_window_usable(self):
         job = mock.Mock(run=mock.AsyncMock(return_value=True))
         self.run_job(new=mock.AsyncMock(return_value=job))
         self.assert_status("Finished")
-        self.assertTrue(self.window.inputs.isEnabled())
 
     def test_run_with_failures_is_not_called_lost(self):
         job = mock.Mock(run=mock.AsyncMock(return_value=False))
@@ -51,21 +63,21 @@ class RunTest(WindowTest):
     def test_changing_a_setting_forgets_the_last_outcome(self):
         self.run_job(side_effect=ValueError("no server"))
         self.window.model.model_input.setText("other-model")
-        self.assert_status("Ready")
+        self.assertEqual(self.review.run_status.text(), "Status: Ready")
 
-    def test_settings_are_locked_during_a_run(self):
+    def test_settings_are_out_of_reach_during_a_run(self):
         seen = []
 
         async def prepare(progress_callback, run_dir, resume=None):
-            seen.append(self.window.inputs.isEnabled())
+            seen.append(self.window.screens.currentWidget() is self.screen)
             seen.append(self.window.load_action.isEnabled())
-            seen.append(self.review.run_button.isEnabled())
-            self.window.go_to(0)
-            seen.append(self.window.stack.currentIndex())
+            seen.append(self.window.environment_action.isEnabled())
+            seen.append(self.screen.start_button.isEnabled())
+            seen.append(self.screen.config_button.isEnabled())
             raise ValueError("stop here")
 
         self.run_job(new=prepare)
-        self.assertEqual(seen, [False, False, False, 0])
+        self.assertEqual(seen, [True, False, False, False, True])
 
     def test_stop_abandons_the_run(self):
         cancelled = []
@@ -79,17 +91,16 @@ class RunTest(WindowTest):
 
         async def scenario():
             with mock.patch.object(Bouzyges, "prepare", hang):
-                running = asyncio.create_task(self.review.run())
+                running = asyncio.create_task(self.window.run_new())
                 await asyncio.sleep(0.05)
-                self.assertTrue(self.review.stop_button.isEnabled())
-                self.review.stop_button.click()
+                self.assertTrue(self.screen.stop_button.isEnabled())
+                self.screen.stop_button.click()
                 await asyncio.wait_for(running, 5)
 
         asyncio.run(scenario())
         self.assertEqual(cancelled, [True])
         self.assert_status("Stopped. Results already written are kept")
-        self.assertFalse(self.review.stop_button.isEnabled())
-        self.assertTrue(self.window.inputs.isEnabled())
+        self.assertTrue(self.window.environment_action.isEnabled())
 
     def test_stop_cancels_the_terms_under_way(self):
         started, cancelled = [], []
@@ -116,9 +127,9 @@ class RunTest(WindowTest):
             prepare = mock.AsyncMock(return_value=job)
             with mock.patch.object(Bouzyges, "prepare", prepare):
                 with mock.patch.object(BouzygesWorker, "run", hang):
-                    running = asyncio.create_task(self.review.run())
+                    running = asyncio.create_task(self.window.run_new())
                     await asyncio.sleep(0.05)
-                    self.review.stop_button.click()
+                    self.screen.stop_button.click()
                     await asyncio.wait_for(running, 5)
 
         asyncio.run(scenario())
@@ -137,7 +148,7 @@ class RunTest(WindowTest):
         PARAMS.log.log_to_file = True
         with mock.patch("logging.FileHandler", side_effect=OSError("denied")):
             self.run_job(new=mock.AsyncMock())
-        self.assert_status("Error occurred")
+        self.assert_back_to_review()
 
 
 if __name__ == "__main__":

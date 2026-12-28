@@ -46,10 +46,9 @@ class ResumeScreenTest(WindowTest):
         good, bad, _ = (p.job_id for p in reader.parse())
         history.for_job(good).write("done")
         history.for_job(bad).write("failed", error="no")
-        self.window = BouzygesWindow(loop=None, welcome=True)
+        self.window = BouzygesWindow(loop=mock.Mock(), welcome=True)
         self.addCleanup(self.window.deleteLater)
         self.addCleanup(LOGGER.removeHandler, self.window.log_display)
-        self.review = self.window.review
 
     def pick(self, directory: Path) -> mock.Mock:
         dialog = mock.patch.object(
@@ -58,7 +57,7 @@ class ResumeScreenTest(WindowTest):
             return_value=str(directory),
         )
         with dialog, mock.patch.object(QtWidgets.QMessageBox, "warning") as box:
-            self.window.welcome.resume_button.click()
+            self.window.welcome.open_button.click()
         return box
 
     def test_welcome_leads_to_the_wizard(self):
@@ -121,58 +120,68 @@ class ResumeScreenTest(WindowTest):
 
     def test_start_screen_is_out_of_reach_during_a_run(self):
         self.window.welcome.new_button.click()
-        self.window.running_changed(True)
-        self.review.running = True
-        self.assertFalse(self.window.start_button.isEnabled())
+        screen = self.window.run_screen
+        screen.running = True
         self.window.to_start()
         self.assertIs(self.window.screens.currentWidget(), self.window.wizard)
-        self.review.running = False
-        self.window.running_changed(False)
-        self.assertTrue(self.window.start_button.isEnabled())
 
-    def test_counts_are_shown_and_settings_are_out_of_reach(self):
+    def open_and_resume(self) -> None:
+        self.pick(self.run_dir).assert_not_called()
+        self.window.run_screen.resume_button.click()
+
+    def test_resume_starts_at_once(self):
         os.environ["OPENAI_API_KEY"] = "key"
         self.pick(self.run_dir).assert_not_called()
-        self.assertIn(
-            "1 done, 1 failed, 1 pending", self.review.overview.text()
-        )
-        self.assertEqual(self.review.run_button.text(), "Resume")
-        self.assertTrue(self.review.run_button.isEnabled())
-        self.assertTrue(self.window.outline.isHidden())
-        self.assertTrue(self.window.back_button.isHidden())
-        self.assertFalse(self.window.load_action.isEnabled())
-        self.assertEqual(PARAMS.api.llm_model_id, "recorded-model")
+        screen = self.window.run_screen
+        self.assertIs(self.window.screens.currentWidget(), screen)
+        self.assertTrue(screen.resume_button.isEnabled())
+        self.window.loop.call_soon.assert_not_called()
 
-        self.leave("No").assert_not_called()
+        screen.resume_button.click()
+        self.assertIn("1 done, 1 failed, 1 pending", screen.overview.text())
+        self.window.loop.call_soon.assert_called_once_with(screen.resume_now)
+        self.assertFalse(self.window.load_action.isEnabled())
+        self.assertEqual(screen.config["api"]["llm_model_id"], "recorded-model")
+
+        self.leave_run().assert_not_called()
         self.assertIs(self.window.screens.currentWidget(), self.window.welcome)
         self.assertNotEqual(PARAMS.api.llm_model_id, "recorded-model")
-        self.assertEqual(self.review.run_button.text(), "Run")
+
+    def leave_run(self) -> mock.Mock:
+        with mock.patch.object(QtWidgets.QMessageBox, "question") as question:
+            self.window.run_screen.start_button.click()
+        return question
 
     def test_refused_directory_stays_on_the_welcome_screen(self):
         box = self.pick(self.directory)
         box.assert_called_once()
-        self.assertIn(HISTORY_FILE, box.call_args.args[2])
+        self.assertIn("no run history", box.call_args.args[2])
         self.assertIs(self.window.screens.currentWidget(), self.window.welcome)
 
-    def test_run_of_another_schema_version_is_refused(self):
+    def test_run_of_another_schema_version_can_only_be_reviewed(self):
         history = self.run_dir / HISTORY_FILE
         history.unlink()
-        History(str(history)).write("run", format=0, config={})
-        box = self.pick(self.run_dir)
-        self.assertIn("schema version 0,", box.call_args.args[2])
-        self.assertIs(self.window.screens.currentWidget(), self.window.welcome)
+        old = History(str(history))
+        old.write("run", format=0, config={})
+        old.for_job("job").write("job", term="good")
+        self.pick(self.run_dir).assert_not_called()
+        screen = self.window.run_screen
+        self.assertIs(self.window.screens.currentWidget(), screen)
+        self.assertTrue(screen.resume_button.isHidden())
 
     def test_resume_runs_in_the_same_directory(self):
         os.environ["OPENAI_API_KEY"] = "key"
-        self.pick(self.run_dir)
+        self.open_and_resume()
         job = mock.Mock(run=mock.AsyncMock(return_value=True))
         prepare = mock.AsyncMock(return_value=job)
         with mock.patch.object(Bouzyges, "prepare", prepare):
-            asyncio.run(self.review.run())
+            asyncio.run(self.window.run_screen.run())
         kwargs = prepare.call_args.kwargs
         self.assertEqual(kwargs["run_dir"], str(self.run_dir))
         self.assertEqual(kwargs["resume"].run_dir, str(self.run_dir))
-        self.assertEqual(self.review.run_status.text(), "Status: Finished")
+        self.assertEqual(
+            self.window.run_screen.run_status.text(), "Status: Finished"
+        )
 
     def test_command_line_opens_the_run(self):
         with mock.patch("bouzyges.gui.app.run_gui") as run_gui:
@@ -180,11 +189,12 @@ class ResumeScreenTest(WindowTest):
         kwargs = run_gui.call_args.kwargs
         self.assertEqual(kwargs["resume"].run_dir, str(self.run_dir))
 
-        window = BouzygesWindow(loop=None, resume=load_resume(self.run_dir))
+        window = BouzygesWindow(
+            loop=mock.Mock(), resume=load_resume(self.run_dir)
+        )
         self.addCleanup(window.deleteLater)
         self.addCleanup(LOGGER.removeHandler, window.log_display)
-        self.assertIs(window.screens.currentWidget(), window.wizard)
-        self.assertIs(window.stack.currentWidget().widget(), window.review)
+        self.assertIs(window.screens.currentWidget(), window.run_screen)
 
 
 if __name__ == "__main__":

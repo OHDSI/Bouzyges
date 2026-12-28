@@ -78,7 +78,8 @@ class AdvancedPage(StepPage):
             "",
             self.history,
             "Writes the decisions about every term to history.jsonl in the "
-            "directory of each run.",
+            "directory of each run. Without it there is no live view of the "
+            "terms and graphs, and the run can not be resumed or viewed.",
         )
         self.history_rules = QtWidgets.QCheckBox("Include rule decisions")
         self.add_field(

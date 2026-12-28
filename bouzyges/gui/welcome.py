@@ -1,4 +1,4 @@
-"""The start screen: set up a new run, or resume an earlier one."""
+"""The start screen: set up a new run, or open an earlier one."""
 
 from PyQt6 import QtCore, QtWidgets
 
@@ -34,7 +34,7 @@ class WelcomeScreen(QtWidgets.QScrollArea):
     """Scrolls rather than clips, with a large font or in a small window."""
 
     new_requested = QtCore.pyqtSignal()
-    resume_requested = QtCore.pyqtSignal()
+    open_requested = QtCore.pyqtSignal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -50,20 +50,20 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         )
         self.new_button = new.button
         self.new_button.clicked.connect(lambda: self.new_requested.emit())
-        resume = _Choice(
-            "Resume a run",
-            "Continue a failed or stopped run: pick the directory with its "
+        earlier = _Choice(
+            "Open a run",
+            "Review or resume an earlier run: pick the directory with its "
             "history.jsonl.",
             "Choose directory...",
         )
-        self.resume_button = resume.button
-        self.resume_button.clicked.connect(lambda: self.resume_requested.emit())
+        self.open_button = earlier.button
+        self.open_button.clicked.connect(lambda: self.open_requested.emit())
 
         # Side by side, to leave the height to the ox
         choices = QtWidgets.QHBoxLayout()
         choices.setSpacing(12)
         choices.addWidget(new, 1)
-        choices.addWidget(resume, 1)
+        choices.addWidget(earlier, 1)
 
         column = QtWidgets.QWidget()
         column.setMaximumWidth(self.animation.natural_size().width())

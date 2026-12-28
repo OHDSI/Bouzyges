@@ -1,6 +1,6 @@
 # Graphical interface
 
-Start the program with `uv run bouzyges`, then choose a new run or [resume](resume.md) an earlier one.
+Start the program with `uv run bouzyges`, then choose a new run, or open an earlier one to review or [resume](resume.md) it.
 
 A new run is set up in steps:
 
@@ -10,7 +10,20 @@ A new run is set up in steps:
 4. **Input**: the [file with your terms](input-output.md#input).
 5. **Output**: the [format](input-output.md#output-formats) and the directory for results.
 6. **Advanced**: optional settings and [custom prompts](prompts.md).
-7. **Review and run**: start the run and follow its progress. "Stop" ends it early and keeps the results written so far.
+7. **Review and run**: check the settings and start the run.
+
+## The run screen
+
+"Run" opens a screen of its own. It lists the terms with their status, current step and counts of accepted and rejected concepts. For the selected term, it draws:
+
+- **Hierarchy**: every concept that was considered as an ancestor, and with its state shown by color, as the legend says. Seven or more rejections of one kind under the same concept are collapsed into one box; click it to show them.
+- **Attributes**: the ancestors and attribute values found.
+
+"Stop" ends the run early and keeps the results written so far. "Review configuration" shows the settings of the run, to copy or save them. "Open a run" on the start screen shows an earlier run on the same screen.
+
+The screen is drawn from the [run history](../developer/history.md). With the history turned off, only the progress bar is shown.
+
+## Settings
 
 Use "Test connection" where offered to check a setting before you run.
 
