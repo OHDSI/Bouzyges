@@ -32,6 +32,9 @@ A test prompter that interacts with a human to get answers.
     ):
         while True:
             brain_answer = self.prompt_function("Answer: ").strip()
+            self._record_answer(
+                prompt, brain_answer, record_attempt, cached=False
+            )
             try:
                 answer = self.unwrap_class_answer(
                     brain_answer, options, prompt.escape_hatch
@@ -47,6 +50,9 @@ A test prompter that interacts with a human to get answers.
     ) -> bool:
         while True:
             brain_answer = self.prompt_function("Answer: ").strip()
+            self._record_answer(
+                prompt, brain_answer, record_attempt, cached=False
+            )
             try:
                 answer = self._read_bool_answer(brain_answer)
                 self.cache_remember(prompt, brain_answer, record_attempt)

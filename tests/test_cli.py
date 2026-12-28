@@ -277,11 +277,33 @@ class HeadlessRunTest(CliTestCase):
         self.assertEqual(events[-1]["event"], "done")
         self.assertIn("decision", [e["event"] for e in events])
         self.assertNotIn("from-default-file", "".join(lines))
+        self.assertNotIn("llm_response", [e["event"] for e in events])
 
         # The next run writes to a directory of its own
         self.assertEqual(self.headless().returncode, 0)
         self.assertEqual(len(self.logs()), 2)
         self.assertEqual(len({log.parent for log in self.logs()}), 2)
+
+    def test_llm_detail_of_cached_and_new_answers(self):
+        self.config["api"]["cache_db"] = "cache.db"
+        self.config["history"] = {"llm_detail": True}
+        runs = []
+        for _ in range(2):
+            result = self.headless(OPENAI_API_KEY="key")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            [path] = [
+                p
+                for p in self.directory.glob("*/history.jsonl")
+                if p not in [seen for seen, _ in runs]
+            ]
+            events = map(json.loads, path.read_text().splitlines())
+            runs.append((path, list(events)))
+
+        for (_, events), cached in zip(runs, (False, True)):
+            answers = [e for e in events if e["event"] == "llm_response"]
+            self.assertEqual({e["cached"] for e in answers}, {cached})
+            self.assertTrue(all(e["job"] and e["messages"] for e in answers))
+            self.assertIn("llm_vote", [e["event"] for e in events])
 
     def test_env_file_replaces_the_default_one(self):
         self.write(".env", "OPENAI_API_KEY=from-default-file\n")

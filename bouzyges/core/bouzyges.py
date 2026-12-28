@@ -370,7 +370,11 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
 
         if PARAMS.history.enabled:
             path = os.path.join(self.run_dir, HISTORY_FILE)
-            self.history = History(path, rules=PARAMS.history.rules)
+            self.history = History(
+                path,
+                rules=PARAMS.history.rules,
+                llm_detail=PARAMS.history.llm_detail,
+            )
         # Jobs that have no terminal event yet
         unfinished = set(self.portraits)
 

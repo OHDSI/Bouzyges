@@ -57,6 +57,11 @@ Parameters of the history of each run, `history.jsonl` in its directory.
     """Record the decisions about every term as they are made"""
     rules: bool = True
     """Also record what is decided by rules, without asking the LLM"""
+    llm_detail: bool = False
+    """\
+Also record the messages sent to the LLM, every raw answer, whether it was
+cached and the outcome of the vote. Takes much more space
+"""
 
 
 class APIParameters(ConfigModel):

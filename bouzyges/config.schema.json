@@ -175,6 +175,12 @@
           "description": "Also record what is decided by rules, without asking the LLM",
           "title": "Rules",
           "type": "boolean"
+        },
+        "llm_detail": {
+          "default": false,
+          "description": "Also record the messages sent to the LLM, every raw answer, whether it was\ncached and the outcome of the vote. Takes much more space",
+          "title": "Llm Detail",
+          "type": "boolean"
         }
       },
       "title": "HistoryParameters",

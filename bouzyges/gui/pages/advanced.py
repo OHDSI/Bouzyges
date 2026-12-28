@@ -86,6 +86,12 @@ class AdvancedPage(StepPage):
             self.history_rules,
             "Also records what is decided without asking the model.",
         )
+        self.history_llm = QtWidgets.QCheckBox("Include LLM detail")
+        self.add_field(
+            "",
+            self.history_llm,
+            "Also records the messages and raw answers. Takes much more space.",
+        )
 
         buttons = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(buttons)
@@ -113,6 +119,7 @@ class AdvancedPage(StepPage):
         self.on(self.log_to_file.toggled, self.log_to_file_changed)
         self.on(self.history.toggled, self.history_changed)
         self.on(self.history_rules.toggled, self.history_rules_changed)
+        self.on(self.history_llm.toggled, self.history_llm_changed)
 
     def edit_prompts(self, mode: Mode) -> None:
         if PromptEditor(self, mode).exec():
@@ -136,6 +143,8 @@ class AdvancedPage(StepPage):
         self.history.setChecked(PARAMS.history.enabled)
         self.history_rules.setChecked(PARAMS.history.rules)
         self.history_rules.setEnabled(PARAMS.history.enabled)
+        self.history_llm.setChecked(PARAMS.history.llm_detail)
+        self.history_llm.setEnabled(PARAMS.history.enabled)
 
     def workers_changed(self, value: int) -> None:
         PARAMS.api.max_concurrent_workers = value
@@ -165,9 +174,13 @@ class AdvancedPage(StepPage):
     def history_changed(self, checked: bool) -> None:
         PARAMS.history.enabled = checked
         self.history_rules.setEnabled(checked)
+        self.history_llm.setEnabled(checked)
 
     def history_rules_changed(self, checked: bool) -> None:
         PARAMS.history.rules = checked
+
+    def history_llm_changed(self, checked: bool) -> None:
+        PARAMS.history.llm_detail = checked
 
     def check(self) -> list[Problem]:
         prompts = [

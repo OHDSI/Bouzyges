@@ -13,7 +13,9 @@ from bouzyges.core.bouzyges import Bouzyges
 from bouzyges.core.worker import BouzygesWorker
 from bouzyges.history import HISTORY_FILE, History
 from bouzyges.models import SemanticPortrait, WrappedResult
-from bouzyges.parameters import PARAMS, OutputParameters
+from bouzyges.parameters import PARAMS, APIParameters, OutputParameters
+from bouzyges.prompt import VerbosePromptFormat
+from bouzyges.prompter import HumanPrompter
 from bouzyges.utils.exceptions import OutputError
 from tests.test_worker_attribute_refresh import (
     BASE_ATTR,
@@ -175,6 +177,40 @@ class TestDecisions(HistoryCase):
     async def test_rules_turned_off(self):
         decisions = await self.decisions(rules=False)
         self.assertEqual({d["by"] for d in decisions}, {"llm"})
+
+
+class TestLlmDetail(HistoryCase):
+    def prompter(self) -> HumanPrompter:
+        answers = iter(["no idea", "[AYE]"])
+        return HumanPrompter(
+            APIParameters(cache_db=None),
+            prompt_function=lambda _: next(answers),
+            prompt_format=VerbosePromptFormat(),
+        )
+
+    async def ask(self, **settings) -> list[dict]:
+        history = History(str(self.path), "job", **settings)
+        with history.current():
+            self.assertTrue(
+                await self.prompter().prompt_attr_presence("term", "Site")
+            )
+        return self.events()
+
+    async def test_every_answer_and_the_vote(self):
+        first, second, vote = await self.ask(llm_detail=True)
+        self.assertEqual(
+            [first["response"], second["response"]], ["no idea", "[AYE]"]
+        )
+        self.assertEqual(first["job"], "job")
+        self.assertIn("Site", json.dumps(first["messages"]))
+        self.assertFalse(first["cached"])
+        self.assertEqual(
+            (vote["event"], vote["answer"], vote["votes"]),
+            ("llm_vote", True, {"True": 1}),
+        )
+
+    async def test_off_by_default(self):
+        self.assertEqual(await self.ask(), [])
 
 
 class TestTerminalEvents(HistoryCase):

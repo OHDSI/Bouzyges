@@ -315,6 +315,8 @@ not be checked, if anything.
             )
 
         self.logger.debug(f"Literal response: {response_message}")
+        # Before parsing: an answer that can not be read is recorded too
+        self._record_answer(prompt, response_message, attempt, cached=False)
         try:
             answer = parser(response_message)
             self.cache_remember(prompt, response_message, attempt)

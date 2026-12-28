@@ -5,6 +5,7 @@ from collections.abc import Callable, Collection, Coroutine
 from functools import wraps
 from typing import Any, TypeVar
 
+from bouzyges.history import current_history
 from bouzyges.parameters import APIParameters
 from bouzyges.prompt import Prompt, PromptFormat
 from bouzyges.parameters.defaults import DEFAULT_REPEAT_PROMPTS
@@ -39,6 +40,11 @@ enough correct answers are received.
             answer = await method(self, *args, **kwargs)
             options_count.update([answer])
             if options_count[answer] >= winning_attempts:
+                current_history().detail(
+                    "llm_vote",
+                    answer=answer,
+                    votes={str(k): n for k, n in options_count.items()},
+                )
                 return answer
             attempt += 1
 
@@ -310,14 +316,29 @@ Raise if a run can not get answers. Unlike `ping`, to be awaited before a run.
 Return what could not be checked, if anything.
 """
 
+    @staticmethod
+    def _record_answer(
+        prompt: Prompt, response: str | None, attempt: int, *, cached: bool
+    ) -> None:
+        current_history().detail(
+            "llm_response",
+            messages=prompt.prompt_message,
+            response=response,
+            attempt=attempt,
+            cached=cached,
+        )
+
     def cache_remember(self, prompt: Prompt, answer: str, attempt: int) -> None:
         if self.cache:
             self.cache.remember(self._model_id, prompt, answer, attempt)
 
     def cache_get(self, prompt: Prompt, attempt: int) -> str | None:
-        if self.cache:
-            return self.cache.get(self._model_id, prompt, attempt)
-        return None
+        if not self.cache:
+            return None
+        if answer := self.cache.get(self._model_id, prompt, attempt):
+            # Every answer found is used: record it here, for all questions
+            self._record_answer(prompt, answer, attempt, cached=True)
+        return answer
 
     # Following methods are abstract and represent common queries to the model
     @abstractmethod

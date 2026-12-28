@@ -8,14 +8,19 @@ Every line has an `event` and a `time`, and all but the first a `job`:
 - "job": an input row and its identifier;
 - "decision": a concept or attribute accepted or rejected, `by` the "llm" or a
   "rule", then with its `reason`;
-- "done", "failed" and "stopped": how a term ended.
+- "done", "failed" and "stopped": how a term ended;
+- "llm_response" and "llm_vote", if asked for: the messages of a question with
+  each raw answer to them, and what the answers came to.
 """
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import dataclasses
 import datetime
 import json
+from collections.abc import Iterator
 
 from bouzyges.utils.exceptions import OutputError
 from bouzyges.utils.types import SCTID
@@ -38,6 +43,7 @@ Writes the events of a run, or of one job of it. Writes nothing without a path.
     path: str | None = None
     job: str | None = None
     rules: bool = False
+    llm_detail: bool = False
 
     def for_job(self, job: str) -> History:
         return dataclasses.replace(self, job=job)
@@ -67,3 +73,29 @@ Writes the events of a run, or of one job of it. Writes nothing without a path.
         self.write(
             "decision", by=by, question=question, accepted=accepted, **fields
         )
+
+    def detail(self, event: str, **fields) -> None:
+        """Write an event of the exchange with the LLM, if asked for."""
+        if self.llm_detail:
+            self.write(event, **fields)
+
+    @contextlib.contextmanager
+    def current(self) -> Iterator[None]:
+        """\
+Take the exchanges with the LLM of the running task, and of those it starts.
+"""
+        token = _CURRENT.set(self)
+        try:
+            yield
+        finally:
+            _CURRENT.reset(token)
+
+
+# The prompters are shared by all jobs, and learn whose question it is from here
+_CURRENT: contextvars.ContextVar[History] = contextvars.ContextVar(
+    "history", default=History()
+)
+
+
+def current_history() -> History:
+    return _CURRENT.get()

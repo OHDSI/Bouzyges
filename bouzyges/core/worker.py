@@ -102,7 +102,8 @@ Run the worker thread.
         start_time = datetime.datetime.now()
         self.logger.info(f"Started at: {start_time}")
         try:
-            return await self._run(report_progress)
+            with self.history.current():
+                return await self._run(report_progress)
         except Exception as e:
             self.logger.error(f"An error occurred: {e}", exc_info=e)
             raise
