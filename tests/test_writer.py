@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from frozendict import frozendict
 
@@ -140,6 +141,17 @@ class TestJsonOutput(WriterCase):
         self.assertEqual(
             [i["term"] for i in self.read_json()["items"]], ["second"]
         )
+
+
+class TestAtomicJson(WriterCase):
+    async def test_interrupted_write_keeps_the_previous_results(self):
+        await self.writer("JSON").write_chosen([make_result()], self.snomed)
+        with mock.patch("json.dump", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                await self.writer("JSON").write_chosen(
+                    [make_result()], self.snomed
+                )
+        self.assertEqual(len(self.read_json()["items"]), 1)
 
 
 class TestScgOutput(WriterCase):

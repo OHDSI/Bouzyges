@@ -364,13 +364,16 @@ What the output already holds, if it is to be appended to.
         self.content = content
         self.logger.debug(f"Total content length: {len(content['items'])}")
 
-        with open(self.path, "w") as f:
-            try:
+        # Written aside and swapped in: a crash must not lose what is there
+        temporary = f"{self.path}.tmp"
+        try:
+            with open(temporary, "w") as f:
                 json.dump(self.content, f, indent=2)
-            except Exception as e:
-                self.logger.error(
-                    f"Could not write to {self.path}: {e}", exc_info=e
-                )
-                raise
+            os.replace(temporary, self.path)
+        except Exception as e:
+            self.logger.error(
+                f"Could not write to {self.path}: {e}", exc_info=e
+            )
+            raise
 
         self.logger.info(f"Written to {self.path}")
