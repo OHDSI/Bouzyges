@@ -39,6 +39,14 @@ class OutputError(BouzygesError):
     """Raised when the results can not be written: the run can not go on."""
 
 
+class SystemOneError(BouzygesError):
+    """Raised when the System One model gives no answer."""
+
+
+class SystemOneUnavailableError(SystemOneError):
+    """Raised when System One can not be used: the run can not go on."""
+
+
 class EditorialGuideError(BouzygesError):
     """Raised when the SNOMED CT Editorial Guide can not be obtained."""
 

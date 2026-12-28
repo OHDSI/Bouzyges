@@ -398,6 +398,78 @@
       "title": "PromptParameters",
       "type": "object"
     },
+    "SystemOneParameters": {
+      "additionalProperties": false,
+      "description": "A System One decision model that answers the questions first, to spend less on\nthe LLM: only the answers it is not sure of are asked of the LLM. Its API key is\nread from `S1_API_KEY`. The default thresholds are guesses, not tuned on data.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Ask the System One model first. The run stops if it can not be reached",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "URL that questions are posted to, e.g.\n\"https://openrouter.ai/api/v1/systemone\". If unset, it is read from\n`S1_ENDPOINT`, else the TypeSafe API is used",
+          "title": "Endpoint"
+        },
+        "model": {
+          "default": "jev-latest",
+          "description": "Model to ask, e.g. \"typesafe/jev-1.14\" on OpenRouter",
+          "title": "Model",
+          "type": "string"
+        },
+        "request_timeout": {
+          "default": 30,
+          "description": "Seconds to wait for a single request",
+          "exclusiveMinimum": 0,
+          "title": "Request Timeout",
+          "type": "number"
+        },
+        "noul_reject": {
+          "default": 0.2,
+          "description": "A yes-or-no question is answered \"no\" at this probability of \"yes\" or less",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Noul Reject",
+          "type": "number"
+        },
+        "noul_accept": {
+          "default": 0.8,
+          "description": "A yes-or-no question is answered \"yes\" at this probability or more. Between\n`noul_reject` and this it goes to the LLM",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Noul Accept",
+          "type": "number"
+        },
+        "choice_band": {
+          "default": 0.2,
+          "description": "A choice goes to the LLM if another option is within this much probability of\nthe leading one. The LLM is offered only the options within it, except for the\nstarting concept of a term, where it is offered all",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Choice Band",
+          "type": "number"
+        },
+        "choice_min_probability": {
+          "default": 0.6,
+          "description": "A choice whose leading option is less probable goes to the LLM too",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Choice Min Probability",
+          "type": "number"
+        }
+      },
+      "title": "SystemOneParameters",
+      "type": "object"
+    },
     "WordParameters": {
       "additionalProperties": false,
       "description": "The words that answers are recognised by, and the texts that offer an escape\nfrom a choice. Null is the default.",
@@ -478,6 +550,10 @@
     "api": {
       "$ref": "#/$defs/APIParameters",
       "description": "SNOMED server, LLM and prompt cache"
+    },
+    "s1": {
+      "$ref": "#/$defs/SystemOneParameters",
+      "description": "System One decision model, asked before the LLM"
     },
     "log": {
       "$ref": "#/$defs/LoggingParameters",

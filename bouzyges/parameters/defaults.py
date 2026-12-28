@@ -15,6 +15,16 @@ DEFAULT_REPEAT_PROMPTS: int = 3
 ### Default LLM request timeout, in seconds
 DEFAULT_REQUEST_TIMEOUT: float = 15
 
+### System One, the decision model that can answer before the LLM
+DEFAULT_S1_ENDPOINT: Url = Url("https://api.typesafe.ai/v1/systemone")
+DEFAULT_S1_MODEL = "jev-latest"
+DEFAULT_S1_REQUEST_TIMEOUT: float = 30
+# Guesses, not tuned on data
+DEFAULT_S1_NOUL_REJECT = 0.2
+DEFAULT_S1_NOUL_ACCEPT = 0.8
+DEFAULT_S1_CHOICE_BAND = 0.2
+DEFAULT_S1_CHOICE_MIN_PROBABILITY = 0.6
+
 ### GitHub repository of the SNOMED CT Editorial Guide
 DEFAULT_GUIDE_REPOSITORY = "SNOMED-Documents/snomed-editorial-guide"
 

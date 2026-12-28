@@ -13,6 +13,12 @@ from bouzyges.parameters.defaults import (
     DEFAULT_GUIDE_REPOSITORY,
     DEFAULT_MODEL,
     DEFAULT_REQUEST_TIMEOUT,
+    DEFAULT_S1_CHOICE_BAND,
+    DEFAULT_S1_CHOICE_MIN_PROBABILITY,
+    DEFAULT_S1_MODEL,
+    DEFAULT_S1_NOUL_ACCEPT,
+    DEFAULT_S1_NOUL_REJECT,
+    DEFAULT_S1_REQUEST_TIMEOUT,
     DEFAULT_SNOMED_URLS,
 )
 from bouzyges.utils.logger import LOGGER
@@ -202,6 +208,54 @@ text of the guide has no licence, so keep it out of version control
         return self
 
 
+class SystemOneParameters(ConfigModel):
+    """\
+A System One decision model that answers the questions first, to spend less on
+the LLM: only the answers it is not sure of are asked of the LLM. Its API key is
+read from `S1_API_KEY`. The default thresholds are guesses, not tuned on data.
+"""
+
+    enabled: bool = False
+    """\
+Ask the System One model first. The run stops if it can not be reached
+"""
+    endpoint: Url | None = None
+    """\
+URL that questions are posted to, e.g.
+"https://openrouter.ai/api/v1/systemone". If unset, it is read from
+`S1_ENDPOINT`, else the TypeSafe API is used
+"""
+    model: str = DEFAULT_S1_MODEL
+    """Model to ask, e.g. "typesafe/jev-1.14" on OpenRouter"""
+    request_timeout: float = pydantic.Field(DEFAULT_S1_REQUEST_TIMEOUT, gt=0)
+    """Seconds to wait for a single request"""
+    noul_reject: float = pydantic.Field(DEFAULT_S1_NOUL_REJECT, ge=0, le=1)
+    """\
+A yes-or-no question is answered "no" at this probability of "yes" or less
+"""
+    noul_accept: float = pydantic.Field(DEFAULT_S1_NOUL_ACCEPT, ge=0, le=1)
+    """\
+A yes-or-no question is answered "yes" at this probability or more. Between
+`noul_reject` and this it goes to the LLM
+"""
+    choice_band: float = pydantic.Field(DEFAULT_S1_CHOICE_BAND, ge=0, le=1)
+    """\
+A choice goes to the LLM if another option is within this much probability of
+the leading one. The LLM is offered only the options within it, except for the
+starting concept of a term, where it is offered all
+"""
+    choice_min_probability: float = pydantic.Field(
+        DEFAULT_S1_CHOICE_MIN_PROBABILITY, ge=0, le=1
+    )
+    """A choice whose leading option is less probable goes to the LLM too"""
+
+    @pydantic.model_validator(mode="after")
+    def thresholds_in_order(self):
+        if self.noul_reject > self.noul_accept:
+            raise ValueError("noul_reject must not exceed noul_accept")
+        return self
+
+
 class _CustomText(ConfigModel):
     """Settings that are only written out where they were changed."""
 
@@ -277,6 +331,8 @@ Parameters that reflect the environment variables.
     AZURE_API_KEY: str | None = None
     AZURE_API_ENDPOINT: str | None = None
     OPENAI_BASE_URL: str | None = None
+    S1_API_KEY: str | None = None
+    S1_ENDPOINT: str | None = None
 
     def fill_from_env(self) -> None:
         """\
@@ -373,6 +429,10 @@ Parameters for the run of the program.
 
     api: APIParameters = pydantic.Field(default_factory=APIParameters)
     """SNOMED server, LLM and prompt cache"""
+    s1: SystemOneParameters = pydantic.Field(
+        default_factory=SystemOneParameters
+    )
+    """System One decision model, asked before the LLM"""
     env: SkipJsonSchema[EnvironmentParameters] = pydantic.Field(
         exclude=True, default_factory=EnvironmentParameters
     )
