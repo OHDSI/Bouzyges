@@ -1,0 +1,58 @@
+# Getting started
+
+## Installation
+
+Bouzyges requires Python 3.14 or later. With [uv](https://docs.astral.sh/uv/):
+
+```bash
+git clone https://github.com/OHDSI/Bouzyges.git
+cd Bouzyges
+uv sync
+uv run bouzyges
+```
+
+With pip, run it from the clone as `python -m bouzyges`:
+
+```bash
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python -m bouzyges
+```
+
+### Installing without Qt
+
+The graphical interface needs PyQt6 and qasync, which are in the `gui` extra. In a clone, `uv sync` installs them by default, through the dependency group of the same name. For headless runs only, leave the group out:
+
+```bash
+uv sync --no-group gui
+export UV_NO_GROUP=gui  # or `uv run` installs the group again
+uv run bouzyges --headless --config run.yaml
+```
+
+Installing the package itself takes Qt only if asked for:
+
+```bash
+pip install .              # headless only
+pip install ".[gui]"       # with the graphical interface
+uv tool install ".[gui]"   # the same, as a uv tool
+```
+
+`requirements.txt` includes Qt.
+
+## First run
+
+You need two things before a run:
+
+1. [SNOMED CT](guide/snomed.md), from a terminology server or an RF2 release.
+2. A [language model](guide/language-models.md) and its API key.
+
+Then start the program and follow the [steps of the window](guide/gui.md):
+
+```bash
+uv run bouzyges
+```
+
+For a first try, use a small input file: a run can consume many tokens.
+
+To run without a window, see [Headless runs](developer/headless.md).

@@ -7,7 +7,7 @@
       "properties": {
         "prompter": {
           "default": "openai",
-          "description": "LLM interface to use",
+          "description": "LLM interface to use: \"openai\" for the OpenAI API and servers compatible with\nit, \"azure\" for Azure OpenAI",
           "enum": [
             "human",
             "openai",
@@ -27,7 +27,7 @@
             }
           ],
           "default": null,
-          "description": "Times to ask each question, null for the default of 3",
+          "description": "Size of the vote on each answer, null for the default of 3. A question is\nasked until one answer has been given by half of this number, rounded up, so a\nhigher number costs more tokens",
           "title": "Repeat Prompts"
         },
         "snomed_url": {
@@ -48,7 +48,7 @@
         },
         "snomed_api_schema": {
           "default": "snowstorm",
-          "description": "Kind of the SNOMED backend",
+          "description": "Kind of the SNOMED backend: a Snowstorm server, a Hermes server, or \"rf2\" to read\nrelease files without a server, which needs the \"rf2\" extra",
           "enum": [
             "snowstorm",
             "hermes",
@@ -99,12 +99,12 @@
             }
           ],
           "default": "prompt_cache.db",
-          "description": "SQLite file that caches LLM answers, null to disable",
+          "description": "SQLite file that caches LLM answers, null to disable. The same prompt to the\nsame model with the same API options is answered from it, across runs",
           "title": "Cache Db"
         },
         "max_concurrent_workers": {
           "default": 8,
-          "description": "Number of terms processed at the same time",
+          "description": "Number of terms processed at the same time. Lower it if the LLM API throttles\nrequests or a local server can not keep up",
           "minimum": 1,
           "title": "Max Concurrent Workers",
           "type": "integer"
@@ -118,19 +118,19 @@
         },
         "hermes_upstream_only": {
           "default": false,
-          "description": "NOTE: Hidden from the GUI: build attribute suggestions from routes of\nupstream Hermes only, assuming `/mrcm-domain-attributes` not YET exists",
+          "description": "For development, not shown in the window: with \"hermes\", build attribute\nsuggestions from the routes of upstream Hermes only, without\n`/mrcm-domain-attributes`",
           "title": "Hermes Upstream Only",
           "type": "boolean"
         },
         "editorial_guide": {
           "default": true,
-          "description": "Give the LLM the Editorial Guide definition of the attribute asked about",
+          "description": "Give the LLM the SNOMED CT Editorial Guide definition of the attribute asked\nabout. The guide is downloaded from GitHub",
           "title": "Editorial Guide",
           "type": "boolean"
         },
         "editorial_guide_repo": {
           "default": "SNOMED-Documents/snomed-editorial-guide",
-          "description": "GitHub repository of the guide, as owner/name, e.g. a fork",
+          "description": "GitHub repository of the guide, as owner/name, e.g. a fork. Editions of a\nrepository other than the official one are kept in a subdirectory of their own",
           "title": "Editorial Guide Repo",
           "type": "string"
         },
@@ -149,7 +149,7 @@
         },
         "editorial_guide_compress": {
           "default": false,
-          "description": "Have the LLM distil the definition from the whole section of the guide",
+          "description": "Have the LLM distil each definition from the whole section of the guide, instead\nof taking its first sentence. Answers are kept in the prompt cache; without one\nit is done again every run",
           "title": "Editorial Guide Compress",
           "type": "boolean"
         },
@@ -163,7 +163,7 @@
             }
           ],
           "default": null,
-          "description": "Directory for downloaded guide editions, if not the default one",
+          "description": "Directory for downloaded guide editions, \"editorial_guide_cache\" if null. The\ntext of the guide has no licence, so keep it out of version control",
           "title": "Editorial Guide Dir"
         }
       },
@@ -225,7 +225,7 @@
         },
         "quoting": {
           "default": 0,
-          "description": "CSV quoting: 0 minimal, 1 all, 2 non-numeric, 3 none",
+          "description": "CSV quoting when writing: 0 minimal, 1 all, 2 non-numeric, 3 none. Not used to\nread the input",
           "enum": [
             0,
             1,
@@ -294,7 +294,7 @@
         },
         "quoting": {
           "default": 0,
-          "description": "CSV quoting: 0 minimal, 1 all, 2 non-numeric, 3 none",
+          "description": "CSV quoting when writing: 0 minimal, 1 all, 2 non-numeric, 3 none. Not used to\nread the input",
           "enum": [
             0,
             1,
@@ -310,7 +310,7 @@
     },
     "PromptParameters": {
       "additionalProperties": false,
-      "description": "Prompts of the \"openai\" and \"azure\" prompters that replace the default ones,\neach a list of chat messages as the OpenAI API takes them. A message with\n`only_if_filled: true` is sent only when every placeholder of it has a value.\nNull is the default.\nThe \"human\" prompter ignores them.",
+      "description": "Prompts of the \"openai\" and \"azure\" prompters that replace the default ones,\neach a list of chat messages as the OpenAI API takes them. A message with\n`only_if_filled: true` is sent only when every placeholder of it has a value.\nNull is the default.",
       "properties": {
         "supertype": {
           "anyOf": [
@@ -501,7 +501,7 @@
     },
     "format": {
       "default": "JSON",
-      "description": "Output format",
+      "description": "Output format: \"JSON\" (recommended), \"SCG\" for a table of SNOMED CT\nCompositional Grammar expressions, or \"CRS\" for a table in the layout of the\nOMOP Concept Relationship Stage",
       "enum": [
         "SCG",
         "CRS",
@@ -511,7 +511,7 @@
       "type": "string"
     },
     "out_dir": {
-      "description": "Where each run makes a directory of its own for what it writes, by default the\ncurrent working directory",
+      "description": "Where each run makes a directory of its own for what it writes, by default the\ncurrent working directory. It has to exist",
       "title": "Out Dir",
       "type": "string"
     }

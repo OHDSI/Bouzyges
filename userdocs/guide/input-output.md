@@ -1,0 +1,59 @@
+# Input and output
+
+## Input
+
+The input is a CSV file with at least these columns:
+
+| Column | Content |
+| --- | --- |
+| `vocab` | Vocabulary or code system of the source term |
+| `code` | Unique code of the source term |
+| `term` | The term to analyze |
+
+Values of any other column are given to the model as context for the term.
+
+```text
+"code"	"term"	"vocab"
+"1F66.1"	"Mansonelliasis"	"ICD-11"
+"DD50.1"	"Pelvic hernia"	"ICD-11"
+```
+
+The separator is a tab by default. The separator and the quote character are settings of [`read`](../developer/configuration.md#read).
+
+Each distinct row, by `vocab`, `code`, `term` and the other columns, is processed on its own, even if rows share a term. Exact duplicates are processed once, with a warning.
+
+## Run directory
+
+Each run makes a directory of its own in `out_dir`, named like `brave-otter-20261227`, with the results and the failed terms. The log and the [run history](../developer/history.md) go there too, unless turned off. The window and headless runs do the same.
+
+`out_dir` has to exist. The output file name is a name, not a path.
+
+## Output formats
+
+The `format` setting takes `JSON` (recommended), `SCG` (SNOMED CT Compositional Grammar) or `CRS` (Concept Relationship Stage).
+
+### JSON
+
+An object with a list of `items`, one for each term:
+
+| Field | Content |
+| --- | --- |
+| `term` | The source term |
+| `attributes` | Pairs of `attribute` and `value`, each with `id` and `pt` |
+| `proximal_ancestors` | Supertypes, each with `conceptId` and `pt` |
+| `scg` | The SNOMED CT compositional grammar expression |
+| `metadata` | `vocab` and `code` of the input row |
+
+A `failed` list is added if a term [fails](errors.md#some-terms-fail). The CSV options of `write` have no effect on JSON.
+
+### SNOMED CT Compositional Grammar (`SCG`)
+
+A table with `term`, a column for each attribute, `scg`, `ancestors_json` and `ancestors_scg`. Expressions are not normalized or verified, and grouping rules are not applied.
+
+### Concept Relationship Stage (`CRS`)
+
+A table in the layout of the OMOP `concept_relationship_stage` table, one `Is a` row for each supertype: `concept_code_1`, `vocabulary_id_1`, `concept_code_2`, `vocabulary_id_2`, `relationship_id`, `valid_start_date`, `valid_end_date` and `invalid_reason`.
+
+!!! warning
+
+    The Concept Relationship Stage output is naive. It does not consider the standard status of concepts, version differences or duplicate codes. Post-processing is required.

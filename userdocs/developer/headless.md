@@ -1,0 +1,52 @@
+# Headless runs
+
+A headless run needs no window and no Qt, so it suits servers, schedulers and scripts. See [Installing without Qt](../getting-started.md#installing-without-qt).
+
+## A first headless run
+
+```bash
+uv run bouzyges --print-config > run.yaml   # every setting, with its default
+# edit run.yaml: SNOMED source, model, input file, out_dir
+uv run bouzyges --headless --config run.yaml
+```
+
+## Secrets and endpoints
+
+API keys are not part of the config file. Put them in the environment or a [`.env` file](../guide/language-models.md#api-keys-and-the-env-file).
+
+Put sensitive endpoints there too, as `AZURE_API_ENDPOINT` or `OPENAI_BASE_URL`, and leave `azure_endpoint` and `openai_endpoint` unset. A config file is easily shared or committed.
+
+## Command line
+
+```bash
+uv run bouzyges                                # the GUI
+uv run bouzyges --resume RUN_DIR               # the GUI, to continue a run
+uv run bouzyges --config run.yaml              # the GUI, filled in from a file
+uv run bouzyges --headless --config run.yaml   # run the job and exit
+uv run bouzyges --headless --resume RUN_DIR    # continue an earlier run
+uv run bouzyges --print-config > run.yaml      # a config with every default
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--headless` | Run the job of `--config` or `--resume` without a window, and exit |
+| `--config PATH` | YAML config file. Without `--headless` it fills in the window |
+| `--resume DIR` | Continue the run in a run directory, with the settings it had. Not with `--config` |
+| `--env PATH` | File with secrets to load instead of `./.env` |
+| `--print-config` | Print a config file with every setting at its default, and exit |
+
+## Exit codes
+
+`--headless` needs `--config` or `--resume`. It logs its progress, imports no Qt, and exits with:
+
+- `0` if the run succeeded;
+- `1` if preparing or running the job failed, including a run that finished with failed terms;
+- `2` if the command line, the `--env` file or the config file is wrong, or the directory can not be resumed.
+
+Two mistakes are found only when the run is prepared, and exit with `1`: invalid custom [prompts](../guide/prompts.md), and resuming against a server with another SNOMED CT release than the run used.
+
+## In scripts and schedulers
+
+- Bouzyges has no time limit for a whole run. If you need one, set it in your scheduler.
+- When a job fails or is killed, [resume](../guide/resume.md) it to keep the work already done.
+- To monitor a job, follow `history.jsonl` in its [run directory](../guide/input-output.md#run-directory). It grows while the run goes on.

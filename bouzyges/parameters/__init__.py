@@ -85,9 +85,16 @@ from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
 """
 
     prompter: PrompterOption = "openai"
-    """LLM interface to use"""
+    """\
+LLM interface to use: "openai" for the OpenAI API and servers compatible with
+it, "azure" for Azure OpenAI
+"""
     repeat_prompts: int | None = pydantic.Field(None, ge=1)
-    """Times to ask each question, null for the default of 3"""
+    """\
+Size of the vote on each answer, null for the default of 3. A question is
+asked until one answer has been given by half of this number, rounded up, so a
+higher number costs more tokens
+"""
     snomed_url: Url = DEFAULT_SNOMED_URLS["snowstorm"]
     """\
 URL of the SNOMED server, or the RF2 Snapshot directory for "rf2". If omitted,
@@ -103,7 +110,10 @@ default. Any active concept will do. The model picks one for each term, and can
 not refuse all; a single one is used without asking
 """
     snomed_api_schema: SnomedSchemaOption = "snowstorm"
-    """Kind of the SNOMED backend"""
+    """\
+Kind of the SNOMED backend: a Snowstorm server, a Hermes server, or "rf2" to read
+release files without a server, which needs the "rf2" extra
+"""
     llm_model_id: str = DEFAULT_MODEL
     """\
 Model to ask. For Azure, the name of your deployment, not of the model
@@ -119,9 +129,15 @@ Azure OpenAI resource for the "azure" prompter. If unset, it is read from
 `AZURE_API_ENDPOINT`
 """
     cache_db: str | None = "prompt_cache.db"
-    """SQLite file that caches LLM answers, null to disable"""
+    """\
+SQLite file that caches LLM answers, null to disable. The same prompt to the
+same model with the same API options is answered from it, across runs
+"""
     max_concurrent_workers: int = pydantic.Field(8, ge=1)
-    """Number of terms processed at the same time"""
+    """\
+Number of terms processed at the same time. Lower it if the LLM API throttles
+requests or a local server can not keep up
+"""
     request_timeout: float = pydantic.Field(DEFAULT_REQUEST_TIMEOUT, ge=0)
     """\
 Seconds to wait for a single LLM completion, 0 to wait indefinitely. Doubled
@@ -129,19 +145,33 @@ for every answer that does not come in time
 """
     hermes_upstream_only: bool = False
     """\
-NOTE: Hidden from the GUI: build attribute suggestions from routes of
-upstream Hermes only, assuming `/mrcm-domain-attributes` not YET exists
+For development, not shown in the window: with "hermes", build attribute
+suggestions from the routes of upstream Hermes only, without
+`/mrcm-domain-attributes`
 """
     editorial_guide: bool = True
-    """Give the LLM the Editorial Guide definition of the attribute asked about"""
+    """\
+Give the LLM the SNOMED CT Editorial Guide definition of the attribute asked
+about. The guide is downloaded from GitHub
+"""
     editorial_guide_repo: str = DEFAULT_GUIDE_REPOSITORY
-    """GitHub repository of the guide, as owner/name, e.g. a fork"""
+    """\
+GitHub repository of the guide, as owner/name, e.g. a fork. Editions of a
+repository other than the official one are kept in a subdirectory of their own
+"""
     editorial_guide_tag: str | None = None
     """Guide tag to use instead of the one matching the SNOMED release"""
     editorial_guide_compress: bool = False
-    """Have the LLM distil the definition from the whole section of the guide"""
+    """\
+Have the LLM distil each definition from the whole section of the guide, instead
+of taking its first sentence. Answers are kept in the prompt cache; without one
+it is done again every run
+"""
     editorial_guide_dir: str | None = None
-    """Directory for downloaded guide editions, if not the default one"""
+    """\
+Directory for downloaded guide editions, "editorial_guide_cache" if null. The
+text of the guide has no licence, so keep it out of version control
+"""
 
     @pydantic.model_validator(mode="before")
     @classmethod
@@ -210,7 +240,6 @@ Prompts of the "openai" and "azure" prompters that replace the default ones,
 each a list of chat messages as the OpenAI API takes them. A message with
 `only_if_filled: true` is sent only when every placeholder of it has a value.
 Null is the default.
-The "human" prompter ignores them.
 """
 
     supertype: list[Any] | None = None
@@ -271,7 +300,10 @@ Parameters for reading and writing CSV file data.
     quotechar: str = '"'
     """CSV quote character"""
     quoting: Literal[0, 1, 2, 3] = 0
-    """CSV quoting: 0 minimal, 1 all, 2 non-numeric, 3 none"""
+    """\
+CSV quoting when writing: 0 minimal, 1 all, 2 non-numeric, 3 none. Not used to
+read the input
+"""
 
 
 class InputParameters(IOParameters):
@@ -357,11 +389,15 @@ Parameters for the run of the program.
     write: OutputParameters = pydantic.Field(default_factory=OutputParameters)
     """Output"""
     format: OutFormat = "JSON"
-    """Output format"""
+    """\
+Output format: "JSON" (recommended), "SCG" for a table of SNOMED CT
+Compositional Grammar expressions, or "CRS" for a table in the layout of the
+OMOP Concept Relationship Stage
+"""
     out_dir: str = pydantic.Field(default_factory=os.getcwd)
     """\
 Where each run makes a directory of its own for what it writes, by default the
-current working directory
+current working directory. It has to exist
 """
 
     @pydantic.model_validator(mode="before")

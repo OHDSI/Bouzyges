@@ -420,6 +420,13 @@ run can be resumed: then only the last step is shown.
 
         view_menu.addAction(self.log_action)
 
+        action(
+            help_menu,
+            "help-contents",
+            "User guide",
+            self.open_guide,
+            keys.HelpContents,
+        )
         action(help_menu, "help-about", "About", self.about)
         action(help_menu, "help-about", "License", self.license)
         action(
@@ -427,7 +434,6 @@ run can be resumed: then only the last step is shown.
             "help-report-bug",
             "Report an issue or get help",
             self.report_issue,
-            keys.HelpContents,
         )
 
     def about(self):
@@ -438,6 +444,9 @@ run can be resumed: then only the last step is shown.
             "All information is available at the project's GitHub page."
         )
         QtWidgets.QMessageBox.about(self, "About Bouzyges", label)
+
+    def open_guide(self):
+        webbrowser.open("https://ohdsi.github.io/Bouzyges/guide/gui/")
 
     def report_issue(self):
         webbrowser.open("https://github.com/OHDSI/Bouzyges")
