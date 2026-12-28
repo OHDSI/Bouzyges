@@ -10,6 +10,8 @@ Every line has an `event` and a `time`, and all but "run" a `job`:
 - "decision": a concept or attribute accepted or rejected, `by` the "llm" or a
   "rule", then with its `reason`. A resumed run marks as `replayed` the answers
   it took from the earlier ones;
+- "candidates": children of the anchors that are about to be judged;
+- "asking": a question that is with the LLM, not yet answered;
 - "done", "failed" and "stopped": how a term ended;
 - "llm_response" and "llm_vote", if asked for: the messages of a question with
   each raw answer to them, and what the answers came to.

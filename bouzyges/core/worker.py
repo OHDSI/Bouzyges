@@ -253,6 +253,7 @@ Initialize supertypes for all terms to start building portraits.
                 if sctid == recorded["concept"]["id"]
             )
         else:
+            self.history.write("asking", question="supertype")
             supertype_term = await self.prompter.prompt_supertype(
                 self.source_term,
                 supertypes_decode,
@@ -324,6 +325,12 @@ whose range changed with the current anchors.
                 attribute=attribute.sctid,
                 parents=self.portrait.ancestor_anchors,
             )
+            if not recorded:
+                self.history.write(
+                    "asking",
+                    question="attribute",
+                    attribute=concept_ref(attribute.sctid, attribute.pt),
+                )
             accept: bool = (
                 recorded["accepted"]
                 if recorded
@@ -442,6 +449,11 @@ ones. Return True if the chosen attribute values changed.
                     else NULL_ANSWER
                 )
             else:
+                self.history.write(
+                    "asking",
+                    question="value",
+                    attribute=self.__attribute_ref(attribute),
+                )
                 value_term = await self.prompter.prompt_attr_value(
                     self.source_term,
                     self.portrait.relevant_constraints[attribute].pt,
@@ -542,6 +554,11 @@ Limited to the `only` attributes if given.
                         else NULL_ANSWER
                     )
                 else:
+                    self.history.write(
+                        "asking",
+                        question="value",
+                        attribute=self.__attribute_ref(attribute),
+                    )
                     value_term = await self.prompter.prompt_attr_value(
                         self.source_term,
                         attribute=self.portrait.relevant_constraints[
@@ -621,15 +638,18 @@ otherwise.
         )
 
         pruned = all_children - remaining - self.portrait.rejected_supertypes
-        for sctid in sorted(pruned):
-            self.history.decision(
-                "rule",
-                "supertype",
-                False,
-                reason="descendant_of_rejected",
-                concept={"id": sctid},
-                parents=sorted(parents[sctid]),
-            )
+        if self.history.path and self.history.rules and pruned:
+            # Only the history needs their names
+            names = await self.snomed.get_concepts(pruned)
+            for sctid in sorted(pruned):
+                self.history.decision(
+                    "rule",
+                    "supertype",
+                    False,
+                    reason="descendant_of_rejected",
+                    concept=concept_ref(sctid, names[sctid].pt),
+                    parents=sorted(parents[sctid]),
+                )
 
         # Save the rejected children as rejected supertypes
         self.portrait.rejected_supertypes.update(all_children - remaining)
@@ -639,6 +659,16 @@ otherwise.
         )
 
         self.logger.debug(f"Filtered to {len(good_children)}")
+
+        if good_children:
+            self.history.write(
+                "candidates",
+                concepts=[
+                    concept_ref(child.sctid, child.pt)
+                    | {"parents": sorted(parents[child.sctid])}
+                    for child in good_children.values()
+                ],
+            )
 
         # Iterate over descendants and ask LLM/SNOMED server if to include them
         # to the new anchors
@@ -679,6 +709,13 @@ otherwise.
                     concept=child.sctid,
                     parents=parents[child.sctid],
                 )
+                if not recorded:
+                    self.history.write(
+                        "asking",
+                        question="supertype",
+                        concept=concept_ref(child.sctid, child.pt),
+                        parents=sorted(parents[child.sctid]),
+                    )
                 accepted = (
                     recorded["accepted"]
                     if recorded
