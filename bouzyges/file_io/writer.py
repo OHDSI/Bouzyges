@@ -11,7 +11,7 @@ from typing import (
 )
 
 import pandas as pd
-from bouzyges.models import FailedTerm, WrappedResult
+from bouzyges.models import FailedTerm, SemanticPortrait, WrappedResult
 from bouzyges.parameters import IOParameters
 from bouzyges.snomed import SnomedAPI
 from bouzyges.utils.constants import CSV_SEPARATORS
@@ -104,6 +104,54 @@ Record the terms that have no result, appending like results are.
         # Errors may hold separators, whatever the quoting
         self._write_csv(self.failures_path, escapechar="\\")
 
+    def remove_failure(self, portrait: SemanticPortrait) -> None:
+        """\
+Drop the oldest record of `portrait` as a failed term, before the outcome of
+another attempt takes its place.
+"""
+        if self.format == "JSON":
+            content = self._read_json()
+            failed = content.get("failed", [])
+            row = {
+                "term": portrait.source_term,
+                "metadata": dict(portrait.metadata),
+            }
+            for index, entry in enumerate(failed):
+                if {k: entry[k] for k in row} == row:
+                    del failed[index]
+                    if not failed:
+                        del content["failed"]
+                    self._save_json(content)
+                    return
+            return
+
+        path = self.failures_path
+        if not os.path.exists(path):
+            return
+        options = self._csv_options(escapechar="\\")
+        rows = pd.read_csv(path, dtype=str, keep_default_na=False, **options)
+        matches = rows.index[
+            (rows["vocab"] == str(portrait.metadata.get("vocab", "")))
+            & (rows["code"] == str(portrait.metadata.get("code", "")))
+            & (rows["term"] == portrait.source_term)
+        ]
+        if matches.empty:
+            return
+        rows = rows.drop(matches[0])
+        if rows.empty:
+            os.remove(path)
+            return
+        rows.to_csv(f"{path}.tmp", index=False, **options)
+        os.replace(f"{path}.tmp", path)
+
+    def _csv_options(self, escapechar: str | None) -> dict:
+        return {
+            "sep": CSV_SEPARATORS[self.write_parameters.sep],
+            "quotechar": self.write_parameters.quotechar,
+            "quoting": self.write_parameters.quoting,
+            "escapechar": escapechar,
+        }
+
     def _write_csv(
         self, path: str | None = None, escapechar: str | None = None
     ) -> None:
@@ -123,12 +171,7 @@ Record the terms that have no result, appending like results are.
             return
 
         self.logger.info(f"Writing to {path}")
-        options = {
-            "sep": CSV_SEPARATORS[self.write_parameters.sep],
-            "quotechar": self.write_parameters.quotechar,
-            "quoting": self.write_parameters.quoting,
-            "escapechar": escapechar,
-        }
+        options = self._csv_options(escapechar)
 
         # Header only when the file is new or empty, decided at write time
         header = not (

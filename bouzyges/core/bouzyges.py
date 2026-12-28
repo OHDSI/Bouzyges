@@ -12,9 +12,12 @@ from bouzyges.parameters import PARAMS
 from bouzyges.history import (
     HISTORY_FILE,
     HISTORY_FORMAT,
+    Answers,
     History,
     concept_ref,
+    end_last_line,
 )
+from bouzyges.resume import Resume
 
 from bouzyges.utils.logger import LOGGER
 from .worker import BouzygesWorker
@@ -122,9 +125,12 @@ Main logic host for the Bouzyges system.
         guide: EditorialGuide | None = None,
         *,
         run_dir: str,
+        resume: Resume | None = None,
     ):
         self.run_dir = run_dir
         self.history = History()
+        self.resume = resume
+        self.answers: dict[str, Answers] = resume.answers if resume else {}
         self.guide = guide
         self.snomed = snomed
         self.prompter = prompter
@@ -275,7 +281,9 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         ready_callback()
 
     @classmethod
-    async def prepare(cls, progress_callback, run_dir: str) -> Self:
+    async def prepare(
+        cls, progress_callback, run_dir: str, resume: Resume | None = None
+    ) -> Self:
         logger = LOGGER.getChild(cls.__name__)
         if problems := prompt_problems(PARAMS.prompts):
             raise BouzygesError(f"Invalid prompts. {' '.join(problems)}")
@@ -298,20 +306,22 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             )
 
         await asyncio.gather(*futures)
+        if resume:
+            await resume.check_release(prep_dict["snomed"])
         guide = await cls.get_guide(logger, http_client, prep_dict["snomed"])
         if guide and PARAMS.api.editorial_guide_compress:
             prompter = prep_dict["prompter"]
             guide.compress_with(prompter.compress_note)
         await asyncio.sleep(0.1)  # Let the progress bar catch up
 
-        return cls(**prep_dict, guide=guide, run_dir=run_dir)
+        return cls(**prep_dict, guide=guide, run_dir=run_dir, resume=resume)
 
     async def _check_servers(self) -> None:
         """Raise if the SNOMED server or the LLM API can not be used."""
         await self.snomed.check_server()
         await self.prompter.check_connection()
 
-    async def _record_start(self) -> None:
+    async def _record_start(self, job_ids: set[str]) -> None:
         """Head the history with what its staleness is judged by, and jobs."""
         if self.history.path is None:
             return
@@ -337,10 +347,14 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             repeat_prompts=self.prompter.min_attempts,
             editorial_guide_tag=self.guide and self.guide.tag,
             prompts=prompts,
+            # To be found when resuming from another directory
+            input_file=os.path.abspath(PARAMS.read.file),
             # Holds no secrets: those are not part of a config
             config=PARAMS.model_dump(),
         )
         for job_id, portrait in self.portraits.items():
+            if job_id not in job_ids:
+                continue
             self.history.for_job(job_id).write(
                 "job",
                 vocab=portrait.metadata.get("vocab"),
@@ -375,12 +389,18 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                 rules=PARAMS.history.rules,
                 llm_detail=PARAMS.history.llm_detail,
             )
+        # Terms that a resumed run has finished already are left alone
+        finished = self.resume.done if self.resume else set()
+        failed_before = self.resume.failed if self.resume else set()
+        if self.resume and self.history.path:
+            end_last_line(self.history.path)
         # Jobs that have no terminal event yet
-        unfinished = set(self.portraits)
+        unfinished = set(self.portraits) - finished
 
         workers = [
             BouzygesWorker(i, portrait, self)
-            for i, portrait in enumerate(self.portraits.values())
+            for i, (job_id, portrait) in enumerate(self.portraits.items())
+            if job_id in unfinished
         ]
 
         done: list[BouzygesWorker] = []
@@ -424,6 +444,15 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                 )
                 consecutive_failures = 0
 
+        def forget_failure(portrait: SemanticPortrait) -> None:
+            """Take out what an earlier attempt at a term has left behind."""
+            if portrait.job_id not in failed_before:
+                return
+            try:
+                writer.remove_failure(portrait)
+            except (OSError, ValueError) as e:
+                raise OutputError(f"Could not write to the output: {e}") from e
+
         async def run_limited(worker: BouzygesWorker) -> WrappedResult | None:
             nonlocal consecutive_failures
             async with semaphore:
@@ -436,6 +465,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                         worker.portrait, f"{type(e).__name__}: {e}"
                     )
                     self.failures.append(failure)
+                    forget_failure(worker.portrait)
                     writer.write_failures([failure])
                     job_id = worker.portrait.job_id
                     self.history.for_job(job_id).write(
@@ -451,6 +481,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                         await abort_if_down(e)
                     return None
                 consecutive_failures = 0
+                forget_failure(worker.portrait)
                 job_id = worker.portrait.job_id
                 self._record_done(job_id, result)
                 unfinished.discard(job_id)
@@ -459,7 +490,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         tasks: list[asyncio.Task[WrappedResult | None]] = []
         completed = True
         try:
-            await self._record_start()
+            await self._record_start(set(unfinished))
             async with asyncio.TaskGroup() as group:
                 tasks = [group.create_task(run_limited(w)) for w in workers]
         except* Exception as errors:

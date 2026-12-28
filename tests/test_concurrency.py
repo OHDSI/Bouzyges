@@ -31,6 +31,7 @@ class TestWorkerConcurrency(IsolatedAsyncioTestCase):
         bouzyges.logger = mock.Mock()
         bouzyges.run_dir = ""
         bouzyges.history = History()
+        bouzyges.resume = None
         bouzyges.portraits = {i: i for i in range(5)}
         bouzyges.snomed = SimpleNamespace(async_client=mock.AsyncMock())
 

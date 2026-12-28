@@ -203,6 +203,7 @@ class TestConstruction(unittest.TestCase):
             guide=None,
             run_dir="",
             history=History(),
+            answers={},
         )
 
     def test_agent_refusals_start_from_the_portrait_and_are_copied(self):

@@ -2,12 +2,14 @@
 The history of a run: what was decided about every term, one JSON object to a
 line, appended as it happens.
 
-Every line has an `event` and a `time`, and all but the first a `job`:
+Every line has an `event` and a `time`, and all but "run" a `job`:
 
-- "run": the first line, with what is needed to judge whether it is stale;
+- "run": the first line, with what is needed to judge whether it is stale, and
+  one more for every time the run was resumed;
 - "job": an input row and its identifier;
 - "decision": a concept or attribute accepted or rejected, `by` the "llm" or a
-  "rule", then with its `reason`;
+  "rule", then with its `reason`. A resumed run marks as `replayed` the answers
+  it took from the earlier ones;
 - "done", "failed" and "stopped": how a term ended;
 - "llm_response" and "llm_vote", if asked for: the messages of a question with
   each raw answer to them, and what the answers came to.
@@ -15,12 +17,14 @@ Every line has an `event` and a `time`, and all but the first a `job`:
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import contextvars
 import dataclasses
 import datetime
 import json
-from collections.abc import Iterator
+import os
+from collections.abc import Iterable, Iterator
 
 from bouzyges.utils.exceptions import OutputError
 from bouzyges.utils.types import SCTID
@@ -70,6 +74,8 @@ Writes the events of a run, or of one job of it. Writes nothing without a path.
     ) -> None:
         if by == "rule" and not self.rules:
             return
+        if not fields.get("replayed"):
+            fields.pop("replayed", None)
         self.write(
             "decision", by=by, question=question, accepted=accepted, **fields
         )
@@ -89,6 +95,88 @@ Take the exchanges with the LLM of the running task, and of those it starts.
             yield
         finally:
             _CURRENT.reset(token)
+
+
+def read_history(path: str) -> list[dict]:
+    """\
+The events of a history. A line that a crash has cut short is left out.
+"""
+    events = []
+    with open(path, "rb") as f:
+        for line in f:
+            try:
+                events.append(json.loads(line))
+            except ValueError:
+                continue
+    return events
+
+
+def end_last_line(path: str) -> None:
+    """End a line that was cut short, so that the next one is not lost in it."""
+    try:
+        with open(path, "rb+") as f:
+            if f.seek(0, os.SEEK_END) == 0:
+                return
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) != b"\n":
+                f.write(b"\n")
+    except OSError as e:
+        raise OutputError(f"Could not write the run history: {e}") from e
+
+
+def _question_key(
+    question: str,
+    attribute: int | None,
+    concept: int | None,
+    parents: Iterable[int],
+    options: Iterable[int],
+) -> tuple:
+    return (
+        question,
+        attribute,
+        concept,
+        tuple(sorted(parents)),
+        tuple(sorted(options)),
+    )
+
+
+class Answers:
+    """\
+The decisions of the LLM recorded about one job, to take in place of asking
+again. Questions are told apart by what was asked, not by their order; one asked
+more than once gets its answers in turn.
+"""
+
+    def __init__(self, decisions: Iterable[dict] = ()) -> None:
+        self._answers: dict[tuple, collections.deque[dict]] = {}
+        for event in decisions:
+            question, parents = event["question"], event.get("parents", [])
+            concept = None
+            # Only here is the concept what was asked about, not the answer
+            if question == "supertype" and parents:
+                concept = event["concept"]["id"]
+            key = _question_key(
+                question,
+                (event.get("attribute") or {}).get("id"),
+                concept,
+                parents,
+                event.get("options", []),
+            )
+            self._answers.setdefault(key, collections.deque()).append(event)
+
+    def take(
+        self,
+        question: str,
+        *,
+        attribute: int | None = None,
+        concept: int | None = None,
+        parents: Iterable[int] = (),
+        options: Iterable[int] = (),
+    ) -> dict | None:
+        """The recorded decision about this question, None if there is none."""
+        key = _question_key(question, attribute, concept, parents, options)
+        queue = self._answers.get(key)
+        return queue.popleft() if queue else None
 
 
 # The prompters are shared by all jobs, and learn whose question it is from here

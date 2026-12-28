@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from bouzyges.file_io import FileWriter
-from bouzyges.history import History, concept_ref
+from bouzyges.history import Answers, History, concept_ref
 from bouzyges.models import (
     AttributeConstraints,
     Concept,
@@ -17,6 +17,7 @@ from bouzyges.models import (
 )
 from bouzyges.parameters import PARAMS
 from bouzyges.snomed.editorial_guide import EditorialGuide
+from bouzyges.utils.constants import NULL_ANSWER
 from bouzyges.utils.exceptions import (
     BouzygesError,
     OutputError,
@@ -60,6 +61,8 @@ source term.
     # Source of attribute definitions, if turned on
     __guide: EditorialGuide | None = None
     history = History()
+    # Answers recorded before the run was resumed
+    answers = Answers()
 
     def __init__(
         self, idx: int, portrait: SemanticPortrait, bouzyges: Bouzyges
@@ -84,6 +87,7 @@ source term.
         self.prompter = bouzyges.prompter
         self.__guide = bouzyges.guide
         self.history = bouzyges.history.for_job(portrait.job_id)
+        self.answers = bouzyges.answers.get(portrait.job_id, Answers())
         self.__mrcm_entries = bouzyges.snomed.mrcm_entries
 
         self.logger.info(f"Worker for '{self.source_term}' is ready")
@@ -213,12 +217,23 @@ Initialize supertypes for all terms to start building portraits.
         supertypes_decode = {
             entry.term: entry.sctid for entry in self.__mrcm_entries
         }
-        supertype_term = await self.prompter.prompt_supertype(
-            self.source_term,
-            supertypes_decode,
-            False,
-            "; ".join(self.portrait.context) if self.portrait.context else None,
-        )
+        options = sorted(supertypes_decode.values())
+        recorded = self.answers.take("supertype", options=options)
+        if recorded:
+            supertype_term = next(
+                SCTDescription(term)
+                for term, sctid in supertypes_decode.items()
+                if sctid == recorded["concept"]["id"]
+            )
+        else:
+            supertype_term = await self.prompter.prompt_supertype(
+                self.source_term,
+                supertypes_decode,
+                False,
+                "; ".join(self.portrait.context)
+                if self.portrait.context
+                else None,
+            )
         if _is_null_answer(supertype_term):
             raise BouzygesError(
                 "Should not happen: null-like response from prompter; "
@@ -237,7 +252,8 @@ Initialize supertypes for all terms to start building portraits.
                     True,
                     concept=concept_ref(supertype, answer_term),
                     parents=[],
-                    options=sorted(supertypes_decode.values()),
+                    options=options,
+                    replayed=recorded is not None,
                 )
 
     async def populate_attribute_candidates(self) -> set[SCTID]:
@@ -276,13 +292,22 @@ whose range changed with the current anchors.
 
         # Confirm the attributes
         for attribute in attributes.values():
-            accept: bool = await self.prompter.prompt_attr_presence(
-                self.source_term,
-                attribute.pt,
-                "; ".join(self.portrait.context)
-                if self.portrait.context
-                else None,
-                attribute_context=await self.__attribute_note(attribute.pt),
+            recorded = self.answers.take(
+                "attribute",
+                attribute=attribute.sctid,
+                parents=self.portrait.ancestor_anchors,
+            )
+            accept: bool = (
+                recorded["accepted"]
+                if recorded
+                else await self.prompter.prompt_attr_presence(
+                    self.source_term,
+                    attribute.pt,
+                    "; ".join(self.portrait.context)
+                    if self.portrait.context
+                    else None,
+                    attribute_context=await self.__attribute_note(attribute.pt),
+                )
             )
             self.logger.info(
                 f"{attribute.sctid} {attribute.pt}: " + "Present"
@@ -296,6 +321,7 @@ whose range changed with the current anchors.
                 accept,
                 attribute=concept_ref(attribute.sctid, attribute.pt),
                 parents=sorted(self.portrait.ancestor_anchors),
+                replayed=recorded is not None,
             )
             self.portrait.asked_attributes.add(attribute.sctid)
             if accept:
@@ -377,20 +403,30 @@ ones. Return True if the chosen attribute values changed.
                 self.logger.debug("\n".join(possible_message))
 
             # Prompt for the value
-            value_term: (
-                SCTDescription | EscapeHatch
-            ) = await self.prompter.prompt_attr_value(
-                self.source_term,
-                self.portrait.relevant_constraints[attribute].pt,
-                values_options.values(),
-                "; ".join(self.portrait.context)
-                if self.portrait.context
-                else None,
-                attribute_context=await self.__attribute_note(
-                    self.portrait.relevant_constraints[attribute].pt
-                ),
-                allow_escape=True,
+            options = sorted(values_options)
+            recorded = self.answers.take(
+                "value", attribute=attribute, options=options
             )
+            value_term: SCTDescription | EscapeHatch
+            if recorded:
+                value_term = (
+                    values_options[recorded["concept"]["id"]]
+                    if recorded["accepted"]
+                    else NULL_ANSWER
+                )
+            else:
+                value_term = await self.prompter.prompt_attr_value(
+                    self.source_term,
+                    self.portrait.relevant_constraints[attribute].pt,
+                    values_options.values(),
+                    "; ".join(self.portrait.context)
+                    if self.portrait.context
+                    else None,
+                    attribute_context=await self.__attribute_note(
+                        self.portrait.relevant_constraints[attribute].pt
+                    ),
+                    allow_escape=True,
+                )
 
             attribute_ref = self.__attribute_ref(attribute)
             if _is_null_answer(value_term):
@@ -401,7 +437,8 @@ ones. Return True if the chosen attribute values changed.
                     attribute=attribute_ref,
                     concept=None,
                     parents=[],
-                    options=sorted(values_options),
+                    options=options,
+                    replayed=recorded is not None,
                 )
                 # Choosing no attribute on initial prompt
                 # means rejection
@@ -431,7 +468,8 @@ ones. Return True if the chosen attribute values changed.
                         attribute=attribute_ref,
                         concept=concept_ref(sctid, answer_term),
                         parents=[],
-                        options=sorted(values_options),
+                        options=options,
+                        replayed=recorded is not None,
                     )
 
         self.portrait.rejected_attributes |= rejected
@@ -463,20 +501,34 @@ Limited to the `only` attributes if given.
                 descriptions = {v: k for k, v in children.items()}
 
                 # Prompt for the most precise value
-                value_term: (
-                    SCTDescription | EscapeHatch
-                ) = await self.prompter.prompt_attr_value(
-                    self.source_term,
-                    attribute=self.portrait.relevant_constraints[attribute].pt,
-                    options=descriptions,
-                    term_context="; ".join(self.portrait.context)
-                    if self.portrait.context
-                    else None,
-                    attribute_context=await self.__attribute_note(
-                        self.portrait.relevant_constraints[attribute].pt
-                    ),
-                    allow_escape=True,
+                recorded = self.answers.take(
+                    "value",
+                    attribute=attribute,
+                    parents=[new_attributes[attribute]],
+                    options=children,
                 )
+                value_term: SCTDescription | EscapeHatch
+                if recorded:
+                    value_term = (
+                        children[recorded["concept"]["id"]]
+                        if recorded["accepted"]
+                        else NULL_ANSWER
+                    )
+                else:
+                    value_term = await self.prompter.prompt_attr_value(
+                        self.source_term,
+                        attribute=self.portrait.relevant_constraints[
+                            attribute
+                        ].pt,
+                        options=descriptions,
+                        term_context="; ".join(self.portrait.context)
+                        if self.portrait.context
+                        else None,
+                        attribute_context=await self.__attribute_note(
+                            self.portrait.relevant_constraints[attribute].pt
+                        ),
+                        allow_escape=True,
+                    )
 
                 accepted = not isinstance(value_term, EscapeHatch)
                 self.history.decision(
@@ -489,6 +541,7 @@ Limited to the `only` attributes if given.
                     else None,
                     parents=[new_attributes[attribute]],
                     options=sorted(children),
+                    replayed=recorded is not None,
                 )
                 if not accepted:
                     # None of the children are correct
@@ -594,10 +647,19 @@ otherwise.
                     else None
                 )
 
-                accepted = await self.prompter.prompt_subsumption(
-                    self.portrait.source_term,
-                    prospective_supertype=child.pt,
-                    term_context=source_term_context,
+                recorded = self.answers.take(
+                    "supertype",
+                    concept=child.sctid,
+                    parents=parents[child.sctid],
+                )
+                accepted = (
+                    recorded["accepted"]
+                    if recorded
+                    else await self.prompter.prompt_subsumption(
+                        self.portrait.source_term,
+                        prospective_supertype=child.pt,
+                        term_context=source_term_context,
+                    )
                 )
                 self.history.decision(
                     "llm",
@@ -605,6 +667,7 @@ otherwise.
                     accepted,
                     concept=concept_ref(child.sctid, child.pt),
                     parents=sorted(parents[child.sctid]),
+                    replayed=recorded is not None,
                 )
                 if not accepted:
                     self.logger.debug(
