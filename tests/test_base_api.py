@@ -316,19 +316,19 @@ class TestPPPFailure(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await api.get_concept_ppp(PRIM_LEAF), {DISEASE})
 
 
-class TestAttributeValues(unittest.TestCase):
+class TestAttributeValues(unittest.IsolatedAsyncioTestCase):
     LOGGER_NAME = "Bouzyges.HierarchyBackend"
 
     def setUp(self) -> None:
         self.api = build_backend()
 
-    def values(self, *ranges):
+    async def values(self, *ranges):
         p = SemanticPortrait("t")
         p.relevant_constraints[ATTR] = make_constraints(100, *ranges)
-        return self.api.get_attribute_values(p, ATTR)
+        return await self.api.get_attribute_values(p, ATTR)
 
-    def test_parses_disjunction_into_parents(self):
-        got = self.values(
+    async def test_parses_disjunction_into_parents(self):
+        got = await self.values(
             make_range(
                 100,
                 "<< 123456 |Alpha (disorder)| OR << 654321 |Beta (finding)|",
@@ -336,8 +336,8 @@ class TestAttributeValues(unittest.TestCase):
         )
         self.assertEqual(got, {123456: "Alpha", 654321: "Beta"})
 
-    def test_prefers_content_types_in_order(self):
-        got = self.values(
+    async def test_prefers_content_types_in_order(self):
+        got = await self.values(
             make_range(100, "<< 111111 |All (x)|", "ALL"),
             make_range(100, "<< 222222 |Pre (x)|", "PRECOORDINATED"),
             make_range(100, "<< 333333 |New (x)|", "NEW_PRECOORDINATED"),
@@ -345,58 +345,58 @@ class TestAttributeValues(unittest.TestCase):
         )
         self.assertEqual(got, {333333: "New"})
 
-    def test_falls_back_to_less_preferred_content_type(self):
-        got = self.values(
+    async def test_falls_back_to_less_preferred_content_type(self):
+        got = await self.values(
             make_range(100, "<< 111111 |All (x)|", "ALL"),
             make_range(100, "<< 444444 |Post (x)|", "POSTCOORDINATED"),
         )
         self.assertEqual(got, {111111: "All"})
 
-    def test_postcoordinated_only_means_no_values(self):
+    async def test_postcoordinated_only_means_no_values(self):
         with self.assertLogs(self.LOGGER_NAME, "WARNING"):
-            got = self.values(
+            got = await self.values(
                 make_range(100, "<< 444444 |P (x)|", "POSTCOORDINATED")
             )
         self.assertEqual(got, {})
 
-    def test_no_ranges_means_no_values_and_warns(self):
+    async def test_no_ranges_means_no_values_and_warns(self):
         with self.assertLogs(self.LOGGER_NAME, "WARNING"):
-            self.assertEqual(self.values(), {})
+            self.assertEqual(await self.values(), {})
 
-    def test_several_ranges_of_one_type_pick_the_smallest_and_warn(self):
+    async def test_several_ranges_of_one_type_pick_the_smallest_and_warn(self):
         high = make_range(100, "<< 900000 |High (x)|")
         low = make_range(100, "<< 100000 |Low (x)|")
         for order in ((high, low), (low, high)):
             with self.assertLogs(self.LOGGER_NAME, "WARNING") as logs:
-                got = self.values(*order)
+                got = await self.values(*order)
             self.assertEqual(got, {100000: "Low"})
             self.assertIn("2 ALL ranges", logs.output[0])
 
-    def test_single_range_does_not_warn(self):
+    async def test_single_range_does_not_warn(self):
         with self.assertNoLogs(self.LOGGER_NAME, "WARNING"):
-            self.values(make_range(100, "<< 100000 |Low (x)|"))
+            await self.values(make_range(100, "<< 100000 |Low (x)|"))
 
 
-class TestRangeParsing(unittest.TestCase):
+class TestRangeParsing(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.api = build_backend()
 
-    def parse(self, rc):
-        return self.api._range_constraint_to_parents(rc)
+    async def parse(self, rc):
+        return await self.api._range_constraint_to_parents(rc)
 
-    def test_root_is_dropped_among_several_parents(self):
-        got = self.parse(
+    async def test_root_is_dropped_among_several_parents(self):
+        got = await self.parse(
             f"<< {ROOT_CONCEPT} |Root concept (root)| "
             "OR << 123456 |Alpha (disorder)|"
         )
         self.assertEqual(got, {123456: "Alpha"})
 
-    def test_root_alone_is_kept(self):
-        got = self.parse(f"<< {ROOT_CONCEPT} |Root concept (root)|")
+    async def test_root_alone_is_kept(self):
+        got = await self.parse(f"<< {ROOT_CONCEPT} |Root concept (root)|")
         self.assertEqual(set(got), {ROOT_CONCEPT})
 
-    def test_real_root_term_is_parsed(self):
-        got = self.parse(
+    async def test_real_root_term_is_parsed(self):
+        got = await self.parse(
             f"<< {ROOT_CONCEPT} |SNOMED CT Concept (SNOMED RT+CTV3)|"
             " OR << 123456 |Alpha (disorder)|"
         )
@@ -404,19 +404,37 @@ class TestRangeParsing(unittest.TestCase):
         self.assertNotIn(ROOT_CONCEPT, got)
 
     # The term must not span '|', or ' AND << ...' is swallowed into one term
-    def test_conjunction_is_refused(self):
+    async def test_conjunction_is_refused(self):
         with self.assertRaises(NotImplementedError):
-            self.parse(
+            await self.parse(
                 "<< 123456 |Alpha (disorder)| AND << 654321 |Beta (finding)|"
             )
 
-    def test_multiword_semantic_tag(self):
-        got = self.parse("<< 123456 |Body thing (body structure)|")
+    async def test_descendants_only_stands_for_the_children(self):
+        async def children(sctid, require_property=None):
+            return {sctid + 1: f"Child of {sctid}"}
+
+        self.api.get_concept_children = children  # type: ignore[method-assign]
+        got = await self.parse(
+            "< 123456 |Alpha (disorder)| OR << 654321 |Beta (finding)| "
+            "OR 777777 |True (qualifier value)|"
+        )
+        self.assertEqual(
+            got, {123457: "Child of 123456", 654321: "Beta", 777777: "True"}
+        )
+        # Taken in by another part, the concept stands for itself
+        got = await self.parse(
+            "< 123456 |Alpha (disorder)| OR << 123456 |Alpha (disorder)|"
+        )
+        self.assertEqual(got, {123456: "Alpha"})
+
+    async def test_multiword_semantic_tag(self):
+        got = await self.parse("<< 123456 |Body thing (body structure)|")
         self.assertEqual(got, {123456: "Body thing"})
 
-    def test_anything_but_plain_subsumption_is_refused(self):
+    async def test_anything_but_plain_subsumption_is_refused(self):
         for rc in (
-            "< 123456 |Alpha (disorder)|",
+            "> 123456 |Alpha (disorder)|",
             "<< 123456",
             "",
         ):
@@ -425,7 +443,7 @@ class TestRangeParsing(unittest.TestCase):
                 self.assertRaises(NotImplementedError),
                 self.assertLogs("Bouzyges.HierarchyBackend", "ERROR"),
             ):
-                self.parse(rc)
+                await self.parse(rc)
 
 
 class TestInit(unittest.IsolatedAsyncioTestCase):

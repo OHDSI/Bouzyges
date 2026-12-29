@@ -80,7 +80,7 @@ class FakeSnomed:
             out[BASE_ATTR] = constraints(BASE_ATTR, V2)
         return out
 
-    def get_attribute_values(self, portrait, attribute):
+    async def get_attribute_values(self, portrait, attribute):
         # Like the real one: smallest range constraint wins
         rc = min(
             portrait.relevant_constraints[attribute].attribute_range,
@@ -262,8 +262,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TestMergeAndPick(unittest.TestCase):
-    def test_merge_is_idempotent(self):
+class TestMergeAndPick(unittest.IsolatedAsyncioTestCase):
+    async def test_merge_is_idempotent(self):
         from bouzyges.core.worker import _merge_constraints
 
         a = constraints(BASE_ATTR, V1)
@@ -274,7 +274,7 @@ class TestMergeAndPick(unittest.TestCase):
         self.assertEqual(_merge_constraints(once, once), once)
         self.assertEqual(_merge_constraints(a, a), a)
 
-    def test_pick_is_deterministic_with_two_same_type_ranges(self):
+    async def test_pick_is_deterministic_with_two_same_type_ranges(self):
         from bouzyges.snomed.snowstorm import SnowstormAPI
 
         picked = []
@@ -283,7 +283,7 @@ class TestMergeAndPick(unittest.TestCase):
             CONTENT_TYPE_PREFERENCE = SnowstormAPI.CONTENT_TYPE_PREFERENCE
             logger = logging.getLogger("stub")
 
-            def _range_constraint_to_parents(self, rc):
+            async def _range_constraint_to_parents(self, rc):
                 picked.append(rc)
                 return {}
 
@@ -293,7 +293,9 @@ class TestMergeAndPick(unittest.TestCase):
                 BASE_ATTR, *order
             )
             with self.assertLogs("stub", "WARNING"):
-                SnowstormAPI.get_attribute_values(Stub(), portrait, BASE_ATTR)
+                await SnowstormAPI.get_attribute_values(
+                    Stub(), portrait, BASE_ATTR
+                )
         self.assertEqual(len(picked), 2)
         self.assertEqual(picked[0], picked[1])
         self.assertIn(f"<< {V2} ", picked[0])  # "<< 10" sorts before "<< 50"

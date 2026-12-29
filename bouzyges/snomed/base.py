@@ -232,13 +232,16 @@ Get full concept information.
             if sctid in self._concepts_cache
         }
 
-    def _range_constraint_to_parents(
+    async def _range_constraint_to_parents(
         self,
         rc: ECLExpression,
     ) -> dict[SCTID, SCTDescription]:
         """\
+The concepts whose descendants-or-self make up the range.
+
 This is an extremely naive implementation that assumes that the range constraint
-is always a disjunction of parent SCTIDs
+is always a disjunction of concepts, each as `<< X`, `< X` or a bare `X`. A
+`< X` leaves X itself out, so its children stand for it.
 
 As I am not expecting to have to parse ECL anywhere else now, this will have to
 do
@@ -246,29 +249,32 @@ do
         # TODO: Hook up to the ECL parser
 
         # Check the assumption; if it fails, raise an error
-        SUBSUMPTION = "<< "
+        OPERATOR = r"(?P<operator><<? )?"
         SCTID_ = r"(?P<sctid>\d{6,}) "  # Intentional capture group
         TERM_ = r"\|(?P<term>[^|]+?) \([A-Za-z][A-Za-z0-9+\/ ]*\)\|"
-        subsumption_constraint = re.compile(SUBSUMPTION + SCTID_ + TERM_)
+        concept_constraint = re.compile(OPERATOR + SCTID_ + TERM_)
 
         parents: dict[SCTID, SCTDescription] = {}
-        failure = False
+        below: set[SCTID] = set()
+        included: set[SCTID] = set()
         for part in rc.split(" OR "):
-            if not subsumption_constraint.fullmatch(part):
-                failure = True
-
-            if matched := subsumption_constraint.match(part):
-                parents[SCTID(matched.group("sctid"))] = SCTDescription(
-                    matched.group("term")
-                )
-            else:
-                failure = True
-
-            if failure:
+            matched = concept_constraint.fullmatch(part)
+            if not matched:
                 self.logger.error(
                     f"{rc} is not a simple disjunction of SCTIDs!"
                 )
                 raise NotImplementedError
+
+            sctid = SCTID(matched.group("sctid"))
+            if matched.group("operator") == "< ":
+                below.add(sctid)
+            else:
+                included.add(sctid)
+                parents[sctid] = SCTDescription(matched.group("term"))
+
+        # Unless `<< X` or `X` takes X in after all
+        for sctid in sorted(below - included):
+            parents.update(await self.get_concept_children(sctid))
 
         # If there is more than one available parent, remove the root
         # Only seen in post-coordination ranges so far, but just in case
@@ -277,7 +283,7 @@ do
 
         return parents
 
-    def get_attribute_values(
+    async def get_attribute_values(
         self, portrait: SemanticPortrait, attribute: SCTID
     ) -> dict[SCTID, SCTDescription]:
         # First, obtain the range constraints
@@ -295,7 +301,9 @@ do
                     "choosing the smallest range constraint"
                 )
             chosen = min(matching, key=lambda r: r.range_constraint)
-            return self._range_constraint_to_parents(chosen.range_constraint)
+            return await self._range_constraint_to_parents(
+                chosen.range_constraint
+            )
 
         # No range of allowed content types found!
         self.logger.warning(f"No range constraint found for {attribute}")

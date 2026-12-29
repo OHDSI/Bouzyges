@@ -3,6 +3,7 @@ test_worker_attribute_refresh.py): anchors, escape answers, set-up."""
 
 import logging
 import unittest
+from unittest import mock
 from types import SimpleNamespace
 
 from bouzyges.core.worker import BouzygesWorker
@@ -188,7 +189,7 @@ class TestUnresolvedAttributes(unittest.IsolatedAsyncioTestCase):
 
     async def test_attribute_without_values_is_rejected_unasked(self):
         worker = await self.prepared(SCTDescription("never asked"))
-        worker.snomed.get_attribute_values = lambda portrait, attribute: {}  # type: ignore[method-assign]
+        worker.snomed.get_attribute_values = mock.AsyncMock(return_value={})  # type: ignore[method-assign]
         await worker.populate_unchecked_attributes()
         self.assertIn(BASE_ATTR, worker.portrait.rejected_attributes)
         self.assertEqual(worker.prompter.values_asked, [])  # type: ignore[attr-defined]

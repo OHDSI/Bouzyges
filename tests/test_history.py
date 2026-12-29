@@ -126,7 +126,7 @@ class TestDecisions(HistoryCase):
 
     async def test_redundant_ancestors_and_missing_values(self):
         snomed = FakeSnomed()
-        snomed.get_attribute_values = lambda portrait, attribute: {}
+        snomed.get_attribute_values = mock.AsyncMock(return_value={})
 
         async def remove(portrait):
             portrait.ancestor_anchors.discard(FINDING)

@@ -432,7 +432,9 @@ ones. Return True if the chosen attribute values changed.
 
         # A chosen value must still satisfy the refreshed range
         for attribute in changed_ranges & before.keys():
-            allowed = self.snomed.get_attribute_values(self.portrait, attribute)
+            allowed = await self.snomed.get_attribute_values(
+                self.portrait, attribute
+            )
             value = self.portrait.attributes[attribute]
             for parent in allowed:
                 if await self.snomed.is_concept_descendant_of(value, parent):
@@ -530,9 +532,9 @@ ones. Return True if the chosen attribute values changed.
         for attribute in self.portrait.unchecked_attributes:
             self.logger.debug(f"Attribute: {attribute}")
             # Get possible attribute values
-            values_options: dict[SCTID, SCTDescription] = (
-                self.snomed.get_attribute_values(self.portrait, attribute)
-            )
+            values_options: dict[
+                SCTID, SCTDescription
+            ] = await self.snomed.get_attribute_values(self.portrait, attribute)
             self.logger.debug(f"Values: {values_options}")
 
             if not values_options:

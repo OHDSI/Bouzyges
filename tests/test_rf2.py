@@ -201,7 +201,7 @@ class TestContent(ReleaseCase):
         portrait = SemanticPortrait("something")
         portrait.relevant_constraints.update(await self.suggest(fx.DISORDER))
         self.assertEqual(
-            self.api.get_attribute_values(portrait, SCTID(fx.SITE)),
+            await self.api.get_attribute_values(portrait, SCTID(fx.SITE)),
             {fx.LUNG: "Bellows"},
         )
 
