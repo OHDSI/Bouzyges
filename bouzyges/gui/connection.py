@@ -162,8 +162,6 @@ class ConnectionTest(QtWidgets.QWidget):
         self.timeout = timeout
         self.logger = LOGGER.getChild("GUI").getChild(type(self).__name__)
         self._task: asyncio.Future | None = None
-        # Tells the outcome of an abandoned test from the current one
-        self._generation = 0
 
         self.button = QtWidgets.QPushButton(label)
         self.button.clicked.connect(self.clicked)
@@ -192,16 +190,14 @@ class ConnectionTest(QtWidgets.QWidget):
     async def run(self) -> None:
         if self._task is not None:
             return
-        self._generation += 1
-        generation = self._generation
         limit = self.timeout()
         self._set_busy(True)
         self.status.setText("Testing...")
-        self._task = asyncio.ensure_future(
+        task = self._task = asyncio.ensure_future(
             asyncio.wait_for(self.probe(), limit)
         )
         try:
-            outcome = f"\u2713 {await self._task}"
+            outcome = f"\u2713 {await task}"
         except TimeoutError:
             outcome = (
                 f"No answer within {limit:g} s. Is the server running and "
@@ -214,7 +210,7 @@ class ConnectionTest(QtWidgets.QWidget):
         except Exception as e:  # anything the server or client raises
             self.logger.warning(f"{self.failure}: {e}")
             outcome = f"{self.failure}: {str(e) or type(e).__name__}"
-        if generation == self._generation:
+        if self._task is task:  # Else abandoned by reset
             self._task = None
             self._set_busy(False)
             self.status.setText(outcome)
@@ -225,7 +221,6 @@ class ConnectionTest(QtWidgets.QWidget):
 
     def reset(self) -> None:
         """Abandon the test and forget its outcome: the settings changed."""
-        self._generation += 1
         self.cancel()
         self._task = None
         self._set_busy(False)
