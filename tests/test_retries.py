@@ -1,6 +1,5 @@
 """Bounds of the retries around every request."""
 
-import asyncio
 import datetime
 import email.utils
 import os
@@ -325,7 +324,6 @@ class TestCheckConnection(unittest.IsolatedAsyncioTestCase):
             await prompter.check_connection()
         self.assertIn("deployment 'my-deployment'", "".join(logs.output))
         self.assertIn("base models", "".join(logs.output))
-        self.assertTrue(await asyncio.to_thread(prompter.ping))
 
     def deployments(self, *names: str):
         """Answers of a resource that lists base models and deployments."""
@@ -366,17 +364,6 @@ class TestCheckConnection(unittest.IsolatedAsyncioTestCase):
             await self.check(self.listing())
         self.assertIn("listed no models", "".join(logs.output))
         self.assertNotIn("not available", "".join(logs.output))
-
-    async def test_ping_agrees_with_the_check(self):
-        for ids, expected in (
-            (("listed",), True),
-            ((), True),
-            (("other",), False),
-        ):
-            with self.subTest(ids=ids):
-                prompter = self.prompter(self.listing(*ids))
-                # ping runs an event loop of its own
-                self.assertIs(await asyncio.to_thread(prompter.ping), expected)
 
     async def test_reply_that_is_no_list_of_models(self):
         for body in ([self.MODEL], "models", {"data": ["listed"]}, {}):

@@ -60,10 +60,6 @@ A test prompter that interacts with a human to get answers.
             except PrompterError as e:
                 logging.error("Error: %s", e)
 
-    def ping(self) -> bool:
-        self.prompt_function("Press Enter to confirm you are here")
-        return True
-
     def report_usage(self) -> None:
         self.logger.info(
             "No usage to report, as this is a human prompter. Stay "

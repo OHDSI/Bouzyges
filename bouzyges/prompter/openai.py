@@ -1,6 +1,5 @@
 from typing import Callable
 import openai
-import asyncio
 import itertools
 import json
 
@@ -142,17 +141,6 @@ A prompter that interfaces with the OpenAI API using.
         except Exception as e:
             self.logger.warning(f"Connection failed: {e}", exc_info=e)
             raise
-
-    def ping(self) -> bool:
-        self.logger.info("Pinging the OpenAI API...")
-        # Ping by retrieving the list of models
-        try:
-            models = asyncio.run(self._ping())
-            self._check_model(models)
-            return True
-        except Exception as e:
-            self.logger.warning(f"API is not available: {e}")
-            return False
 
     async def check_connection(self) -> str | None:
         """\

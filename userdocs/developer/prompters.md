@@ -12,7 +12,6 @@ Subclass `Prompter` from `bouzyges/prompter/base.py` and implement:
 | --- | --- |
 | `_prompt_bool_answer` | Send a prompt and return a yes or no answer |
 | `_prompt_class_answer` | Send a prompt and return one of the options |
-| `ping` | Tell whether the API is available |
 | `report_usage` | Report the usage of the API |
 
 Override `check_connection` to stop a run that can not get answers, and `compress_note` to support `editorial_guide_compress`. `bouzyges/prompter/openai.py` is the reference implementation.

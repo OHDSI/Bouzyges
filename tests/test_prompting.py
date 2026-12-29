@@ -264,9 +264,6 @@ class ScriptedPrompter(Prompter):
             self.script.pop(0), options, ESCAPE if allow_escape else None
         )
 
-    def ping(self):
-        return True
-
     def report_usage(self):
         pass
 

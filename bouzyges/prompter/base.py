@@ -312,7 +312,7 @@ Distil a section of the Editorial Guide. Only LLM prompters can do that.
 
     async def check_connection(self) -> str | None:
         """\
-Raise if a run can not get answers. Unlike `ping`, to be awaited before a run.
+Raise if a run can not get answers. To be awaited before a run.
 Return what could not be checked, if anything.
 """
 
@@ -359,12 +359,6 @@ Send a prompt to the counterpart agent to obtain the answer
     ) -> SCTDescription | EscapeHatch:
         """\
 Send a prompt to the counterpart agent to obtain a single choice answer.
-"""
-
-    @abstractmethod
-    def ping(self) -> bool:
-        """\
-Check if the API is available.
 """
 
     @abstractmethod
