@@ -10,6 +10,13 @@ WHITELISTED_SUPERTYPES: set[SCTID] = {
 }
 
 
+### Hierarchies with numeric attribute ranges, which can not be handled
+DRUG_DOMAINS: dict[SCTID, str] = {
+    SCTID(373873005): "Pharmaceutical / biologic product",
+    SCTID(781405001): "Medicinal product package",
+}
+
+
 ### "Is a" relationships
 IS_A = SCTID(116680003)
 

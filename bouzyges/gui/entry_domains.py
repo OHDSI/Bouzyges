@@ -5,17 +5,14 @@ from collections.abc import Awaitable, Callable
 from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges.models import Concept
-from bouzyges.snomed.base import overlap_warning
 from bouzyges.utils.exceptions import BouzygesError
 
 from .connection import ConnectionTest
 from .widgets import hint
 
 # What the server says about the SCTIDs: the concepts, what is wrong with the
-# others, and which of the concepts are subtypes of others
-Verdict = tuple[
-    dict[int, Concept], dict[int, str], list[tuple[Concept, Concept]]
-]
+# others, and warnings about the concepts
+Verdict = tuple[dict[int, Concept], dict[int, str], list[str]]
 # No leading zero, and no longer than an SCTID gets
 SCTID_PATTERN = "[1-9][0-9]{0,17}"
 
@@ -123,7 +120,7 @@ class EntryDomains(QtWidgets.QWidget):
         sctids = self.values()
         if not sctids:
             raise BouzygesError("Enter an SCTID first.")
-        found, problems, overlaps = await self.look_up(sctids)
+        found, problems, warnings = await self.look_up(sctids)
         for row in self.rows:
             sctid = int(row.edit.text() or 0)
             if concept := found.get(sctid):
@@ -136,5 +133,5 @@ class EntryDomains(QtWidgets.QWidget):
             )
         return "\n".join(
             ["All SCTIDs can be used."]
-            + [f"Warning: {overlap_warning(*pair)}." for pair in overlaps]
+            + [f"Warning: {warning}." for warning in warnings]
         )

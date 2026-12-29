@@ -10,6 +10,7 @@ from test_worker_attribute_refresh import FINDING, FakeSnomed, make_worker
 
 from bouzyges.parameters import PARAMS, APIParameters
 from bouzyges.snomed.base import SnomedAPI
+from bouzyges.utils.constants.sctid import DRUG_DOMAINS
 from bouzyges.utils.exceptions import BouzygesError, SnomedAPIError
 from bouzyges.utils.types import SCTID
 
@@ -60,6 +61,25 @@ class TestLoading(unittest.IsolatedAsyncioTestCase):
         self.assertIn(f"({SUB}) is a subtype of", "".join(logs.output))
 
 
+class TestDrugDomainWarning(unittest.IsolatedAsyncioTestCase):
+    async def test_entry_under_or_above_a_drug_domain_is_warned_about(self):
+        product, package = map(SCTID, DRUG_DOMAINS)
+        drug = SCTID(100005)
+        api = Backend(
+            [
+                make_concept(TOP),
+                make_concept(product, parents=[TOP]),
+                make_concept(package, parents=[product]),
+                make_concept(drug, parents=[product]),
+                make_concept(OTHER),
+            ]
+        )
+        for sctid, warned in ((drug, 1), (TOP, 1), (OTHER, 0)):
+            found, _ = await api.find_entry_domains([sctid])
+            warnings = await api.entry_domain_warnings(found.values())
+            self.assertEqual(len(warnings), warned, sctid)
+
+
 class TestSingleDomain(unittest.IsolatedAsyncioTestCase):
     async def test_used_without_asking(self):
         snomed = FakeSnomed()
@@ -79,8 +99,8 @@ class TestList(WindowTest):
 
         async def look_up(sctids):
             found, problems = await self.api.find_entry_domains(sctids)
-            overlaps = await self.api.find_overlaps(found.values())
-            return found, problems, overlaps
+            warnings = await self.api.entry_domain_warnings(found.values())
+            return found, problems, warnings
 
         self.list.look_up = look_up
 

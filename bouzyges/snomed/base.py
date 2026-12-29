@@ -16,7 +16,7 @@ from bouzyges.models import (
     MRCMDomainRefsetEntry,
     SemanticPortrait,
 )
-from bouzyges.utils.constants.sctid import ROOT_CONCEPT
+from bouzyges.utils.constants.sctid import DRUG_DOMAINS, ROOT_CONCEPT
 from bouzyges.utils.exceptions import (
     BouzygesError,
     SnomedAPIError,
@@ -195,6 +195,30 @@ The concepts that can start a term, and what is wrong with the other SCTIDs.
             )
         ]
 
+    async def entry_domain_warnings(
+        self, concepts: Collection[Concept]
+    ) -> list[str]:
+        """What may go wrong with terms that start from these concepts."""
+        warnings = [
+            overlap_warning(*pair)
+            for pair in await self.find_overlaps(concepts)
+        ]
+        for concept in concepts:
+            # Terms reach the drug domain from below it and from above
+            reached = [
+                f"{name} ({domain})"
+                for domain, name in DRUG_DOMAINS.items()
+                if await self.is_concept_descendant_of(concept.sctid, domain)
+                or await self.is_concept_descendant_of(domain, concept.sctid)
+            ]
+            if reached:
+                warnings.append(
+                    f"Entry domain '{concept.pt}' ({concept.sctid}) takes in "
+                    f"{' and '.join(reached)}, which have numeric attributes: "
+                    "such terms can fail"
+                )
+        return warnings
+
     async def load_entry_domains(self, sctids: Iterable[int]) -> None:
         """Set where terms start from; raise if an SCTID can not be used."""
         found, problems = await self.find_entry_domains(sctids)
@@ -207,8 +231,8 @@ The concepts that can start a term, and what is wrong with the other SCTIDs.
         self.entry_domains = [found[k] for k in sorted(found)]
         for concept in self.entry_domains:
             self.logger.info(f"Entry domain: {concept.sctid} {concept.pt}")
-        for child, parent in await self.find_overlaps(self.entry_domains):
-            self.logger.warning(overlap_warning(child, parent))
+        for warning in await self.entry_domain_warnings(self.entry_domains):
+            self.logger.warning(warning)
 
     async def get_concept(self, sctid: SCTID) -> Concept:
         """\

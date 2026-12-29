@@ -57,8 +57,8 @@ async def look_up_entry_domains(sctids: list[int]):
         api = AVAILABLE_SCHEMAS[schema](PARAMS.api.snomed_url, client)
         await api.ping()
         found, problems = await api.find_entry_domains(sctids)
-        overlaps = await api.find_overlaps(found.values())
-    return found, problems, overlaps
+        warnings = await api.entry_domain_warnings(found.values())
+    return found, problems, warnings
 
 
 async def ping_guide() -> str:
