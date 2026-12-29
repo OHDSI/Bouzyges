@@ -2,6 +2,8 @@
 
 ## Input
 
+Do not use Bouzyges for pharmaceutical products or other concepts of the drug domain: it can not handle their numeric attributes, such as strengths and counts, and such terms can fail.
+
 The input is a CSV file with at least these columns:
 
 | Column | Content |
