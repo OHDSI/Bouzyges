@@ -2,7 +2,7 @@ import asyncio
 import datetime
 import itertools
 import re
-from collections.abc import Awaitable, Callable, Hashable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 
 import httpx2
 
@@ -110,8 +110,6 @@ no branches. PPP is resolved by the base class walking parents client-side.
             if upstream_only is None
             else upstream_only
         )
-        # Results of the upstream-only workaround, shared between callers
-        self._once_cache: dict[Hashable, asyncio.Task] = {}
 
     async def _get(self, path: str, **kwargs) -> httpx2.Response:
         """\
@@ -232,18 +230,6 @@ and raises an exception on non-200 responses.
             if SCTID(item["conceptId"]) != IS_A  # Exclude hierarchy
             and item["attributeDomain"]  # Applies to suggested content
         }
-
-    async def _once(self, key: Hashable, make: Callable[[], Awaitable]):
-        """\
-Await `make()` once per key: later and concurrent callers share the result.
-"""
-        if key not in self._once_cache:
-            self._once_cache[key] = asyncio.ensure_future(make())
-        try:
-            return await self._once_cache[key]
-        except BaseException:
-            self._once_cache.pop(key, None)  # Failures are not remembered
-            raise
 
     async def _refset_ids(self, root: int) -> set[int]:
         response = await self._get("expand", params={"ecl": f"<<{root}"})

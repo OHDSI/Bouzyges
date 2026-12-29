@@ -5,7 +5,11 @@ import asyncio
 import datetime
 import itertools
 import re
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import (
+    Collection,
+    Iterable,
+    Mapping,
+)
 
 import httpx2
 
@@ -23,6 +27,7 @@ from bouzyges.utils.exceptions import (
     SnomedRequestError,
 )
 from bouzyges.utils.logger import LOGGER
+from bouzyges.utils.once import Once
 from bouzyges.utils.types import (
     SCTID,
     ECLExpression,
@@ -73,9 +78,8 @@ implements.
         # Cache repetitive queries
         self._concepts_cache: dict[SCTID, Concept] = {}
         self._subsumptions_cache: dict[tuple[SCTID, SCTID], bool] = {}
-        # PPP of every concept visited, plus lookups still running
-        self.__ppp_cache: dict[SCTID, frozenset[SCTID]] = {}
-        self.__ppp_pending: dict[SCTID, asyncio.Task] = {}
+        # Lookups shared between concurrent callers, see _once
+        self._once = Once()
 
     @classmethod
     async def init(
@@ -420,21 +424,10 @@ Get a concept's Proximal Primitive Parents: for each parent, the parent itself
 if primitive, otherwise the PPP of that parent. Results are cached for every
 concept visited, so descendants sharing an ancestor reuse its result.
 """
-        if concept not in self.__ppp_cache:
-            if concept not in self.__ppp_pending:
-                self.__ppp_pending[concept] = asyncio.ensure_future(
-                    self.__discover_ppp(concept)
-                )
-            await self.__ppp_pending[concept]
-        return set(self.__ppp_cache[concept])
-
-    async def __discover_ppp(self, concept: SCTID) -> None:
-        try:
-            self.__ppp_cache[concept] = frozenset(
-                await self._ppp_direct(concept)
-            )
-        finally:
-            del self.__ppp_pending[concept]
+        ppp = await self._once(
+            ("ppp", concept), lambda: self._ppp_direct(concept)
+        )
+        return set(ppp)
 
     async def _ppp_direct(self, concept: SCTID) -> set[SCTID]:
         """Walk inferred 'Is a' parents client-side. Backends may override."""
