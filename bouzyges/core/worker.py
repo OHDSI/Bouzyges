@@ -147,7 +147,6 @@ Run the worker thread.
         while True:
             round_ += 1
             await self.update_anchors()
-            await asyncio.sleep(0.05)
             attributes_changed = await self.refresh_attributes()
             self.logger.info(
                 f"Round {round_} for {self.source_term}: attributes "
@@ -188,7 +187,6 @@ Run the worker thread.
         await asyncio.gather(
             *map(get_anchor_info, self.portrait.ancestor_anchors)
         )
-        await asyncio.sleep(0.05)
         self.logger.info("\n".join(supr_message))
 
         result = WrappedResult(self.portrait, anchors)
