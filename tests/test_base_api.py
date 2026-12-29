@@ -169,6 +169,18 @@ class TestAncestorsAndSubsumption(unittest.IsolatedAsyncioTestCase):
         await self.api.remove_redundant_ancestors(p)
         self.assertEqual(p.ancestor_anchors, {DEFINED, OTHER})
 
+    async def test_redundant_ancestors_are_found_in_either_order(self):
+        # A set has no order to rely on: ask about each pair both ways
+        asked = []
+
+        async def never(child, parent, self_is_parent=True):
+            asked.append((child, parent))
+            return False
+
+        self.api.is_concept_descendant_of = never  # type: ignore[method-assign]
+        await self.api.remove_redundant_ancestors(portrait({DEFINED, OTHER}))
+        self.assertCountEqual(asked, [(DEFINED, OTHER), (OTHER, DEFINED)])
+
     async def test_unrelated_ancestors_stay(self):
         p = portrait({DEFINED, OTHER})
         await self.api.remove_redundant_ancestors(p)

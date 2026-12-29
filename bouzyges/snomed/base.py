@@ -371,7 +371,7 @@ Check if the child attribute-value pair is a subtype of the parent.
 Remove ancestors that are descendants of other ancestors.
 """
         redundant_ancestors = set()
-        ancestor_matrix = itertools.combinations(portrait.ancestor_anchors, 2)
+        ancestor_matrix = itertools.permutations(portrait.ancestor_anchors, 2)
 
         async def check_pair(pair):
             ancestor, other = pair
