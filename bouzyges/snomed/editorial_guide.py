@@ -37,6 +37,7 @@ from bouzyges.utils.decorators import (
 )
 from bouzyges.utils.exceptions import EditorialGuideError
 from bouzyges.utils.logger import LOGGER
+from bouzyges.utils.once import Once
 
 # The listing that `git ls-remote` reads: needs neither git nor authentication,
 # and is not subject to the rate limits of the GitHub API
@@ -379,9 +380,8 @@ Attribute definitions of one edition of the guide.
                 self._sections.setdefault(name, []).append(section)
         self._missing: set[str] = set()  # Attributes already warned about
         self._compression: Callable[[str], Awaitable[str]] | None = None
-        # Compressed definitions of this run and their locks, by whole section
-        self._notes: dict[str, str] = {}
-        self._locks: dict[str, asyncio.Lock] = {}
+        # Compressed definitions of this run, by whole section
+        self._notes = Once()
 
         if not self._sections:
             raise EditorialGuideError(
@@ -418,21 +418,20 @@ section is compressed once; if that fails, its opening sentence is used.
         if (compress := self._compression) is None:
             return section.text
 
-        async with self._locks.setdefault(section.full, asyncio.Lock()):
-            if section.full not in self._notes:
-                try:
-                    note = await compress(section.full)
-                    note = note.strip()
-                    if not note:
-                        raise ValueError("empty answer")
-                except Exception as e:  # noqa: BLE001
-                    logger.warning(
-                        f"Could not compress the definition of "
-                        f"'{attribute}', using its opening sentence: {e}"
-                    )
-                    note = section.text
-                self._notes[section.full] = note
-            return self._notes[section.full]
+        async def make() -> str:
+            try:
+                note = (await compress(section.full)).strip()
+                if not note:
+                    raise ValueError("empty answer")
+            except Exception as e:  # noqa: BLE001
+                logger.warning(
+                    f"Could not compress the definition of "
+                    f"'{attribute}', using its opening sentence: {e}"
+                )
+                return section.text
+            return note
+
+        return await self._notes(section.full, make)
 
     def _find(
         self, attribute: str, domains: Iterable[str] = ()
