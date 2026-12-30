@@ -336,7 +336,11 @@ click beside them shows them all.
     clicked = QtCore.pyqtSignal(object)
     legend: Legend | None = None
     _box_height = 0
-    """Of every box drawn, they are all as high"""
+    """Of the highest box drawn"""
+    _root_y = 0.0
+    """The middle of the first box of the first column"""
+    _at_start = True
+    """Nobody has moved the view: it stays with the first box"""
 
     def __init__(self, legend: bool = False) -> None:
         super().__init__()
@@ -352,12 +356,16 @@ click beside them shows them all.
         self.boxes: dict[Hashable, Box] = {}
         self._items: dict[QtWidgets.QGraphicsItem, Hashable] = {}
         self.buttons = ZoomButtons(self)
+        for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
+            bar.actionTriggered.connect(self._moved)
         if legend:
             # Not of the viewport, whose children scroll with the boxes
             self.legend = Legend(self)
 
     def resizeEvent(self, event: QtGui.QResizeEvent) -> None:
         super().resizeEvent(event)
+        if self._at_start:
+            self._scroll_to_start()
         corner = self.viewport().geometry().topLeft()
         self.buttons.move(corner.x() + _PADDING, corner.y() + _PADDING)
         if self.legend:
@@ -369,6 +377,7 @@ click beside them shows them all.
 
     def zoom(self, factor: float) -> None:
         """Scale the drawing by a factor, up to where one box fills the view."""
+        self._moved()
         now = self.transform().m11()
         # A smaller window lowers the limit: do not jump back to it
         new = min(now * factor, max(now, self._largest_scale()))
@@ -387,9 +396,21 @@ click beside them shows them all.
     def _room_for_buttons(self) -> int:
         return self.buttons.height() + _PADDING
 
+    def _moved(self) -> None:
+        self._at_start = False
+
     def _scroll_to_start(self) -> None:
+        """To the left, and down as far as it takes to see the first box."""
         for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
             bar.setValue(bar.minimum())
+        below = self.mapFromScene(0, self._root_y).y()
+        below -= self.viewport().height() // 2
+        if below > 0:
+            bar.setValue(bar.minimum() + below)
+
+    def mousePressEvent(self, event: QtGui.QMouseEvent) -> None:
+        self._moved()
+        super().mousePressEvent(event)
 
     def _largest_scale(self) -> float:
         """The scale at which one box, with a margin, fills the view."""
@@ -404,6 +425,7 @@ click beside them shows them all.
 
     def fit(self) -> None:
         """Show all the boxes at once."""
+        self._moved()
         area = self._drawn_area()
         space = self.viewport().size()
         width = space.width()
@@ -416,11 +438,13 @@ click beside them shows them all.
         scale = min(scale, self._largest_scale())
         self.setTransform(QtGui.QTransform.fromScale(scale, scale))
         self._update_area()
-        self._scroll_to_start()
+        for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
+            bar.setValue(bar.minimum())
 
     def reset_view(self) -> None:
         """Back to the normal size and the first boxes."""
         self.resetTransform()
+        self._at_start = True
         self._update_area()
         self._scroll_to_start()
 
@@ -455,6 +479,25 @@ click beside them shows them all.
         else:
             super().mouseDoubleClickEvent(event)
 
+    def _labels(self, box: Box) -> list[QtWidgets.QGraphicsTextItem]:
+        """The texts of a box, wrapped to its width, yet to be placed."""
+        bold = QtGui.QFont(self.font())
+        bold.setBold(True)
+        name = 1 if box.above else 0
+        labels = []
+        for number, text in enumerate(box.lines):
+            label = QtWidgets.QGraphicsTextItem()
+            label.document().setDocumentMargin(0)
+            label.setFont(bold if number == name else self.font())
+            # The boxes are light in any theme, so their text is dark
+            label.setDefaultTextColor(
+                QtGui.QColor("#1e1e1e" if number == name else "#555555")
+            )
+            label.setPlainText(text)
+            label.setTextWidth(_NODE_WIDTH - 2 * _PADDING)
+            labels.append(label)
+        return labels
+
     def show_boxes(self, boxes: list[Box]) -> None:
         bars = (self.horizontalScrollBar(), self.verticalScrollBar())
         position = [bar.value() - bar.minimum() for bar in bars]
@@ -463,28 +506,41 @@ click beside them shows them all.
         self.boxes = {box.key: box for box in boxes}
         self._items = {}
 
-        metrics = QtGui.QFontMetrics(self.font())
-        most = max((len(box.lines) for box in boxes), default=1)
-        height = most * metrics.height() + 2 * _PADDING
-        self._box_height = height
+        labels = {box.key: self._labels(box) for box in boxes}
+        heights = {
+            key: sum(label.boundingRect().height() for label in texts)
+            + 2 * _PADDING
+            for key, texts in labels.items()
+        }
+        self._box_height = max(heights.values(), default=0)
         places: dict[Hashable, QtCore.QRectF] = {}
         above = [box for box in boxes if box.above]
         beside = [box for box in boxes if not box.above]
-        # The columns start under what is stacked above them, and to its right
-        top_of_columns = len(above) * (height + _ROW_GAP)
         indent = _COLUMN_GAP if above else 0
-        for row, box in enumerate(above):
+        top = 0.0
+        for box in above:
             places[box.key] = QtCore.QRectF(
-                0, row * (height + _ROW_GAP), _NODE_WIDTH, height
+                0, top, _NODE_WIDTH, heights[box.key]
             )
-        for x, column in enumerate(_columns(beside)):
-            for y, box in enumerate(column):
+            top += heights[box.key] + _ROW_GAP
+        # The columns start under what is stacked above them, and to its right.
+        # Each is stacked on its own, every box as high as its text, and
+        # centred against the highest
+        columns = _columns(beside)
+        spans = [
+            sum(heights[box.key] + _ROW_GAP for box in column) - _ROW_GAP
+            for column in columns
+        ]
+        for x, (column, span) in enumerate(zip(columns, spans)):
+            y = top + (max(spans) - span) / 2
+            for box in column:
                 places[box.key] = QtCore.QRectF(
                     indent + x * (_NODE_WIDTH + _COLUMN_GAP),
-                    top_of_columns + y * (height + _ROW_GAP),
+                    y,
                     _NODE_WIDTH,
-                    height,
+                    heights[box.key],
                 )
+                y += heights[box.key] + _ROW_GAP
         for place in places.values():
             place.translate(_MARGIN, _MARGIN)
 
@@ -503,35 +559,27 @@ click beside them shows them all.
                 if start := places.get(parent):
                     path = _edge(start, places[box.key], box.above)
                     scene.addPath(path, line)
-        # The boxes are light in any theme, so their text is dark
-        ink = QtGui.QColor("#1e1e1e")
-        faded = QtGui.QColor("#555555")
-        bold = QtGui.QFont(self.font())
-        bold.setBold(True)
         for box in boxes:
             place = places[box.key]
             item = _Card(place, box.color)
             scene.addItem(item)
             item.setToolTip(box.tooltip)
             self._items[item] = box.key
-            top = place.top() + (height - len(box.lines) * metrics.height()) / 2
-            name = 1 if box.above else 0
-            for number, text in enumerate(box.lines):
-                font = bold if number == name else self.font()
-                label = QtWidgets.QGraphicsSimpleTextItem(
-                    QtGui.QFontMetrics(font).elidedText(
-                        text,
-                        QtCore.Qt.TextElideMode.ElideRight,
-                        _NODE_WIDTH - 2 * _PADDING,
-                    ),
-                    item,
-                )
-                label.setFont(font)
-                label.setBrush(ink if number == name else faded)
-                label.setPos(
-                    place.left() + _PADDING, top + number * metrics.height()
-                )
+            top = place.center().y() - (heights[box.key] / 2 - _PADDING)
+            for label in labels[box.key]:
+                label.setParentItem(item)
+                label.setPos(place.left() + _PADDING, top)
+                top += label.boundingRect().height()
         self._update_area()
+        # Boxes stacked over the first one are read from the top
+        self._root_y = (
+            places[columns[0][0].key].center().y()
+            if columns and not above
+            else 0.0
+        )
+        if self._at_start:
+            self._scroll_to_start()
+            return
         for bar, value in zip(bars, position):
             bar.setValue(bar.minimum() + value)
 
