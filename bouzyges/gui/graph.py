@@ -26,12 +26,16 @@ COLORS = {
     run_view.PRUNED: "#d4d4d4",
 }
 
-_NODE_WIDTH = 200
-_COLUMN_GAP = 24
-_ROW_GAP = 8
-_PADDING = 6
-_MARGIN = 12
+_NODE_WIDTH = 220
+_COLUMN_GAP = 48
+_ROW_GAP = 12
+_PADDING = 8
+_MARGIN = 16
 """Kept free around the boxes"""
+_RADIUS = 8
+"""Of the corners of boxes and of the turns of lines"""
+_ZOOM_STEP = 1.25
+"""One press of a zoom button"""
 
 
 @dataclasses.dataclass
@@ -42,7 +46,10 @@ class Box:
     color: str = "#ffffff"
     tooltip: str = ""
     above: bool = False
-    """Stacked over the first box it hangs from, not in a column after it"""
+    """\
+Stacked over the first box it hangs from, further left, not in a column after it.
+Its first line says what it is to that box, the name is on the second
+"""
 
 
 def _why(node: run_view.Node) -> str:
@@ -173,6 +180,67 @@ def attribute_boxes(term: run_view.Term, view: run_view.RunView) -> list[Box]:
     return boxes
 
 
+def _border(color: str) -> QtGui.QColor:
+    return QtGui.QColor(color).darker(150)
+
+
+class _Card(QtWidgets.QGraphicsPathItem):
+    """A rounded box whose border thickens under the pointer."""
+
+    def __init__(self, place: QtCore.QRectF, color: str) -> None:
+        path = QtGui.QPainterPath()
+        path.addRoundedRect(place, _RADIUS, _RADIUS)
+        super().__init__(path)
+        self.setBrush(QtGui.QColor(color))
+        self.setPen(QtGui.QPen(_border(color), 1.2))
+        self.setAcceptHoverEvents(True)
+
+    def hoverEnterEvent(
+        self, event: QtWidgets.QGraphicsSceneHoverEvent
+    ) -> None:
+        self._set_border_width(2.8)
+
+    def hoverLeaveEvent(
+        self, event: QtWidgets.QGraphicsSceneHoverEvent
+    ) -> None:
+        self._set_border_width(1.2)
+
+    def _set_border_width(self, width: float) -> None:
+        pen = self.pen()
+        pen.setWidthF(width)
+        self.setPen(pen)
+
+
+def _edge(
+    start: QtCore.QRectF, end: QtCore.QRectF, above: bool
+) -> QtGui.QPainterPath:
+    """The line from a parent box to a child box."""
+    path = QtGui.QPainterPath()
+    if above:
+        # Up a trunk that the boxes stacked above share, with a round turn
+        trunk = start.right() - _COLUMN_GAP / 4
+        y = end.center().y()
+        path.moveTo(trunk, start.top())
+        path.lineTo(trunk, y + _RADIUS)
+        path.quadTo(trunk, y, trunk - _RADIUS, y)
+        path.lineTo(end.right(), y)
+        return path
+    # Curves across the gap before the child, straight until then
+    turn = end.left() - _COLUMN_GAP
+    middle = end.left() - _COLUMN_GAP / 2
+    path.moveTo(start.right(), start.center().y())
+    path.lineTo(turn, start.center().y())
+    path.cubicTo(
+        middle,
+        start.center().y(),
+        middle,
+        end.center().y(),
+        end.left(),
+        end.center().y(),
+    )
+    return path
+
+
 def _columns(boxes: list[Box]) -> list[list[Box]]:
     """Boxes by their longest distance from a root, parents' order kept."""
     by_key = {box.key: box for box in boxes}
@@ -218,18 +286,57 @@ class Legend(QtWidgets.QFrame):
             swatch = QtWidgets.QLabel()
             swatch.setFixedSize(side, side)
             swatch.setStyleSheet(
-                f"background: {color}; border: 1px solid #555555;"
+                f"background: {color}; border-radius: 3px;"
+                f"border: 1px solid {_border(color).name()};"
             )
             layout.addWidget(swatch, row, 0)
             layout.addWidget(QtWidgets.QLabel(state), row, 1)
         self.adjustSize()
 
 
+class ZoomButtons(QtWidgets.QWidget):
+    """Buttons to zoom a graph in and out and back to the normal size."""
+
+    def __init__(self, view: GraphView) -> None:
+        super().__init__(view)
+        layout = QtWidgets.QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        theme = QtGui.QIcon.ThemeIcon
+        for icon, text, name, action in (
+            (theme.ZoomIn, "+", "Zoom in", lambda: view.zoom_step(_ZOOM_STEP)),
+            (
+                theme.ZoomOut,
+                "-",
+                "Zoom out",
+                lambda: view.zoom_step(1 / _ZOOM_STEP),
+            ),
+            (theme.ViewRefresh, "R", "Reset zoom", view.reset_view),
+        ):
+            button = QtWidgets.QToolButton()
+            # The icons of the OS, or a letter where it has none
+            if QtGui.QIcon.hasThemeIcon(icon):
+                button.setIcon(QtGui.QIcon.fromTheme(icon))
+            else:
+                button.setText(text)
+            button.setToolTip(name)
+            button.setAccessibleName(name)
+            button.setFixedSize(28, 28)
+            button.clicked.connect(action)
+            layout.addWidget(button)
+        self.adjustSize()
+
+
 class GraphView(QtWidgets.QGraphicsView):
-    """Scrolls over the boxes; dragging moves them."""
+    """\
+Scrolls over the boxes; dragging moves them, the wheel zooms, and a double
+click beside them shows them all.
+"""
 
     clicked = QtCore.pyqtSignal(object)
     legend: Legend | None = None
+    _box_height = 0
+    """Of every box drawn, they are all as high"""
 
     def __init__(self, legend: bool = False) -> None:
         super().__init__()
@@ -239,14 +346,20 @@ class GraphView(QtWidgets.QGraphicsView):
         )
         self.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         self.setDragMode(QtWidgets.QGraphicsView.DragMode.ScrollHandDrag)
+        self.setTransformationAnchor(
+            QtWidgets.QGraphicsView.ViewportAnchor.AnchorUnderMouse
+        )
         self.boxes: dict[Hashable, Box] = {}
         self._items: dict[QtWidgets.QGraphicsItem, Hashable] = {}
+        self.buttons = ZoomButtons(self)
         if legend:
             # Not of the viewport, whose children scroll with the boxes
             self.legend = Legend(self)
 
     def resizeEvent(self, event: QtGui.QResizeEvent) -> None:
         super().resizeEvent(event)
+        corner = self.viewport().geometry().topLeft()
+        self.buttons.move(corner.x() + _PADDING, corner.y() + _PADDING)
         if self.legend:
             corner = self.viewport().geometry().bottomRight()
             self.legend.move(
@@ -254,9 +367,97 @@ class GraphView(QtWidgets.QGraphicsView):
                 corner.y() - self.legend.height() - _PADDING,
             )
 
+    def zoom(self, factor: float) -> None:
+        """Scale the drawing by a factor, up to where one box fills the view."""
+        now = self.transform().m11()
+        # A smaller window lowers the limit: do not jump back to it
+        new = min(now * factor, max(now, self._largest_scale()))
+        self.scale(new / now, new / now)
+        self._update_area()
+
+    def zoom_step(self, factor: float) -> None:
+        """Zoom about the middle of the view, not where the pointer last was."""
+        anchor = self.transformationAnchor()
+        self.setTransformationAnchor(
+            QtWidgets.QGraphicsView.ViewportAnchor.AnchorViewCenter
+        )
+        self.zoom(factor)
+        self.setTransformationAnchor(anchor)
+
+    def _room_for_buttons(self) -> int:
+        return self.buttons.height() + _PADDING
+
+    def _scroll_to_start(self) -> None:
+        for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
+            bar.setValue(bar.minimum())
+
+    def _largest_scale(self) -> float:
+        """The scale at which one box, with a margin, fills the view."""
+        space = self.viewport().size()
+        # The border reaches past the box: 2 more, or a scroll bar shows up
+        around = 2 * _MARGIN + 2
+        return min(
+            space.width() / (_NODE_WIDTH + around),
+            (space.height() - self._room_for_buttons())
+            / (self._box_height + around),
+        )
+
+    def fit(self) -> None:
+        """Show all the boxes at once."""
+        area = self._drawn_area()
+        space = self.viewport().size()
+        width = space.width()
+        height = space.height() - self._room_for_buttons()
+        if self.legend:
+            height -= self.legend.height() + _PADDING
+        if area.isEmpty() or height <= 0:
+            return
+        scale = min(width / area.width(), height / area.height())
+        scale = min(scale, self._largest_scale())
+        self.setTransform(QtGui.QTransform.fromScale(scale, scale))
+        self._update_area()
+        self._scroll_to_start()
+
+    def reset_view(self) -> None:
+        """Back to the normal size and the first boxes."""
+        self.resetTransform()
+        self._update_area()
+        self._scroll_to_start()
+
+    def _drawn_area(self) -> QtCore.QRectF:
+        area = self.scene().itemsBoundingRect()
+        if area.isEmpty():
+            return area
+        # From the origin, where scrolled all the way back is
+        return QtCore.QRectF(
+            0, 0, area.right() + _MARGIN, area.bottom() + _MARGIN
+        )
+
+    def _update_area(self) -> None:
+        area = self._drawn_area()
+        # Room over the first boxes for the buttons, at any zoom
+        area.adjust(0, -self._room_for_buttons() / self.transform().m11(), 0, 0)
+        if self.legend:
+            # Room to scroll the last boxes out from under the legend, which
+            # keeps its size at any zoom
+            below = (self.legend.height() + _PADDING) / self.transform().m11()
+            area.adjust(0, 0, 0, below)
+        self.scene().setSceneRect(area)
+
+    def wheelEvent(self, event: QtGui.QWheelEvent) -> None:
+        # 120 is one notch of a wheel; touchpads send smaller steps
+        self.zoom(1.0015 ** event.angleDelta().y())
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event: QtGui.QMouseEvent) -> None:
+        if self.itemAt(event.position().toPoint()) is None:
+            self.fit()
+        else:
+            super().mouseDoubleClickEvent(event)
+
     def show_boxes(self, boxes: list[Box]) -> None:
         bars = (self.horizontalScrollBar(), self.verticalScrollBar())
-        position = [bar.value() for bar in bars]
+        position = [bar.value() - bar.minimum() for bar in bars]
         scene = self.scene()
         scene.clear()
         self.boxes = {box.key: box for box in boxes}
@@ -265,84 +466,74 @@ class GraphView(QtWidgets.QGraphicsView):
         metrics = QtGui.QFontMetrics(self.font())
         most = max((len(box.lines) for box in boxes), default=1)
         height = most * metrics.height() + 2 * _PADDING
+        self._box_height = height
         places: dict[Hashable, QtCore.QRectF] = {}
         above = [box for box in boxes if box.above]
         beside = [box for box in boxes if not box.above]
-        # The columns start under what is stacked above them
+        # The columns start under what is stacked above them, and to its right
         top_of_columns = len(above) * (height + _ROW_GAP)
+        indent = _COLUMN_GAP if above else 0
         for row, box in enumerate(above):
             places[box.key] = QtCore.QRectF(
-                _COLUMN_GAP, row * (height + _ROW_GAP), _NODE_WIDTH, height
+                0, row * (height + _ROW_GAP), _NODE_WIDTH, height
             )
         for x, column in enumerate(_columns(beside)):
             for y, box in enumerate(column):
                 places[box.key] = QtCore.QRectF(
-                    x * (_NODE_WIDTH + _COLUMN_GAP),
+                    indent + x * (_NODE_WIDTH + _COLUMN_GAP),
                     top_of_columns + y * (height + _ROW_GAP),
                     _NODE_WIDTH,
                     height,
                 )
-
         for place in places.values():
             place.translate(_MARGIN, _MARGIN)
 
-        line = QtGui.QPen(self.palette().color(QtGui.QPalette.ColorRole.Text))
+        # Opaque, so that lines which share their way do not darken
+        text = self.palette().color(QtGui.QPalette.ColorRole.Text)
+        base = self.palette().color(QtGui.QPalette.ColorRole.Base)
+        muted = QtGui.QColor.fromRgbF(
+            *(
+                0.4 * a + 0.6 * b
+                for a, b in zip(text.getRgbF()[:3], base.getRgbF()[:3])
+            )
+        )
+        line = QtGui.QPen(muted, 1.4)
         for box in boxes:
-            end = places[box.key]
             for parent in box.parents:
                 if start := places.get(parent):
-                    # Elbows: the lines of many children share their way
-                    path = QtGui.QPainterPath()
-                    if box.above:
-                        trunk = start.left() + _COLUMN_GAP / 2
-                        path.moveTo(trunk, start.top())
-                        path.lineTo(trunk, end.center().y())
-                    else:
-                        trunk = end.left() - _COLUMN_GAP / 2
-                        path.moveTo(start.right(), start.center().y())
-                        path.lineTo(trunk, start.center().y())
-                        path.lineTo(trunk, end.center().y())
-                    path.lineTo(end.left(), end.center().y())
+                    path = _edge(start, places[box.key], box.above)
                     scene.addPath(path, line)
-
         # The boxes are light in any theme, so their text is dark
-        ink = QtGui.QBrush(QtGui.QColor("#1e1e1e"))
+        ink = QtGui.QColor("#1e1e1e")
+        faded = QtGui.QColor("#555555")
+        bold = QtGui.QFont(self.font())
+        bold.setBold(True)
         for box in boxes:
             place = places[box.key]
-            item = scene.addRect(
-                place,
-                QtGui.QPen(QtGui.QColor("#555555")),
-                QtGui.QBrush(QtGui.QColor(box.color)),
-            )
+            item = _Card(place, box.color)
+            scene.addItem(item)
             item.setToolTip(box.tooltip)
             self._items[item] = box.key
             top = place.top() + (height - len(box.lines) * metrics.height()) / 2
+            name = 1 if box.above else 0
             for number, text in enumerate(box.lines):
+                font = bold if number == name else self.font()
                 label = QtWidgets.QGraphicsSimpleTextItem(
-                    metrics.elidedText(
+                    QtGui.QFontMetrics(font).elidedText(
                         text,
                         QtCore.Qt.TextElideMode.ElideRight,
                         _NODE_WIDTH - 2 * _PADDING,
                     ),
                     item,
                 )
-                label.setFont(self.font())
-                label.setBrush(ink)
+                label.setFont(font)
+                label.setBrush(ink if number == name else faded)
                 label.setPos(
                     place.left() + _PADDING, top + number * metrics.height()
                 )
-
-        area = scene.itemsBoundingRect()
-        # From the origin, where scrolled all the way back is
-        area = QtCore.QRectF(
-            0, 0, area.right() + _MARGIN, area.bottom() + _MARGIN
-        )
-        if self.legend:
-            # Room to scroll the last boxes out from under the legend
-            area.adjust(0, 0, 0, self.legend.height() + _PADDING)
-        scene.setSceneRect(area)
+        self._update_area()
         for bar, value in zip(bars, position):
-            bar.setValue(value)
+            bar.setValue(bar.minimum() + value)
 
     def mouseReleaseEvent(self, event: QtGui.QMouseEvent) -> None:
         super().mouseReleaseEvent(event)

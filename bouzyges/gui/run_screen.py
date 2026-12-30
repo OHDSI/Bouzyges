@@ -356,8 +356,7 @@ class RunScreen(QtWidgets.QWidget):
     def _term_selected(self) -> None:
         self._expanded.clear()
         for view in (self.hierarchy, self.attributes):
-            view.horizontalScrollBar().setValue(0)
-            view.verticalScrollBar().setValue(0)
+            view.reset_view()
         self.show_term()
 
     def show_term(self) -> None:
