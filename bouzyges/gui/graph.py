@@ -62,6 +62,8 @@ Its first line says what it is to that box, the name is on the second
     """Stands for many concepts, drawn with a dashed border"""
     unfolded: bool = False
     """One of the concepts of a group that was expanded"""
+    paired: bool = False
+    """Goes in the order of its parents, not of its name"""
 
 
 def _why(node: run_view.Node) -> str:
@@ -141,7 +143,7 @@ def attribute_boxes(term: run_view.Term, view: run_view.RunView) -> list[Box]:
     )
     root = "term"
     boxes = [Box(root, (term.term,), color=COLORS[run_view.ASKING])]
-    for sctid in anchors:
+    for sctid in sorted(anchors, key=lambda a: view.name(a).casefold()):
         node = term.nodes.get(sctid)
         by_s1 = node is not None and node.state == run_view.ACCEPTED_S1
         boxes.append(
@@ -192,6 +194,7 @@ def attribute_boxes(term: run_view.Term, view: run_view.RunView) -> list[Box]:
                 [key],
                 COLORS[run_view.ACCEPTED_RULE],
                 "" if value is None else str(value),
+                paired=True,
             )
         )
     return boxes
@@ -284,7 +287,8 @@ def _edge(
 def _columns(boxes: list[Box]) -> list[list[Box]]:
     """\
 Boxes by their longest distance from a root. In a column the groups come first,
-then what was expanded out of them, and within each the parents' order is kept.
+then what was expanded out of them, and within each they go by name, so that a
+box does not move about while a run is followed.
 """
     by_key = {box.key: box for box in boxes}
     depths: dict[Hashable, int] = {}
@@ -309,7 +313,11 @@ then what was expanded out of them, and within each the parents' order is kept.
             key=lambda box: (
                 not box.group,
                 not box.unfolded,
-                min((rows[p] for p in box.parents if p in rows), default=0),
+                min((rows[p] for p in box.parents if p in rows), default=0)
+                if box.paired
+                else 0,
+                # A group by what it is of: its count changes as the run goes
+                str(box.key) if box.group else box.lines[0].casefold(),
             )
         )
         rows |= {box.key: row for row, box in enumerate(column)}
