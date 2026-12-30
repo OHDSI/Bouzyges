@@ -17,12 +17,12 @@ class SystemOneStepTest(WindowTest):
 
     def test_off_by_default_and_needs_no_key(self):
         self.assertFalse(PARAMS.s1.enabled)
-        self.assertFalse(self.page.settings.isVisibleTo(self.page))
+        self.assertFalse(self.page.settings.isEnabled())
         self.assertEqual(self.page.problems(), [])
 
     def test_settings_are_written(self):
         self.page.enabled.setChecked(True)
-        self.assertTrue(self.page.settings.isVisibleTo(self.page))
+        self.assertTrue(self.page.settings.isEnabled())
         self.assertEqual(self.page.problems(), ["S1_API_KEY is not set."])
         self.assertFalse(self.window.review.run_button.isEnabled())
 

@@ -11,54 +11,81 @@ from bouzyges.parameters.defaults import (
 )
 
 from ..connection import LLM_TIMEOUT, ConnectionTest, ping_systemone
-from ..widgets import set_icon
 from .base import Problem, StepPage
+from ..widgets import hint, set_icon
 
-# Setting, label and explanation of every threshold
-THRESHOLDS = (
-    (
-        "noul_reject",
-        'Answer "no" at or below',
-        'Probability of "yes" at which a yes-or-no question is settled.',
-    ),
-    (
-        "noul_accept",
-        'Answer "yes" at or above',
-        "Questions between the two go to the language model.",
-    ),
-    (
-        "choice_band",
-        "Choice: band below the leading option",
-        "With another option within it, the choice goes to the language model.",
-    ),
-    (
-        "choice_min_probability",
-        "Choice: least probability of the leading option",
-        "A less probable leader goes to the language model too.",
-    ),
+# Setting and label of the thresholds of each kind of question
+NOUL_THRESHOLDS = (
+    ("noul_reject", '"No" at or below'),
+    ("noul_accept", '"Yes" at or above'),
 )
+CHOICE_THRESHOLDS = (
+    ("choice_band", "Band below the leader"),
+    ("choice_min_probability", "Least for the leader"),
+)
+
+
+# Few have heard of such models: their maker's introduction to them
+ABOUT_URL = "https://typesafe.ai/blog/introducing-system-one-models-and-jev"
+
+
+class NoulScale(QtWidgets.QWidget):
+    """\
+Who settles a yes-or-no question, by the probability of "yes" that System One
+gives: it does at both ends, and the language model in between.
+"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedHeight(28)
+
+    def paintEvent(self, event: QtGui.QPaintEvent | None) -> None:
+        reject, accept = PARAMS.s1.noul_reject, PARAMS.s1.noul_accept
+        painter = QtGui.QPainter(self)
+        if not self.isEnabled():
+            painter.setOpacity(0.4)
+        for start, end, color, text in (
+            (0.0, reject, "#a04444", '"no"'),
+            (reject, accept, "#c08a2e", "language model"),
+            (accept, 1.0, "#3f7f4f", '"yes"'),
+        ):
+            left = round(start * self.width())
+            part = QtCore.QRect(
+                left, 0, round(end * self.width()) - left, self.height()
+            )
+            # Thresholds out of order leave nothing in between
+            if part.width() <= 0:
+                continue
+            painter.fillRect(part, QtGui.QColor(color))
+            painter.setPen(QtGui.QColor("white"))
+            if painter.fontMetrics().horizontalAdvance(text) < part.width():
+                painter.drawText(
+                    part, QtCore.Qt.AlignmentFlag.AlignCenter, text
+                )
 
 
 class SystemOnePage(StepPage):
     title = "System One"
-    intro = (
-        "Optional: a decision model that answers the questions first, so that "
-        "the language model is only asked what it is not sure about."
-    )
-
+    intro = """\
+Modifies the traversal loop to prompt System One class model instead of an \
+LLM. When low confidence is reported by former, question will be retried with \
+the latter.
+"""
     environment_requested = QtCore.pyqtSignal()
 
     def __init__(self) -> None:
         super().__init__()
+        self.intro_label.setText(
+            f'{self.intro}<br><a href="{ABOUT_URL}">What is System One?</a>'
+        )
+        # Qt guesses by the first line only, which has no tags
+        self.intro_label.setTextFormat(QtCore.Qt.TextFormat.RichText)
+        self.intro_label.setOpenExternalLinks(True)
 
         self.enabled = QtWidgets.QCheckBox("Ask a System One model first")
-        self.add_field(
-            "",
-            self.enabled,
-            "The run stops if it can not be reached.",
-        )
+        self.add_field("", self.enabled)
 
-        # Everything below, shown only when it is used
+        # Everything below, greyed out unless it is used
         self.settings = QtWidgets.QWidget()
         column = QtWidgets.QVBoxLayout(self.settings)
         column.setContentsMargins(0, 0, 0, 0)
@@ -67,13 +94,10 @@ class SystemOnePage(StepPage):
         outer, self.body = self.body, column
 
         self.endpoint = QtWidgets.QLineEdit()
-        self.endpoint.setPlaceholderText("From S1_ENDPOINT, else the default")
-        self.endpoint_box = self.add_field(
-            "System One endpoint",
-            self.endpoint,
-            "The URL that questions are posted to. The default is "
-            f"{DEFAULT_S1_ENDPOINT}.",
+        self.endpoint.setPlaceholderText(
+            f"S1_ENDPOINT, else {DEFAULT_S1_ENDPOINT}"
         )
+        self.endpoint_box = self.add_field("Endpoint", self.endpoint)
         self.model_input = QtWidgets.QLineEdit()
         self.model_input.setPlaceholderText(DEFAULT_S1_MODEL)
         self.add_field("Model ID", self.model_input)
@@ -89,24 +113,21 @@ class SystemOnePage(StepPage):
         row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(self.environment_button)
         row.addWidget(self.credential_status, 1)
-        self.credential_box = self.add_field(
-            "Credentials",
-            credentials,
-            "S1_API_KEY comes from the environment or a .env file, never from "
-            "the configuration file.",
-        )
+        self.credential_box = self.add_field("Credentials", credentials)
 
         self.thresholds: dict[str, QtWidgets.QDoubleSpinBox] = {}
         self.threshold_boxes: dict[str, QtWidgets.QWidget] = {}
-        for setting, label, explanation in THRESHOLDS:
-            spin = QtWidgets.QDoubleSpinBox()
-            spin.setRange(0, 1)
-            spin.setSingleStep(0.05)
-            spin.setDecimals(2)
-            self.thresholds[setting] = spin
-            self.threshold_boxes[setting] = self.add_field(
-                label, spin, explanation
-            )
+        self.noul_scale = NoulScale()
+        self._add_thresholds(
+            "Yes-or-no questions",
+            NOUL_THRESHOLDS,
+            picture=self.noul_scale,
+        )
+        self._add_thresholds(
+            "Choices",
+            CHOICE_THRESHOLDS,
+            explanation="Close or weak choices go to the language model.",
+        )
 
         self.connection = ConnectionTest(ping_systemone, lambda: LLM_TIMEOUT)
         self.body.addWidget(self.connection)
@@ -125,17 +146,49 @@ class SystemOnePage(StepPage):
                 ),
             )
 
+    def _add_thresholds(
+        self,
+        title: str,
+        thresholds: tuple[tuple[str, str], ...],
+        explanation: str = "",
+        picture: QtWidgets.QWidget | None = None,
+    ) -> None:
+        """Thresholds of one kind of question, side by side."""
+        fields = QtWidgets.QWidget()
+        column = QtWidgets.QVBoxLayout(fields)
+        column.setContentsMargins(0, 0, 0, 0)
+        row = QtWidgets.QHBoxLayout()
+        if explanation:
+            column.addWidget(hint(explanation))
+        if picture is not None:
+            column.addWidget(picture)
+        column.addLayout(row)
+        for setting, label in thresholds:
+            spin = QtWidgets.QDoubleSpinBox()
+            spin.setRange(0, 1)
+            spin.setSingleStep(0.05)
+            spin.setDecimals(2)
+            row.addWidget(QtWidgets.QLabel(label))
+            row.addWidget(spin)
+            row.addSpacing(24)
+            self.thresholds[setting] = spin
+        row.addStretch()
+        box = self.add_field(title, fields)
+        for setting, _ in thresholds:
+            self.threshold_boxes[setting] = box
+
     def _load(self) -> None:
         self.enabled.setChecked(PARAMS.s1.enabled)
         self.endpoint.setText(PARAMS.s1.endpoint or "")
         self.model_input.setText(PARAMS.s1.model)
         for setting, spin in self.thresholds.items():
             spin.setValue(getattr(PARAMS.s1, setting))
-        self.settings.setVisible(PARAMS.s1.enabled)
+        self.settings.setEnabled(PARAMS.s1.enabled)
+        self.noul_scale.update()
 
     def enabled_changed(self, checked: bool) -> None:
         PARAMS.s1.enabled = checked
-        self.settings.setVisible(checked)
+        self.settings.setEnabled(checked)
         self.logger.debug(f"System One enabled: {checked}")
 
     def endpoint_changed(self, text: str) -> None:
@@ -148,6 +201,7 @@ class SystemOnePage(StepPage):
 
     def threshold_changed(self, setting: str, value: float) -> None:
         setattr(PARAMS.s1, setting, round(value, 2))
+        self.noul_scale.update()
         self.logger.debug(f"{setting} set to: {value:.2f}")
 
     def show_problems(self, problems: list[Problem]) -> None:
