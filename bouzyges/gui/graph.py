@@ -15,15 +15,16 @@ from bouzyges import run_view
 GROUP_SIZE = 7
 """Rejected siblings of one reason are collapsed from this many on"""
 
+# In the order of the legend: what is open, then what was accepted and rejected
 COLORS = {
-    run_view.CANDIDATE: "#ffffff",
     run_view.ASKING: "#ffe08a",
-    run_view.ACCEPTED_LLM: "#a6e3a1",
+    run_view.CANDIDATE: "#ffffff",
     run_view.ACCEPTED_RULE: "#a9d4f5",
-    run_view.REJECTED_LLM: "#f5b5b5",
     run_view.ACCEPTED_S1: "#a6e3a1",
-    run_view.REJECTED_S1: "#f5b5b5",
+    run_view.ACCEPTED_LLM: "#a6e3a1",
     run_view.PRUNED: "#d4d4d4",
+    run_view.REJECTED_S1: "#f5b5b5",
+    run_view.REJECTED_LLM: "#f5b5b5",
 }
 
 BY_S1 = (run_view.ACCEPTED_S1, run_view.REJECTED_S1)
@@ -340,12 +341,23 @@ class Legend(QtWidgets.QFrame):
         layout.setContentsMargins(_PADDING, _PADDING, _PADDING, _PADDING)
         layout.setVerticalSpacing(2)
         side = self.fontMetrics().ascent() + 2
+        self._entries: dict[tuple[str, bool], tuple[QtWidgets.QLabel, ...]] = {}
+        """The swatch and name of each state, by how its boxes are filled"""
         for row, (state, color) in enumerate(COLORS.items()):
             swatch = QtWidgets.QLabel()
             swatch.setPixmap(_swatch(color, side, state in BY_S1))
+            name = QtWidgets.QLabel(state)
             layout.addWidget(swatch, row, 0)
-            layout.addWidget(QtWidgets.QLabel(state), row, 1)
+            layout.addWidget(name, row, 1)
+            self._entries[color, state in BY_S1] = swatch, name
         self.adjustSize()
+
+    def gray_out_all_but(self, boxes: list[Box]) -> None:
+        """Gray out the states that none of the boxes is in."""
+        drawn = {(box.color, box.striped) for box in boxes}
+        for key, labels in self._entries.items():
+            for label in labels:
+                label.setEnabled(key in drawn)
 
 
 class ZoomButtons(QtWidgets.QWidget):
@@ -579,6 +591,8 @@ click beside them shows them all.
             self.buttons.adjustSize()
 
     def show_boxes(self, boxes: list[Box]) -> None:
+        if self.legend:
+            self.legend.gray_out_all_but(boxes)
         bars = (self.horizontalScrollBar(), self.verticalScrollBar())
         position = [bar.value() - bar.minimum() for bar in bars]
         scene = self.scene()
