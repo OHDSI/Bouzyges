@@ -71,8 +71,18 @@ directory. Attribute suggestions follow `HermesAPI`'s upstream-only logic.
             raise RF2Error(f"{sctid} is not an active concept of the release")
         return index
 
+    def _term(self, index: int) -> SCTDescription:
+        """\
+The fully specified name: unlike a preferred term, it says what is meant, such
+as "and/or" for "and". Attributes lose their tag, as the Editorial Guide heads
+their definitions without it.
+"""
+        return SCTDescription(
+            self.release.fsn(index).removesuffix(" (attribute)")
+        )
+
     def _pt(self, sctid: int) -> SCTDescription:
-        return SCTDescription(self.release.pt(self._index(sctid)))
+        return self._term(self._index(sctid))
 
     async def get_mrcm_entries(self) -> list[MRCMDomainRefsetEntry]:
         domains = sorted(
@@ -97,7 +107,7 @@ directory. Attribute suggestions follow `HermesAPI`'s upstream-only logic.
 
         return Concept(
             sctid=SCTID(release.sctids[index]),
-            pt=SCTDescription(release.pt(index)),
+            pt=self._term(index),
             fsn=SCTDescription(release.fsn(index)),
             groups=frozenset(
                 AttributeGroup(frozenset(g)) for g in groups.values()

@@ -72,7 +72,7 @@ class FakeLLM(BaseHTTPRequestHandler):
         self.keys.append(self.headers["Authorization"])
         # The supertype question has no way out, so name the finding one
         answer = next(
-            (w for w in ("[NAY]", "[NONE]") if w in request), "[Sign]"
+            (w for w in ("[NAY]", "[NONE]") if w in request), "[Sign (thing)]"
         )
         status = 400 if "Broken" in request else self.status
         if self.revoke:

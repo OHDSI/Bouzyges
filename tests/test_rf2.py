@@ -79,7 +79,7 @@ class TestContent(ReleaseCase):
     async def test_mrcm_entries_of_the_whitelisted_supertypes(self):
         self.assertEqual(
             [(e.sctid, e.term) for e in self.api.mrcm_entries],
-            [(fx.PROCEDURE, "Action"), (fx.FINDING, "Sign")],
+            [(fx.PROCEDURE, "Action (thing)"), (fx.FINDING, "Sign (thing)")],
         )
         self.assertEqual(
             self.api.mrcm_entries[1].domain_constraint, fx.rc(fx.FINDING)
@@ -87,7 +87,7 @@ class TestContent(ReleaseCase):
 
     async def test_concept_has_us_terms_groups_and_parents(self):
         concept = await self.api.get_concept(SCTID(fx.RARE_LUNG_DISORDER))
-        self.assertEqual(concept.pt, "Odd bellows illness")
+        self.assertEqual(concept.pt, "Odd bellows illness (thing)")
         self.assertEqual(concept.fsn, "Odd bellows illness (thing)")
         self.assertTrue(concept.defined)
         self.assertEqual(concept.parents, {fx.LUNG_DISORDER})
@@ -124,7 +124,7 @@ class TestContent(ReleaseCase):
     async def test_children(self):
         children = await self.api.get_concept_children(SCTID(fx.ROOT))
         self.assertEqual(list(children), sorted(children))
-        self.assertEqual(children[SCTID(fx.FINDING)], "Sign")
+        self.assertEqual(children[SCTID(fx.FINDING)], "Sign (thing)")
         self.assertNotIn(fx.RETIRED, children)
         self.assertEqual(
             await self.api.get_concept_children(SCTID(fx.LEFT_LUNG)), {}
@@ -163,7 +163,7 @@ class TestContent(ReleaseCase):
         # Neither 'Is a' nor the inactive attribute
         self.assertEqual(list(suggestions), [fx.SITE, fx.MORPHOLOGY])
         site = suggestions[SCTID(fx.SITE)]
-        self.assertEqual(site.pt, "Place")
+        self.assertEqual(site.pt, "Place (thing)")
         (domain,) = site.attribute_domain
         self.assertEqual(domain.domain_id, fx.FINDING)
         self.assertIs(domain.grouped, True)  # The latest item
