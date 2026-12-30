@@ -85,9 +85,6 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         layout.setSpacing(6)
         # What the ox does not take centres the rest
         layout.addStretch(1)
-        layout.addWidget(heading("Bouzyges", 1.8))
-        layout.addWidget(hint("Find the SNOMED CT ancestors of your terms."))
-        layout.addSpacing(6)
         ox = QtWidgets.QHBoxLayout()
         ox.addStretch(1)
         ox.addWidget(self.animation, 1000)

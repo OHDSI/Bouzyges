@@ -33,7 +33,7 @@ class AnimationTest(WindowTest):
         self.assertEqual(len(frames), 128)
         for frame in frames:
             self.assertEqual({len(line) for line in frame}, {72})
-            self.assertEqual(len(frame), 16)
+            self.assertEqual(len(frame), 17)
 
     def test_frames_follow_each_other_and_start_over(self):
         self.art.frame = len(self.art.frames) - 2
