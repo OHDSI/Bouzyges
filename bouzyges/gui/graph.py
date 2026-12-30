@@ -6,7 +6,8 @@ lines from left to right.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Hashable
+import functools
+from collections.abc import Callable, Hashable
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
@@ -41,6 +42,8 @@ _MARGIN = 16
 """Kept free around the boxes"""
 _RADIUS = 8
 """Of the corners of boxes and of the turns of lines"""
+_LINE_WIDTH = 5
+"""Of the lines of the box under the pointer, in pixels at any zoom"""
 _ZOOM_STEP = 1.25
 """One press of a zoom button"""
 
@@ -218,8 +221,24 @@ def _stripes(color: str) -> QtGui.QBrush:
     return QtGui.QBrush(tile)
 
 
+def _related(
+    key: Hashable, links: dict[Hashable, list[Hashable]]
+) -> set[Hashable]:
+    """The key and all that can be reached from it over the links."""
+    found, left = {key}, [key]
+    while left:
+        for other in links.get(left.pop(), []):
+            if other not in found:
+                found.add(other)
+                left.append(other)
+    return found
+
+
 class _Card(QtWidgets.QGraphicsPathItem):
     """A rounded box whose border thickens under the pointer."""
+
+    hovered: Callable[[bool], None] | None = None
+    """Told when the pointer comes and goes"""
 
     def __init__(
         self,
@@ -242,11 +261,15 @@ class _Card(QtWidgets.QGraphicsPathItem):
         self, event: QtWidgets.QGraphicsSceneHoverEvent
     ) -> None:
         self._set_border_width(2.8)
+        if self.hovered:
+            self.hovered(True)
 
     def hoverLeaveEvent(
         self, event: QtWidgets.QGraphicsSceneHoverEvent
     ) -> None:
         self._set_border_width(1.2)
+        if self.hovered:
+            self.hovered(False)
 
     def _set_border_width(self, width: float) -> None:
         pen = self.pen()
@@ -434,6 +457,8 @@ click beside them shows them all.
     """The middle of the first box of the first column"""
     _at_start = True
     """Nobody has moved the view: it stays with the first box"""
+    _hovered: Hashable | None = None
+    """The box under the pointer"""
 
     def __init__(self, legend: bool = False) -> None:
         super().__init__()
@@ -447,6 +472,10 @@ click beside them shows them all.
             QtWidgets.QGraphicsView.ViewportAnchor.AnchorUnderMouse
         )
         self.boxes: dict[Hashable, Box] = {}
+        # Each line with the keys of the parent and the child that it joins
+        self._edges: list[
+            tuple[Hashable, Hashable, QtWidgets.QGraphicsPathItem]
+        ] = []
         self._items: dict[QtWidgets.QGraphicsItem, Hashable] = {}
         # The graph with a legend is the one with groups of concepts
         self.buttons = ZoomButtons(self, groups=legend)
@@ -592,6 +621,54 @@ click beside them shows them all.
             labels.append(label)
         return labels
 
+    def _hover(self, key: Hashable, inside: bool) -> None:
+        self._hovered = key if inside else None
+        self._highlight()
+
+    def leaveEvent(self, event: QtCore.QEvent) -> None:
+        # A box drawn anew under the pointer may never be told that it left
+        self._hovered = None
+        self._highlight()
+        super().leaveEvent(event)
+
+    def _highlight(self) -> None:
+        """Make the lines to all over and under the hovered box stand out."""
+        above: set[Hashable] = set()
+        below: set[Hashable] = set()
+        if self._hovered in self.boxes:
+            parents = {key: box.parents for key, box in self.boxes.items()}
+            children: dict[Hashable, list[Hashable]] = {}
+            for key, over in parents.items():
+                for parent in over:
+                    children.setdefault(parent, []).append(key)
+            above = _related(self._hovered, parents)
+            below = _related(self._hovered, children)
+        # Black on a light ground, white on a dark one
+        base = self.palette().color(QtGui.QPalette.ColorRole.Base)
+        strong = QtGui.QPen(
+            QtGui.QColor("#000000" if base.lightness() > 127 else "#ffffff"),
+            _LINE_WIDTH,
+        )
+        strong.setCosmetic(True)
+        plain = self._line_pen()
+        for parent, child, edge in self._edges:
+            on = child in above or parent in below
+            edge.setPen(strong if on else plain)
+            edge.setZValue(0.5 if on else 0)
+
+    def _line_pen(self) -> QtGui.QPen:
+        """The pen of a line that is not highlighted."""
+        # Opaque, so that lines which share their way do not darken
+        text = self.palette().color(QtGui.QPalette.ColorRole.Text)
+        base = self.palette().color(QtGui.QPalette.ColorRole.Base)
+        muted = QtGui.QColor.fromRgbF(
+            *(
+                0.4 * a + 0.6 * b
+                for a, b in zip(text.getRgbF()[:3], base.getRgbF()[:3])
+            )
+        )
+        return QtGui.QPen(muted, 1.4)
+
     def set_collapsible(self, collapsible: bool) -> None:
         """Offer to collapse the groups, while some are expanded."""
         if button := self.buttons.collapse:
@@ -607,6 +684,7 @@ click beside them shows them all.
         scene.clear()
         self.boxes = {box.key: box for box in boxes}
         self._items = {}
+        self._edges = []
 
         labels = {box.key: self._labels(box) for box in boxes}
         heights = {
@@ -646,24 +724,18 @@ click beside them shows them all.
         for place in places.values():
             place.translate(_MARGIN, _MARGIN)
 
-        # Opaque, so that lines which share their way do not darken
-        text = self.palette().color(QtGui.QPalette.ColorRole.Text)
-        base = self.palette().color(QtGui.QPalette.ColorRole.Base)
-        muted = QtGui.QColor.fromRgbF(
-            *(
-                0.4 * a + 0.6 * b
-                for a, b in zip(text.getRgbF()[:3], base.getRgbF()[:3])
-            )
-        )
-        line = QtGui.QPen(muted, 1.4)
+        line = self._line_pen()
         for box in boxes:
             for parent in box.parents:
                 if start := places.get(parent):
                     path = _edge(start, places[box.key], box.above)
-                    scene.addPath(path, line)
+                    edge = scene.addPath(path, line)
+                    self._edges.append((parent, box.key, edge))
         for box in boxes:
             place = places[box.key]
             item = _Card(place, box.color, box.striped, box.group)
+            item.setZValue(1)  # Over every line
+            item.hovered = functools.partial(self._hover, box.key)
             scene.addItem(item)
             item.setToolTip(box.tooltip)
             self._items[item] = box.key
@@ -672,6 +744,7 @@ click beside them shows them all.
                 label.setParentItem(item)
                 label.setPos(place.left() + _PADDING, top)
                 top += label.boundingRect().height()
+        self._highlight()
         self._update_area()
         # Boxes stacked over the first one are read from the top
         self._root_y = (
