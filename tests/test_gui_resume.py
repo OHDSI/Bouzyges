@@ -185,6 +185,28 @@ class ResumeScreenTest(WindowTest):
             self.window.run_screen.run_status.text(), "Status: Finished"
         )
 
+    def test_counts_follow_the_run(self):
+        os.environ["OPENAI_API_KEY"] = "key"
+        self.open_and_resume()
+        screen = self.window.run_screen
+        seen = []
+
+        async def finish_the_rest(**_):
+            history = History(str(self.run_dir / HISTORY_FILE))
+            for job in screen.resume.jobs - screen.resume.done:
+                log = history.for_job(job)
+                log.write("job", term=job)
+                log.write("done")
+            screen.poll()
+            seen.append(screen.overview.text())
+            return True
+
+        job = mock.Mock(run=finish_the_rest)
+        prepare = mock.AsyncMock(return_value=job)
+        with mock.patch.object(Bouzyges, "prepare", prepare):
+            asyncio.run(screen.run())
+        self.assertIn("3 done, 0 failed, 0 pending", seen[0])
+
     def test_command_line_opens_the_run(self):
         with mock.patch("bouzyges.gui.app.run_gui") as run_gui:
             main(["--resume", str(self.run_dir)])

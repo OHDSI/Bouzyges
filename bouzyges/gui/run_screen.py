@@ -5,7 +5,7 @@ look at. All it shows about the terms is read from the history of the run.
 
 import asyncio
 import os
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Sequence
 
 import qasync
 from PyQt6 import QtCore, QtGui, QtWidgets
@@ -270,17 +270,7 @@ class RunScreen(QtWidgets.QWidget):
         self.run_status.setVisible(not self.viewing)
 
         if resume:
-            lines = [
-                f"{resume.run_dir}",
-                f"Terms: {len(resume.done)} done, {len(resume.failed)} "
-                f"failed, {resume.pending} pending.",
-            ]
-            lines += [
-                f'<span style="{ERROR_STYLE}">{problem}</span>'
-                for problem in problems
-            ]
-            self.overview.setTextFormat(QtCore.Qt.TextFormat.RichText)
-            self.overview.setText("<br>".join(lines))
+            self._show_overview(problems)
         elif not self.viewing:
             self.overview.clear()
         self.overview.setVisible(bool(self.overview.text()))
@@ -291,6 +281,29 @@ class RunScreen(QtWidgets.QWidget):
                 self.progress_bar.setEnabled(True)
             status = "Not ready" if problems else self.outcome or "Ready"
             self.run_status.setText(f"Status: {status}")
+
+    def _show_overview(self, problems: Sequence[str] = ()) -> None:
+        """Say how many terms of the run to resume are done and left."""
+        resume = self.resume
+        done, failed = resume.done, resume.failed
+        if self.running:
+            # The history moves on; `resume` is what it was at the start
+            done, failed = (
+                {j for j, t in self.view.terms.items() if t.status == status}
+                for status in (run_view.DONE, run_view.FAILED)
+            )
+        pending = len(resume.jobs - done - failed)
+        lines = [
+            f"{resume.run_dir}",
+            f"Terms: {len(done)} done, {len(failed)} failed, "
+            f"{pending} pending.",
+        ]
+        lines += [
+            f'<span style="{ERROR_STYLE}">{problem}</span>'
+            for problem in problems
+        ]
+        self.overview.setTextFormat(QtCore.Qt.TextFormat.RichText)
+        self.overview.setText("<br>".join(lines))
 
     ## Reading the history
     def _left_of(self, run_dir: str) -> Resume | None:
@@ -321,6 +334,8 @@ class RunScreen(QtWidgets.QWidget):
             self._show_row(job)
         if not changed:
             return
+        if self.running and self.resume is not None:
+            self._show_overview()
         if not self.table.selectedItems():
             self.table.selectRow(0)  # Draws it
         elif self.selected_job() in changed:
