@@ -1,3 +1,4 @@
+import collections
 import logging
 
 from PyQt6 import QtCore, QtWidgets
@@ -5,49 +6,50 @@ from PyQt6 import QtCore, QtWidgets
 from bouzyges.utils.logger import FORMATTER
 
 
-class _LogModel(QtCore.QStringListModel):
-    """\
-The lines of the log. Records may come from other threads: a signal brings
-them to the thread of the interface.
-"""
-
-    message = QtCore.pyqtSignal(str)
-    max_records = 2000
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.message.connect(self.append)
-
-    @QtCore.pyqtSlot(str)
-    def append(self, text: str) -> None:
-        row = self.rowCount()
-        self.insertRow(row)
-        self.setData(self.index(row), text)
-
-        # Limit the number of records
-        if self.rowCount() > self.max_records:
-            self.removeRow(0)
-
-
 class BouzygesLoggingSpace(logging.Handler):
     """\
-A logging handler that outputs log records to a QListView widget.
+A logging handler that shows the latest records in a text widget.
+
+Logging a record only stores it; a timer of the widget draws the stored ones.
+Records may come from other threads, and logging stays cheap however many there
+are. The log file and the console still get every record in full.
 """
+
+    max_records = 50
+    max_chars = 1000
+    interval_ms = 250
 
     def __init__(self) -> None:
         super().__init__()
-        self.widget = QtWidgets.QListView()
-        # Owned here: the logger may outlive the window
-        self.model = _LogModel()
-        self.widget.setModel(self.model)
-        self.model.rowsInserted.connect(self.widget.scrollToBottom)
-        self.widget.setWordWrap(True)
-        self.widget.setAlternatingRowColors(True)
-        self.widget.setEditTriggers(
-            QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers
+        self.widget = QtWidgets.QPlainTextEdit()
+        self.widget.setReadOnly(True)
+
+        self._records: collections.deque[str] = collections.deque(
+            maxlen=self.max_records
         )
+        self._stale = False
+        timer = QtCore.QTimer(self.widget)
+        timer.timeout.connect(self.refresh)
+        timer.start(self.interval_ms)
 
         self.setFormatter(FORMATTER)
 
     def emit(self, record):
-        self.model.message.emit(self.format(record))
+        text = self.format(record)
+        if len(text) > self.max_chars:
+            text = text[: self.max_chars] + " [...]"
+        self._records.append(text)
+        self._stale = True
+
+    def refresh(self) -> None:
+        """Draw the records logged since the last call."""
+        if not self._stale:
+            return
+        assert self.lock is not None  # held by `handle` around `emit`
+        with self.lock:
+            lines = list(self._records)
+            self._stale = False
+        self.widget.setPlainText("\n".join(lines))
+        bar = self.widget.verticalScrollBar()
+        assert bar is not None
+        bar.setValue(bar.maximum())

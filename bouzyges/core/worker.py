@@ -781,6 +781,8 @@ otherwise.
 
         pending: list[Concept] = []
         for child in good_children.values():
+            # Rules and recorded answers never suspend: let the window redraw
+            await asyncio.sleep(0)
             is_inferrable_supertype: bool = (
                 await self.snomed.check_inferred_subsumption(
                     child, self.portrait
