@@ -166,6 +166,7 @@ class RunScreen(QtWidgets.QWidget):
 
         self.hierarchy = GraphView(legend=True)
         self.hierarchy.clicked.connect(self.toggle_group)
+        self.hierarchy.collapse_requested.connect(self.collapse_groups)
         self.attributes = GraphView()
         # Not a label: compositions have no spaces to wrap at
         self.term_note = QtWidgets.QPlainTextEdit()
@@ -223,6 +224,7 @@ class RunScreen(QtWidgets.QWidget):
         self._rows.clear()
         self.table.setRowCount(0)
         self.hierarchy.show_boxes([])
+        self.hierarchy.set_collapsible(False)
         self.attributes.show_boxes([])
         self.term_note.clear()
         self.terms.setVisible(True)
@@ -387,11 +389,16 @@ class RunScreen(QtWidgets.QWidget):
             return
         boxes, self._toggles = hierarchy_boxes(term, self.view, self._expanded)
         self.hierarchy.show_boxes(boxes)
+        self.hierarchy.set_collapsible(bool(self._expanded))
         self.attributes.show_boxes(attribute_boxes(term, self.view))
         note = term.error or term.scg or ""
         if note != self.term_note.toPlainText():
             self.term_note.setPlainText(note)
         self.term_note.setVisible(bool(note))
+
+    def collapse_groups(self) -> None:
+        self._expanded.clear()
+        self.show_term()
 
     def toggle_group(self, key: Hashable) -> None:
         """Expand or collapse the group of rejected concepts clicked."""

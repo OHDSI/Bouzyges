@@ -57,6 +57,10 @@ Stacked over the first box it hangs from, further left, not in a column after it
 Its first line says what it is to that box, the name is on the second
 """
     striped: bool = False
+    group: bool = False
+    """Stands for many concepts, drawn with a dashed border"""
+    unfolded: bool = False
+    """One of the concepts of a group that was expanded"""
 
 
 def _why(node: run_view.Node) -> str:
@@ -100,6 +104,7 @@ collapses a group when clicked, the key of that group.
                 COLORS[nodes[0].state],
                 "Click to show them",
                 striped=nodes[0].state in BY_S1,
+                group=True,
             )
         )
 
@@ -120,6 +125,7 @@ collapses a group when clicked, the key of that group.
                 COLORS[node.state],
                 tooltip,
                 striped=node.state in BY_S1,
+                unfolded=node.sctid in toggles,
             )
         )
     return boxes, toggles
@@ -216,12 +222,15 @@ class _Card(QtWidgets.QGraphicsPathItem):
         place: QtCore.QRectF,
         color: str,
         striped: bool = False,
+        dashed: bool = False,
     ) -> None:
         path = QtGui.QPainterPath()
         path.addRoundedRect(place, _RADIUS, _RADIUS)
         super().__init__(path)
         self.setBrush(_stripes(color) if striped else QtGui.QColor(color))
         pen = QtGui.QPen(_border(color), 1.2)
+        if dashed:
+            pen.setStyle(QtCore.Qt.PenStyle.DashLine)
         self.setPen(pen)
         self.setAcceptHoverEvents(True)
 
@@ -272,7 +281,10 @@ def _edge(
 
 
 def _columns(boxes: list[Box]) -> list[list[Box]]:
-    """Boxes by their longest distance from a root, parents' order kept."""
+    """\
+Boxes by their longest distance from a root. In a column the groups come first,
+then what was expanded out of them, and within each the parents' order is kept.
+"""
     by_key = {box.key: box for box in boxes}
     depths: dict[Hashable, int] = {}
 
@@ -293,8 +305,10 @@ def _columns(boxes: list[Box]) -> list[list[Box]]:
     rows: dict[Hashable, int] = {}
     for column in columns:
         column.sort(
-            key=lambda box: min(
-                (rows[p] for p in box.parents if p in rows), default=0
+            key=lambda box: (
+                not box.group,
+                not box.unfolded,
+                min((rows[p] for p in box.parents if p in rows), default=0),
             )
         )
         rows |= {box.key: row for row, box in enumerate(column)}
@@ -335,15 +349,20 @@ class Legend(QtWidgets.QFrame):
 
 
 class ZoomButtons(QtWidgets.QWidget):
-    """Buttons to zoom a graph in and out and back to the normal size."""
+    """\
+Buttons to zoom a graph in and out and back to the normal size, and for one with
+groups to collapse those that were expanded.
+"""
 
-    def __init__(self, view: GraphView) -> None:
+    collapse: QtWidgets.QToolButton | None = None
+
+    def __init__(self, view: GraphView, groups: bool = False) -> None:
         super().__init__(view)
         layout = QtWidgets.QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
         theme = QtGui.QIcon.ThemeIcon
-        for icon, text, name, action in (
+        actions = [
             (theme.ZoomIn, "+", "Zoom in", lambda: view.zoom_step(_ZOOM_STEP)),
             (
                 theme.ZoomOut,
@@ -352,7 +371,17 @@ class ZoomButtons(QtWidgets.QWidget):
                 lambda: view.zoom_step(1 / _ZOOM_STEP),
             ),
             (theme.ViewRefresh, "R", "Reset zoom", view.reset_view),
-        ):
+        ]
+        if groups:
+            actions.append(
+                (
+                    theme.ViewRestore,
+                    "C",
+                    "Collapse groups",
+                    view.collapse_requested.emit,
+                )
+            )
+        for icon, text, name, action in actions:
             button = QtWidgets.QToolButton()
             # The icons of the OS, or a letter where it has none
             if QtGui.QIcon.hasThemeIcon(icon):
@@ -364,6 +393,9 @@ class ZoomButtons(QtWidgets.QWidget):
             button.setFixedSize(28, 28)
             button.clicked.connect(action)
             layout.addWidget(button)
+            if name == "Collapse groups":
+                self.collapse = button
+                button.hide()  # Nothing is expanded yet
         self.adjustSize()
 
 
@@ -374,6 +406,7 @@ click beside them shows them all.
 """
 
     clicked = QtCore.pyqtSignal(object)
+    collapse_requested = QtCore.pyqtSignal()
     legend: Legend | None = None
     _box_height = 0
     """Of the highest box drawn"""
@@ -395,7 +428,8 @@ click beside them shows them all.
         )
         self.boxes: dict[Hashable, Box] = {}
         self._items: dict[QtWidgets.QGraphicsItem, Hashable] = {}
-        self.buttons = ZoomButtons(self)
+        # The graph with a legend is the one with groups of concepts
+        self.buttons = ZoomButtons(self, groups=legend)
         for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
             bar.actionTriggered.connect(self._moved)
         if legend:
@@ -538,6 +572,12 @@ click beside them shows them all.
             labels.append(label)
         return labels
 
+    def set_collapsible(self, collapsible: bool) -> None:
+        """Offer to collapse the groups, while some are expanded."""
+        if button := self.buttons.collapse:
+            button.setVisible(collapsible)
+            self.buttons.adjustSize()
+
     def show_boxes(self, boxes: list[Box]) -> None:
         bars = (self.horizontalScrollBar(), self.verticalScrollBar())
         position = [bar.value() - bar.minimum() for bar in bars]
@@ -601,7 +641,7 @@ click beside them shows them all.
                     scene.addPath(path, line)
         for box in boxes:
             place = places[box.key]
-            item = _Card(place, box.color, box.striped)
+            item = _Card(place, box.color, box.striped, box.group)
             scene.addItem(item)
             item.setToolTip(box.tooltip)
             self._items[item] = box.key
