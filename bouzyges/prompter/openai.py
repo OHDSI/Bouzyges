@@ -283,7 +283,8 @@ not be checked, if anything.
             self.logger.error(f"API error: {e}", exc_info=e)
             raise PrompterError(self._describe_api_error(e)) from e
 
-        response_message = brain_answer.choices[0].message.content
+        # A model may give no text at all: an answer to retry, like any other
+        response_message = brain_answer.choices[0].message.content or ""
         if self._estimation_encoding:
             token_count = len(
                 self._estimation_encoding.encode(response_message)

@@ -448,6 +448,25 @@ class OpenAIRetryPolicy(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(patcher.stop)
         return prompter, create
 
+    async def test_answer_without_text_is_asked_again(self):
+        from unittest import mock
+
+        def completion(content):
+            message = mock.Mock(content=content)
+            return mock.Mock(choices=[mock.Mock(message=message)], usage=None)
+
+        prompter, create = await self.make_prompter(
+            completion(None), completion("The answer is [AYE]")
+        )
+        prompt = prompter.prompt_format.form_attr_presence(
+            "Pelvic hernia", "Due to"
+        )
+
+        self.assertTrue(
+            await prompter._prompt_answer(prompt, prompter._read_bool_answer, 1)
+        )
+        self.assertEqual(create.await_count, 2)
+
     async def test_configured_timeout_is_sent(self):
         prompter, create = await self.make_prompter("done", "done")
         for configured, sent in ((120, 120), (0, None)):
