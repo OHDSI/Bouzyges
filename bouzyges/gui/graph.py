@@ -21,10 +21,16 @@ COLORS = {
     run_view.ACCEPTED_LLM: "#a6e3a1",
     run_view.ACCEPTED_RULE: "#a9d4f5",
     run_view.REJECTED_LLM: "#f5b5b5",
-    run_view.ACCEPTED_S1: "#bfe39a",
-    run_view.REJECTED_S1: "#f5a9c0",
+    run_view.ACCEPTED_S1: "#a6e3a1",
+    run_view.REJECTED_S1: "#f5b5b5",
     run_view.PRUNED: "#d4d4d4",
 }
+
+BY_S1 = (run_view.ACCEPTED_S1, run_view.REJECTED_S1)
+"""\
+Filled with the color of the same answer of the LLM, and striped to tell who gave
+it
+"""
 
 _NODE_WIDTH = 220
 _COLUMN_GAP = 48
@@ -50,6 +56,7 @@ class Box:
 Stacked over the first box it hangs from, further left, not in a column after it.
 Its first line says what it is to that box, the name is on the second
 """
+    striped: bool = False
 
 
 def _why(node: run_view.Node) -> str:
@@ -92,6 +99,7 @@ collapses a group when clicked, the key of that group.
                 [] if key[1] is None else [key[1]],
                 COLORS[nodes[0].state],
                 "Click to show them",
+                striped=nodes[0].state in BY_S1,
             )
         )
 
@@ -111,6 +119,7 @@ collapses a group when clicked, the key of that group.
                 sorted(node.parents),
                 COLORS[node.state],
                 tooltip,
+                striped=node.state in BY_S1,
             )
         )
     return boxes, toggles
@@ -138,6 +147,7 @@ def attribute_boxes(term: run_view.Term, view: run_view.RunView) -> list[Box]:
                 ],
                 str(sctid),
                 above=True,
+                striped=by_s1,
             )
         )
     # Who decided is only worth saying if it was not always the LLM
@@ -184,15 +194,35 @@ def _border(color: str) -> QtGui.QColor:
     return QtGui.QColor(color).darker(150)
 
 
+def _stripes(color: str) -> QtGui.QBrush:
+    """A tile of soft diagonal stripes over the color."""
+    tile = QtGui.QPixmap(12, 12)
+    tile.fill(QtGui.QColor(color))
+    painter = QtGui.QPainter(tile)
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setPen(QtGui.QPen(QtGui.QColor(color).darker(118), 3.5))
+    # The neighbouring stripes too, for the tiles to join
+    for x in (-12, 0, 12):
+        painter.drawLine(x, 12, x + 12, 0)
+    painter.end()
+    return QtGui.QBrush(tile)
+
+
 class _Card(QtWidgets.QGraphicsPathItem):
     """A rounded box whose border thickens under the pointer."""
 
-    def __init__(self, place: QtCore.QRectF, color: str) -> None:
+    def __init__(
+        self,
+        place: QtCore.QRectF,
+        color: str,
+        striped: bool = False,
+    ) -> None:
         path = QtGui.QPainterPath()
         path.addRoundedRect(place, _RADIUS, _RADIUS)
         super().__init__(path)
-        self.setBrush(QtGui.QColor(color))
-        self.setPen(QtGui.QPen(_border(color), 1.2))
+        self.setBrush(_stripes(color) if striped else QtGui.QColor(color))
+        pen = QtGui.QPen(_border(color), 1.2)
+        self.setPen(pen)
         self.setAcceptHoverEvents(True)
 
     def hoverEnterEvent(
@@ -271,6 +301,20 @@ def _columns(boxes: list[Box]) -> list[list[Box]]:
     return columns
 
 
+def _swatch(color: str, side: int, striped: bool) -> QtGui.QPixmap:
+    """A small box, filled as the boxes of the graph are."""
+    pixmap = QtGui.QPixmap(side, side)
+    pixmap.fill(QtCore.Qt.GlobalColor.transparent)
+    painter = QtGui.QPainter(pixmap)
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    painter.setBrush(_stripes(color) if striped else QtGui.QColor(color))
+    painter.setPen(QtGui.QPen(_border(color), 1))
+    area = QtCore.QRectF(0.5, 0.5, side - 1, side - 1)
+    painter.drawRoundedRect(area, 3, 3)
+    painter.end()
+    return pixmap
+
+
 class Legend(QtWidgets.QFrame):
     """What the colors of the boxes mean."""
 
@@ -281,14 +325,10 @@ class Legend(QtWidgets.QFrame):
         layout = QtWidgets.QGridLayout(self)
         layout.setContentsMargins(_PADDING, _PADDING, _PADDING, _PADDING)
         layout.setVerticalSpacing(2)
-        side = self.fontMetrics().ascent()
+        side = self.fontMetrics().ascent() + 2
         for row, (state, color) in enumerate(COLORS.items()):
             swatch = QtWidgets.QLabel()
-            swatch.setFixedSize(side, side)
-            swatch.setStyleSheet(
-                f"background: {color}; border-radius: 3px;"
-                f"border: 1px solid {_border(color).name()};"
-            )
+            swatch.setPixmap(_swatch(color, side, state in BY_S1))
             layout.addWidget(swatch, row, 0)
             layout.addWidget(QtWidgets.QLabel(state), row, 1)
         self.adjustSize()
@@ -561,7 +601,7 @@ click beside them shows them all.
                     scene.addPath(path, line)
         for box in boxes:
             place = places[box.key]
-            item = _Card(place, box.color)
+            item = _Card(place, box.color, box.striped)
             scene.addItem(item)
             item.setToolTip(box.tooltip)
             self._items[item] = box.key
