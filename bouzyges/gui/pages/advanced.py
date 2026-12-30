@@ -3,14 +3,14 @@
 import logging
 import os
 
-from PyQt6 import QtWidgets
+from PyQt6 import QtGui, QtWidgets
 
 from bouzyges.parameters import PARAMS
 from bouzyges.parameters.defaults import DEFAULT_REPEAT_PROMPTS
 from bouzyges.prompt.validation import prompt_problems
 
 from ..prompt_editor import Mode, PromptEditor
-from ..widgets import PathEdit
+from ..widgets import PathEdit, set_icon
 from .base import Problem, StepPage
 
 LOG_LEVELS = {
@@ -99,6 +99,8 @@ class AdvancedPage(StepPage):
         row.setContentsMargins(0, 0, 0, 0)
         self.blocks_button = QtWidgets.QPushButton("Edit as blocks")
         self.json_button = QtWidgets.QPushButton("Edit as JSON")
+        set_icon(self.blocks_button, QtGui.QIcon.ThemeIcon.DocumentProperties)
+        set_icon(self.json_button, QtGui.QIcon.ThemeIcon.DocumentProperties)
         row.addWidget(self.blocks_button)
         row.addWidget(self.json_button)
         row.addStretch()

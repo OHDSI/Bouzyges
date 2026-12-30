@@ -3,9 +3,10 @@
 import html
 from collections.abc import Sequence
 
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from .base import ERROR_STYLE, StepPage
+from ..widgets import set_icon
 
 
 class ReviewPage(StepPage):
@@ -33,6 +34,7 @@ class ReviewPage(StepPage):
         self.body.addWidget(self.overview)
 
         self.run_button = QtWidgets.QPushButton("Run")
+        set_icon(self.run_button, QtGui.QIcon.ThemeIcon.MediaPlaybackStart)
         self.run_button.setMinimumWidth(120)
         self.run_button.clicked.connect(lambda: self.run_requested.emit())
         self.run_status = QtWidgets.QLabel()

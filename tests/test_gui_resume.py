@@ -69,7 +69,7 @@ class ResumeScreenTest(WindowTest):
         self.assertEqual(self.window.stack.currentIndex(), 0)
 
     def leave(self, answer: str) -> mock.Mock:
-        """Press "Start screen" and answer the question it may ask."""
+        """Press "Home" and answer the question it may ask."""
         button = getattr(QtWidgets.QMessageBox.StandardButton, answer)
         with mock.patch.object(
             QtWidgets.QMessageBox, "question", return_value=button

@@ -1,9 +1,9 @@
-"""The start screen: set up a run, from a file or by hand, or open one."""
+"""The home screen: set up a run, from a file or by hand, or open one."""
 
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from .animation import AsciiAnimation
-from .widgets import heading, hint
+from .widgets import heading, hint, set_icon
 
 
 class _Choice(QtWidgets.QFrame):
@@ -50,21 +50,24 @@ class WelcomeScreen(QtWidgets.QScrollArea):
             "Set up a new run",
         )
         self.new_button = new.button
+        set_icon(self.new_button, QtGui.QIcon.ThemeIcon.DocumentNew)
         self.new_button.clicked.connect(lambda: self.new_requested.emit())
         load = _Choice(
-            "Load config",
+            "Load configuration",
             "Fill in the steps of a run from a saved configuration file.",
-            "Choose file...",
+            "Choose file",
         )
         self.load_button = load.button
+        set_icon(self.load_button, QtGui.QIcon.ThemeIcon.DocumentOpen)
         self.load_button.clicked.connect(lambda: self.load_requested.emit())
         earlier = _Choice(
             "Open a run",
             "Review or resume an earlier run: pick the directory with its "
             "history.jsonl.",
-            "Choose directory...",
+            "Choose directory",
         )
         self.open_button = earlier.button
+        set_icon(self.open_button, QtGui.QIcon.ThemeIcon.FolderOpen)
         self.open_button.clicked.connect(lambda: self.open_requested.emit())
 
         # Side by side, to leave the height to the ox

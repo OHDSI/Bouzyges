@@ -1,8 +1,9 @@
 """Step: take the settings from a configuration file, if there is one."""
 
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from .base import StepPage
+from ..widgets import set_icon
 
 
 class ImportPage(StepPage):
@@ -19,11 +20,13 @@ class ImportPage(StepPage):
         super().__init__()
         self.path: str | None = None
         """The file the settings were taken from"""
-        self.load_button = QtWidgets.QPushButton("Load configuration...")
+        self.load_button = QtWidgets.QPushButton("Load configuration")
+        set_icon(self.load_button, QtGui.QIcon.ThemeIcon.DocumentOpen)
         self.load_button.clicked.connect(lambda: self.load_requested.emit())
         row = QtWidgets.QHBoxLayout()
         row.addWidget(self.load_button)
         self.skip_button = QtWidgets.QPushButton("Skip")
+        set_icon(self.skip_button, QtGui.QIcon.ThemeIcon.MediaSkipForward)
         self.skip_button.clicked.connect(lambda: self.skip_requested.emit())
         row.addWidget(self.skip_button)
         row.addStretch()

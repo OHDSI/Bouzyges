@@ -8,7 +8,7 @@ from bouzyges.models import Concept
 from bouzyges.utils.exceptions import BouzygesError
 
 from .connection import ConnectionTest
-from .widgets import hint
+from .widgets import hint, set_icon
 
 # What the server says about the SCTIDs: the concepts, what is wrong with the
 # others, and warnings about the concepts
@@ -30,6 +30,7 @@ class _Row(QtWidgets.QWidget):
         )
         self.term = hint()
         self.remove = QtWidgets.QPushButton("Remove")
+        set_icon(self.remove, QtGui.QIcon.ThemeIcon.ListRemove)
 
         layout = QtWidgets.QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -55,6 +56,7 @@ class EntryDomains(QtWidgets.QWidget):
 
         self._rows_layout = QtWidgets.QVBoxLayout()
         self.add_button = QtWidgets.QPushButton("Add")
+        set_icon(self.add_button, QtGui.QIcon.ThemeIcon.ListAdd)
         self.add_button.clicked.connect(self._add_clicked)
         self.verification = ConnectionTest(
             self._verify, timeout, "Verify", "Verification failed"

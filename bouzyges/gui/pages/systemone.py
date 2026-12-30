@@ -2,7 +2,7 @@
 
 import os
 
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges.parameters import PARAMS
 from bouzyges.parameters.defaults import (
@@ -11,6 +11,7 @@ from bouzyges.parameters.defaults import (
 )
 
 from ..connection import LLM_TIMEOUT, ConnectionTest, ping_systemone
+from ..widgets import set_icon
 from .base import Problem, StepPage
 
 # Setting, label and explanation of every threshold
@@ -77,8 +78,9 @@ class SystemOnePage(StepPage):
         self.model_input.setPlaceholderText(DEFAULT_S1_MODEL)
         self.add_field("Model ID", self.model_input)
 
-        self.environment_button = QtWidgets.QPushButton(
-            "Environment variables..."
+        self.environment_button = QtWidgets.QPushButton("Environment variables")
+        set_icon(
+            self.environment_button, QtGui.QIcon.ThemeIcon.DocumentProperties
         )
         self.environment_button.clicked.connect(self.environment_requested)
         self.credential_status = QtWidgets.QLabel()

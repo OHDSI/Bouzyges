@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable
 
 import httpx2
 import qasync
-from PyQt6 import QtWidgets
+from PyQt6 import QtGui, QtWidgets
 
 from bouzyges.parameters import PARAMS, APIParameters, EnvironmentParameters
 from bouzyges.parameters.defaults import DEFAULT_S1_ENDPOINT
@@ -26,7 +26,7 @@ from bouzyges.utils.decorators import LOADING_RETRIES, PING_TIMEOUT
 from bouzyges.utils.exceptions import BouzygesError
 from bouzyges.utils.logger import LOGGER
 
-from .widgets import hint
+from .widgets import hint, set_icon
 
 # As long as a run waits for a server that is still loading
 SERVER_TIMEOUT = LOADING_RETRIES.budget + PING_TIMEOUT.read
@@ -164,8 +164,10 @@ class ConnectionTest(QtWidgets.QWidget):
         self._task: asyncio.Future | None = None
 
         self.button = QtWidgets.QPushButton(label)
+        set_icon(self.button, QtGui.QIcon.ThemeIcon.NetworkWired)
         self.button.clicked.connect(self.clicked)
         self.cancel_button = QtWidgets.QPushButton("Cancel")
+        set_icon(self.cancel_button, QtGui.QIcon.ThemeIcon.ProcessStop)
         self.cancel_button.clicked.connect(self.cancel)
         self.status = hint()
 
@@ -192,7 +194,7 @@ class ConnectionTest(QtWidgets.QWidget):
             return
         limit = self.timeout()
         self._set_busy(True)
-        self.status.setText("Testing...")
+        self.status.setText("Checking")
         task = self._task = asyncio.ensure_future(
             asyncio.wait_for(self.probe(), limit)
         )

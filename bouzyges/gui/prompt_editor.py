@@ -28,7 +28,7 @@ from bouzyges.prompt.validation import (
 )
 
 from .pages.base import ERROR_STYLE
-from .widgets import hint
+from .widgets import hint, set_icon
 
 Mode = Literal["blocks", "json"]
 
@@ -204,8 +204,12 @@ class Tab(QtWidgets.QWidget):
         self.body = QtWidgets.QVBoxLayout()
         self.error = _error_label()
         self.reset_button = QtWidgets.QPushButton("Reset to default")
+        set_icon(self.reset_button, QtGui.QIcon.ThemeIcon.EditUndo)
         self.reset_button.clicked.connect(self.confirm_reset)
         self.example_button = QtWidgets.QPushButton("Show example")
+        set_icon(
+            self.example_button, QtGui.QIcon.ThemeIcon.DocumentPrintPreview
+        )
         self.example_button.clicked.connect(self.show_example)
 
         buttons = QtWidgets.QHBoxLayout()
@@ -324,6 +328,7 @@ class Cell(QtWidgets.QFrame):
         self.role.setCurrentText(message["role"])
         self.role.setEnabled(not first)
         self.remove_button = QtWidgets.QPushButton("Remove")
+        set_icon(self.remove_button, QtGui.QIcon.ThemeIcon.ListRemove)
         self.remove_button.setEnabled(not first)
         self.optional = QtWidgets.QCheckBox("Only if filled")
         self.optional.setToolTip(
@@ -403,6 +408,7 @@ class BlocksTab(TemplateTab):
         self.kept: Any = None  # A template that cells can not show
         self.notice = hint(NOT_BLOCKS)
         self.add_button = QtWidgets.QPushButton("Add cell")
+        set_icon(self.add_button, QtGui.QIcon.ThemeIcon.ListAdd)
         holder = QtWidgets.QWidget()
         self.cell_layout = QtWidgets.QVBoxLayout(holder)
         self.cell_layout.addStretch()

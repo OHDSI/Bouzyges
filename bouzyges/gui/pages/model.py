@@ -2,7 +2,7 @@
 
 import os
 
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges.parameters import PARAMS
 from bouzyges.parameters.defaults import (
@@ -12,7 +12,7 @@ from bouzyges.parameters.defaults import (
 from bouzyges.utils.constants import AVAILABLE_PROMPTERS
 
 from ..connection import LLM_TIMEOUT, ConnectionTest, ping_model
-from ..widgets import hint
+from ..widgets import hint, set_icon
 from .base import Problem, StepPage
 
 # The "human" prompter asks on the command line: headless runs only
@@ -80,8 +80,9 @@ class ModelPage(StepPage):
                 f"environment or a .env file{fallback}.",
             )
 
-        self.environment_button = QtWidgets.QPushButton(
-            "Environment variables..."
+        self.environment_button = QtWidgets.QPushButton("Environment variables")
+        set_icon(
+            self.environment_button, QtGui.QIcon.ThemeIcon.DocumentProperties
         )
         self.environment_button.clicked.connect(self.environment_requested)
         self.credential_status = QtWidgets.QLabel()

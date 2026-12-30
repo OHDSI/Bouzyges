@@ -28,6 +28,7 @@ from .pages import (
 from .pages.model import HUMAN_MESSAGE
 from .run_screen import RunScreen
 from .welcome import WelcomeScreen
+from .widgets import set_icon
 
 CONFIG_FILE_FILTER = "Configuration (*.yaml *.yml *.json);;All files (*)"
 
@@ -179,10 +180,12 @@ on that screen, to review or resume it.
         )
 
         self.back_button = QtWidgets.QPushButton("Back")
+        set_icon(self.back_button, QtGui.QIcon.ThemeIcon.GoPrevious)
         self.back_button.clicked.connect(
             lambda: self.go_to(self.stack.currentIndex() - 1)
         )
         self.next_button = QtWidgets.QPushButton("Next")
+        set_icon(self.next_button, QtGui.QIcon.ThemeIcon.GoNext)
         self.next_button.clicked.connect(
             lambda: self.go_to(self.stack.currentIndex() + 1)
         )
@@ -203,19 +206,29 @@ on that screen, to review or resume it.
         split.setStretchFactor(0, 1)
         split.setSizes([590, 170])
 
-        self.log_action = QtGui.QAction("Toggle run log", self)
+        self.log_action = QtGui.QAction("Show run log", self)
         self.log_action.setCheckable(True)
         self.log_action.setChecked(True)
         self.log_action.setShortcut(QtGui.QKeySequence("Ctrl+L"))
         self.log_action.toggled.connect(self.log_panel.setVisible)
+        self.log_action.setIcon(
+            QtGui.QIcon.fromTheme(QtGui.QIcon.ThemeIcon.FormatJustifyLeft)
+        )
         log_button = QtWidgets.QToolButton()
         log_button.setDefaultAction(self.log_action)
+        log_button.setToolButtonStyle(
+            QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
         run_log_button = QtWidgets.QToolButton()
         run_log_button.setDefaultAction(self.log_action)
+        run_log_button.setToolButtonStyle(
+            QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
         self.run_screen.buttons.insertWidget(3, run_log_button)
 
-        self.start_button = QtWidgets.QPushButton("Start screen")
-        self.start_button.setToolTip("Start anew, or resume a run")
+        self.start_button = QtWidgets.QPushButton("Home")
+        set_icon(self.start_button, QtGui.QIcon.ThemeIcon.GoHome)
+        self.start_button.setToolTip("Set up a new run, or open an earlier one")
         self.start_button.clicked.connect(self.to_start)
 
         navigation = QtWidgets.QHBoxLayout()
@@ -303,7 +316,7 @@ on that screen, to review or resume it.
         self.review.show_state()
 
     def to_start(self) -> None:
-        """Leave for the start screen, discarding what was entered."""
+        """Leave for the home screen, discarding what was entered."""
         if self.run_screen.running:
             return
         screen = self.screens.currentWidget()
@@ -324,7 +337,7 @@ on that screen, to review or resume it.
         buttons = QtWidgets.QMessageBox.StandardButton
         answer = QtWidgets.QMessageBox.question(
             self,
-            "Return to the start screen?",
+            "Return to the home screen?",
             "The settings entered here will be discarded, environment "
             "variables included.",
             buttons.Yes | buttons.No,

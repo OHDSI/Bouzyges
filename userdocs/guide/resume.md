@@ -9,7 +9,7 @@ If a run failed, was stopped or crashed, you can continue it instead of starting
 
 ## How to resume
 
-In the window, use "Open a run" on the start screen.
+In the window, use "Open a run" on the home screen.
 
 From the command line:
 

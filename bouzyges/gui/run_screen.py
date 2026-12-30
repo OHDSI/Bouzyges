@@ -20,7 +20,7 @@ from bouzyges.utils.logger import LOGGER, run_log_file
 
 from .graph import GraphView, attribute_boxes, hierarchy_boxes
 from .pages.base import ERROR_STYLE
-from .widgets import heading, hint
+from .widgets import heading, hint, set_icon
 
 REFRESH_MS = 300
 COLUMNS = ("Term", "Status", "Step", "Accepted", "Rejected")
@@ -45,13 +45,15 @@ class ConfigDialog(QtWidgets.QDialog):
             QtWidgets.QDialogButtonBox.StandardButton.Close
         )
         self.save_button = buttons.addButton(
-            "Save...", QtWidgets.QDialogButtonBox.ButtonRole.ActionRole
+            "Save", QtWidgets.QDialogButtonBox.ButtonRole.ActionRole
         )
         self.copy_button = buttons.addButton(
             "Copy", QtWidgets.QDialogButtonBox.ButtonRole.ActionRole
         )
         self.save_button.clicked.connect(self.save)
         self.copy_button.clicked.connect(self.copy)
+        set_icon(self.copy_button, QtGui.QIcon.ThemeIcon.EditCopy)
+        set_icon(self.save_button, QtGui.QIcon.ThemeIcon.DocumentSave)
         buttons.rejected.connect(self.reject)
 
         layout = QtWidgets.QVBoxLayout(self)
@@ -77,7 +79,7 @@ class ConfigDialog(QtWidgets.QDialog):
 class RunScreen(QtWidgets.QWidget):
     running_changed = QtCore.pyqtSignal(bool)
     start_requested = QtCore.pyqtSignal()
-    """The user is leaving for the start screen"""
+    """The user is leaving for the home screen"""
     resume_requested = QtCore.pyqtSignal(str)
     """The run in this directory is to be continued"""
     failed_to_start = QtCore.pyqtSignal(str)
@@ -119,14 +121,18 @@ class RunScreen(QtWidgets.QWidget):
         self.progress_bar = QtWidgets.QProgressBar()
 
         self.resume_button = QtWidgets.QPushButton("Resume")
+        set_icon(self.resume_button, QtGui.QIcon.ThemeIcon.MediaPlaybackStart)
         self.resume_button.clicked.connect(
             lambda: self.resume_requested.emit(self.resume.run_dir)
         )
         self.stop_button = QtWidgets.QPushButton("Stop")
+        set_icon(self.stop_button, QtGui.QIcon.ThemeIcon.MediaPlaybackStop)
         self.stop_button.clicked.connect(self.stop)
         self.config_button = QtWidgets.QPushButton("Review configuration")
+        set_icon(self.config_button, QtGui.QIcon.ThemeIcon.DocumentProperties)
         self.config_button.clicked.connect(self.review_configuration)
-        self.start_button = QtWidgets.QPushButton("Start screen")
+        self.start_button = QtWidgets.QPushButton("Home")
+        set_icon(self.start_button, QtGui.QIcon.ThemeIcon.GoHome)
         self.start_button.clicked.connect(lambda: self.start_requested.emit())
         self.buttons = QtWidgets.QHBoxLayout()
         self.buttons.addWidget(self.resume_button)
@@ -474,7 +480,7 @@ class RunScreen(QtWidgets.QWidget):
         self._stopping = True
         self.logger.warning("Stopping the run")
         self.stop_button.setEnabled(False)
-        self.run_status.setText("Status: Stopping...")
+        self.run_status.setText("Status: Stopping")
         self._job.cancel()
 
     def _set_running(self, running: bool) -> None:

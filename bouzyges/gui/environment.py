@@ -3,12 +3,12 @@
 import os
 
 from dotenv import dotenv_values
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges.parameters import PARAMS, EnvironmentParameters
 from bouzyges.utils.logger import LOGGER
 
-from .widgets import hint
+from .widgets import hint, set_icon
 
 
 class EnvironmentDialog(QtWidgets.QDialog):
@@ -42,13 +42,14 @@ until the dialog is saved.
         for name in EnvironmentParameters.model_fields:
             edit = QtWidgets.QLineEdit()
             edit.setText(getattr(PARAMS.env, name) or "")
-            edit.setPlaceholderText("Unset")
+            edit.setPlaceholderText("Not set")
             edit.setEchoMode(QtWidgets.QLineEdit.EchoMode.PasswordEchoOnEdit)
             self.fields[name] = edit
             form.addRow(name, edit)
         layout.addLayout(form)
 
-        self.load_button = QtWidgets.QPushButton("Load .env file...")
+        self.load_button = QtWidgets.QPushButton("Load .env file")
+        set_icon(self.load_button, QtGui.QIcon.ThemeIcon.DocumentOpen)
         self.load_button.clicked.connect(self.load_file)
         row = QtWidgets.QHBoxLayout()
         row.addWidget(self.load_button)

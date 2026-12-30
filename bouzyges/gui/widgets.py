@@ -28,6 +28,13 @@ def heading(text: str, scale: float = 1.5) -> QtWidgets.QLabel:
     return label
 
 
+def set_icon(
+    button: QtWidgets.QAbstractButton, icon: QtGui.QIcon.ThemeIcon
+) -> None:
+    """The icon of the OS; the text stands alone where it has none."""
+    button.setIcon(QtGui.QIcon.fromTheme(icon))
+
+
 class PathEdit(QtWidgets.QWidget):
     """A path that can be typed or selected in a dialog."""
 
@@ -38,7 +45,8 @@ class PathEdit(QtWidgets.QWidget):
         self.choose = choose
         self.edit = QtWidgets.QLineEdit()
         self.edit.setPlaceholderText(placeholder)
-        self.button = QtWidgets.QPushButton("Select...")
+        self.button = QtWidgets.QPushButton("Browse")
+        set_icon(self.button, QtGui.QIcon.ThemeIcon.FolderOpen)
         self.button.clicked.connect(self.select)
         layout = QtWidgets.QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
