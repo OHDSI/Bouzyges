@@ -71,9 +71,27 @@ def supertype(term: str, options: Collection[str]) -> dict:
     )
 
 
+def _keep(term: str, attribute: str, current: str) -> str:
+    """The rule for going from a value to a narrower one."""
+    return (
+        f"The value of the attribute '{attribute}' in the term '{term}' is "
+        f"currently '{current}'. Move to a narrower option only if the term "
+        "states or necessarily implies what that option adds. Otherwise keep "
+        "the current value."
+    )
+
+
 def attribute_value(
-    term: str, attribute: str, options: Collection[str], note: str | None
+    term: str,
+    attribute: str,
+    options: Collection[str],
+    note: str | None,
+    current: str | None = None,
 ) -> dict:
+    if current:
+        return _choice(
+            _with_background(_keep(term, attribute, current), note), options
+        )
     return _choice(
         _with_background(
             f"Choose the value of the attribute '{attribute}' in the term "
@@ -88,10 +106,25 @@ def attribute_value(
 
 
 def any_value_fits(
-    term: str, attribute: str, options: Collection[str], note: str | None
+    term: str,
+    attribute: str,
+    options: Collection[str],
+    note: str | None,
+    current: str | None = None,
 ) -> dict:
     """Asked beside a value: a choice can not refuse its options."""
     listed = "; ".join(sorted(options))
+    if current:
+        return _noul(
+            _with_background(
+                f"{_keep(term, attribute, current)} Does the term justify any "
+                f"of these narrower options? Options: {listed}.",
+                note,
+            ),
+            "The term justifies at least one narrower option.",
+            "Every option adds something that the term neither states nor "
+            "necessarily implies.",
+        )
     return _noul(
         _with_background(
             f"Does any of these options fit as the value of the attribute "

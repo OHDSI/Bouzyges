@@ -465,11 +465,20 @@ ones. Return True if the chosen attribute values changed.
         )
 
     async def __value_question(
-        self, attribute: SCTID, options: Iterable[SCTDescription]
+        self,
+        attribute: SCTID,
+        options: Iterable[SCTDescription],
+        current: SCTID | None = None,
     ) -> Question:
         pt = self.portrait.relevant_constraints[attribute].pt
         return Question(
-            VALUE, pt, options, note=await self.__attribute_note(pt)
+            VALUE,
+            pt,
+            options,
+            note=await self.__attribute_note(pt),
+            current=None
+            if current is None
+            else (await self.snomed.get_concept(current)).pt,
         )
 
     async def populate_unchecked_attributes(self) -> None:
@@ -664,7 +673,9 @@ the hierarchy at a time, so that their questions can be answered together.
             # Prompt for the most precise values
             questions = [
                 await self.__value_question(
-                    attribute, {v: k for k, v in children.items()}
+                    attribute,
+                    {v: k for k, v in children.items()},
+                    new_attributes[attribute],
                 )
                 for attribute, children in pending
             ]

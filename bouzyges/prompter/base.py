@@ -240,6 +240,7 @@ Prompt the model to choose the best matching proximal ancestor for a term.
         options_context: dict[SCTDescription, str] | None = None,
         allow_escape: bool = True,
         attempt: int = 1,
+        current_value: SCTDescription | None = None,
     ) -> SCTDescription | EscapeHatch:
         """\
 Prompt the model to choose the value of an attribute in a term.
@@ -252,6 +253,7 @@ Prompt the model to choose the value of an attribute in a term.
             attribute_context,
             options_context,
             allow_escape,
+            **{"current_value": current_value} if current_value else {},
         )
         self.logger.debug(f"Constructed prompt: f{prompt.prompt_message}")
         self.logger.debug(f"Getting answer #{attempt}")

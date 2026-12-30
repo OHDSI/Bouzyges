@@ -57,6 +57,8 @@ class Question:
     options: Collection[SCTDescription] = ()
     note: str | None = None
     """Editorial Guide definition of the attribute"""
+    current: SCTDescription | None = None
+    """The value so far, which the options are narrower than"""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -148,6 +150,9 @@ class LLMDecider(Decider):
                     context,
                     attribute_context=question.note,
                     allow_escape=True,
+                    **{"current_value": question.current}
+                    if question.current
+                    else {},
                 )
             case "subsumption":
                 return await self.prompter.prompt_subsumption(
@@ -274,10 +279,10 @@ System One can not be asked are added to `unfit`.
             case "value":
                 return {
                     name: s1_prompts.attribute_value(
-                        term, subject, options, note
+                        term, subject, options, note, question.current
                     ),
                     f"{name}_fits": s1_prompts.any_value_fits(
-                        term, subject, options, note
+                        term, subject, options, note, question.current
                     ),
                 }
             case "subsumption":

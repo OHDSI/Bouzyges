@@ -83,6 +83,16 @@ the texts that offer the escape from a choice.
         return SCTDescription(f"[{self.none}]")
 
 
+def keep_current_value(current_value: str) -> str:
+    """The rule for going from a value to a narrower one."""
+    return (
+        f"The value is currently '{current_value}', and the options are "
+        "narrower. Move to an option only if the term states or necessarily "
+        "implies what that option adds. Otherwise keep the current value by "
+        "rejecting all options."
+    )
+
+
 class PromptFormat(ABC):
     """\
 Abstract class for formatting prompts for the LLM agent.
@@ -212,6 +222,7 @@ term.
         attribute_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
         allow_escape: bool = True,
+        current_value: SCTDescription | None = None,
     ) -> Prompt:
         """\
 Format a prompt for the LLM agent to choose the value of an attribute in a term.

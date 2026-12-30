@@ -1,12 +1,18 @@
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import Collection, Mapping
 
 from frozendict import frozendict
+from openai.types.chat import ChatCompletionMessageParam
 
 from bouzyges.parameters import PromptParameters
-from bouzyges.prompt.base import Prompt, PromptFormat
+from bouzyges.prompt.base import (
+    Prompt,
+    PromptFormat,
+    keep_current_value,
+)
 from bouzyges.prompt.templates import DEFAULT_TEMPLATES, Template, render
 from bouzyges.prompt.validation import words_from
 from bouzyges.utils.types import SCTDescription
@@ -139,8 +145,9 @@ templates and words replace the default ones of the instance.
         attribute_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
         allow_escape: bool = True,
+        current_value: SCTDescription | None = None,
     ) -> Prompt:
-        return self._finalise_prompt(
+        prompt = self._finalise_prompt(
             "attr_value",
             {
                 "term": term,
@@ -153,6 +160,15 @@ templates and words replace the default ones of the instance.
             },
             frozenset(options),
             self._escape_hatch(allow_escape),
+        )
+        if not current_value:
+            return prompt
+        rule: ChatCompletionMessageParam = {
+            "role": "user",
+            "content": keep_current_value(current_value),
+        }
+        return dataclasses.replace(
+            prompt, prompt_message=(*prompt.prompt_message, rule)
         )
 
     def form_subsumption(

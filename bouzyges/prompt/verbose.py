@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Collection
 
-from bouzyges.prompt.base import Prompt, PromptFormat
+from bouzyges.prompt.base import (
+    Prompt,
+    PromptFormat,
+    keep_current_value,
+)
 from bouzyges.utils.types import (
     BooleanAnswer,
     EscapeHatch,
@@ -96,6 +100,7 @@ Contains no API options and only string prompts, intended for human prompters.
         attribute_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
         allow_escape: bool = True,
+        current_value: SCTDescription | None = None,
     ) -> Prompt:
         prompt = self._form_shared_header(True, allow_escape)
         prompt += (
@@ -103,6 +108,8 @@ Contains no API options and only string prompts, intended for human prompters.
             f"'{term}'. The answer should be the best matching option, either "
             f"exact, or a likely supertype of an actual value."
         )
+        if current_value:
+            prompt += " " + keep_current_value(current_value)
         if term_context:
             prompt += " Following information is provided about the term: "
             prompt += term_context
