@@ -102,8 +102,26 @@ default prompt, intended or not, asks every question anew.
         text = json.dumps([p.to_json() for p in prompts], sort_keys=True)
         self.assertEqual(
             hashlib.sha256(text.encode()).hexdigest(),
-            "d50dff6ed57171ba010c1a183357b198a539a6ecfd96f7728c72474e15324a41",
+            "e20245e3f1303637e0de7bea1a0cc860d56e9f01e01b668579373cc5678341e8",
         )
+
+
+class DomainInSubsumption(unittest.TestCase):
+    def test_domain_is_stated_before_the_question_only_if_known(self):
+        fmt = OpenAIPromptFormat()
+        said = [
+            m["content"]
+            for m in fmt.form_subsumption(
+                "term", "Super", domain="Clinical finding"
+            ).prompt_message
+        ]
+        self.assertEqual(
+            said[1],
+            "The term is being modelled as a kind of 'Clinical finding'.",
+        )
+        self.assertIn("Is the term 'term' a subtype", said[2])
+        without = fmt.form_subsumption("term", "Super").prompt_message
+        self.assertEqual(len(without), len(said) - 1)
 
 
 class EscapeHatchInPrompts(unittest.TestCase):

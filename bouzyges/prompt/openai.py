@@ -177,6 +177,7 @@ templates and words replace the default ones of the instance.
         prospective_supertype: SCTDescription,
         term_context: str | None = None,
         supertype_context: str | None = None,
+        domain: str | None = None,
     ) -> Prompt:
         return self._finalise_prompt(
             "subsumption",
@@ -185,6 +186,7 @@ templates and words replace the default ones of the instance.
                 "supertype": prospective_supertype,
                 "term_context": term_context or "",
                 "supertype_context": supertype_context or "",
+                "domain": domain or "",
             },
             frozenset((self.words.yes, self.words.no)),
         )

@@ -102,7 +102,8 @@ DEFAULT_TEMPLATES: dict[str, Template] = {
     ),
     "subsumption": (
         _instructions(False),
-        _user(PromptFormat.subsumption_question("{term}", "{supertype}")),
+        _optional(PromptFormat.DOMAIN_STATEMENT),
+        _user(PromptFormat.llm_subsumption_question("{term}", "{supertype}")),
         _TERM_CONTEXT,
         _optional(
             "Following information is provided about the concept: "

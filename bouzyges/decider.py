@@ -59,6 +59,8 @@ class Question:
     """Editorial Guide definition of the attribute"""
     current: SCTDescription | None = None
     """The value so far, which the options are narrower than"""
+    domain: str | None = None
+    """The entry domain of the term, told to the LLM about subsumption"""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -159,6 +161,7 @@ class LLMDecider(Decider):
                     term,
                     prospective_supertype=question.subject,
                     term_context=context,
+                    domain=question.domain,
                 )
             case _:
                 raise ValueError(f"Unknown kind of question: {question.kind}")

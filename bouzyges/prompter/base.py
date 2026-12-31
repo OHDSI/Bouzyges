@@ -281,6 +281,7 @@ Prompt the model to choose the value of an attribute in a term.
         term_context: str | None = None,
         supertype_context: str | None = None,
         attempt: int = 1,
+        domain: str | None = None,
     ) -> bool:
         """\
 Prompt the model to decide if a term is a subtype of a prospective supertype.
@@ -289,7 +290,11 @@ Only meant to be used for Primitive concepts: use Bouzyges.check_subsumption for
 Fully Defined concepts.
 """
         prompt: Prompt = self.prompt_format.form_subsumption(
-            term, prospective_supertype, term_context, supertype_context
+            term,
+            prospective_supertype,
+            term_context,
+            supertype_context,
+            domain,
         )
         self.logger.debug(f"Constructed prompt: f{prompt.prompt_message}")
         self.logger.debug(f"Getting answer #{attempt}")

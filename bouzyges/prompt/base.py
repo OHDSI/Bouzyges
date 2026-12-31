@@ -152,6 +152,25 @@ Abstract class for formatting prompts for the LLM agent.
     )
     words: Words = Words()
 
+    DOMAIN_STATEMENT = "The term is being modelled as a kind of '{domain}'."
+    """Says which entry domain the term was found to be in"""
+
+    @staticmethod
+    def llm_subsumption_question(
+        term: str, prospective_supertype: SCTDescription
+    ) -> str:
+        """\
+Stricter than what System One is asked: an LLM argues from what is usual for a
+term, and assumes a cause or setting that the term does not state.
+"""
+        return (
+            f"Is the term '{term}' a subtype of the concept "
+            f"'{prospective_supertype}'? It is a subtype only if everything "
+            "the concept requires follows from the meaning of the term. What "
+            "is merely typical, such as a cause or setting, or how a "
+            "terminology classifies it, does not count."
+        )
+
     @staticmethod
     def subsumption_question(
         term: str, prospective_supertype: SCTDescription
@@ -223,6 +242,7 @@ Format a prompt for the LLM agent to choose the value of an attribute in a term.
         prospective_supertype: SCTDescription,
         term_context: str | None = None,
         supertype_context: str | None = None,
+        domain: str | None = None,
     ) -> Prompt:
         """\
 Format a prompt for the LLM agent to decide if a term is a subtype of an

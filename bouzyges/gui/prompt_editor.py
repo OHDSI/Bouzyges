@@ -124,6 +124,7 @@ def example_prompt(name: str, fmt: OpenAIPromptFormat) -> Prompt:
                 "Excision of appendix",
                 _TERM_CONTEXT,
                 "Surgical removal of the appendix or a part of it.",
+                "Procedure",
             )
         case _:
             return fmt.form_note_compression(

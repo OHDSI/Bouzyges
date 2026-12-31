@@ -246,6 +246,17 @@ Editorial Guide definition of the attribute, for the domain of the term.
             replayed=True,
         )
 
+    def __enter_domain(self, sctid: SCTID) -> None:
+        """Start the walk of the term from one of the entry domains."""
+        fsn = next(
+            concept.fsn
+            for concept in self.snomed.entry_domains
+            if concept.sctid == sctid
+        )
+        # The semantic tag only repeats the name
+        self.portrait.domain = fsn.rsplit(" (", 1)[0]
+        self.portrait.ancestor_anchors.add(sctid)
+
     async def initialize_supertypes(self):
         """\
 Initialize supertypes for all terms to start building portraits.
@@ -268,7 +279,7 @@ Initialize supertypes for all terms to start building portraits.
         options = sorted(supertypes_decode.values())
         if len(options) == 1:
             ((term, supertype),) = supertypes_decode.items()
-            self.portrait.ancestor_anchors.add(supertype)
+            self.__enter_domain(supertype)
             self.history.decision(
                 "rule",
                 "supertype",
@@ -308,7 +319,7 @@ Initialize supertypes for all terms to start building portraits.
                 self.logger.info(
                     f"Assuming {self.source_term} is {answer_term}"
                 )
-                self.portrait.ancestor_anchors.add(supertype)
+                self.__enter_domain(supertype)
                 self.history.decision(
                     verdict.by,
                     "supertype",
@@ -848,7 +859,10 @@ otherwise.
                 parents=sorted(parents[child.sctid]),
             )
 
-        questions = [Question(SUBSUMPTION, child.pt) for child in pending]
+        questions = [
+            Question(SUBSUMPTION, child.pt, domain=self.portrait.domain)
+            for child in pending
+        ]
         async for index, verdict in self.__decide(questions, asking):
             apply(pending[index], verdict)
 

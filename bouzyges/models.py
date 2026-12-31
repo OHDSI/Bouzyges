@@ -288,6 +288,8 @@ Represents an interactively built semantic portrait of a source concept."""
             tuple(context) if context is not None else None
         )
         self.ancestor_anchors: set[SCTID] = set()
+        # Name of the entry domain the walk started from, without its tag
+        self.domain: str | None = None
 
         self.unchecked_attributes: set[SCTID] = set()
         self.attributes: dict[SCTID, SCTID] = {}

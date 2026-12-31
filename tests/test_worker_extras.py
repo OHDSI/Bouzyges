@@ -134,6 +134,17 @@ class TestInitializeSupertypes(unittest.IsolatedAsyncioTestCase):
         # escape not allowed; context is joined
         self.assertEqual(args, (False, "a; b"))
 
+    async def test_domain_is_kept_without_its_semantic_tag(self):
+        worker, _ = self.worker(SCTDescription("term1"))
+        domain = worker.snomed.entry_domains[0]
+        worker.snomed.entry_domains = [
+            domain.__class__(
+                **vars(domain) | {"fsn": SCTDescription("A (b) c (finding)")}
+            )
+        ]
+        await worker.initialize_supertypes()
+        self.assertEqual(worker.portrait.domain, "A (b) c")
+
     async def test_no_context_is_passed_as_none(self):
         worker, asked = self.worker(SCTDescription("Finding"))
         await worker.initialize_supertypes()
