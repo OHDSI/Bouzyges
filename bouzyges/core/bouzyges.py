@@ -423,7 +423,6 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                 )
                 for attribute, value in portrait.attributes.items()
             ],
-            scg=portrait.to_scg(),
         )
 
     async def _run(self, progress_callback) -> bool:
@@ -439,7 +438,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         # Terms that a resumed run has finished already are left alone
         finished = self.resume.done if self.resume else set()
         failed_before = self.resume.failed if self.resume else set()
-        rejected = self.resume.rejected if self.resume else {}
+        rejected = self.resume.rejected if self.resume else set()
         if self.resume and self.history.path:
             end_last_line(self.history.path)
         # Jobs that have no terminal event yet

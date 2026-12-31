@@ -34,7 +34,7 @@ HISTORY_FILE = "history.jsonl"
 # Version of what a run records and another one takes over: the events, their
 # fields and the default prompts, recorded as `format`. A history of another
 # version is not resumed
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 # Error of a term whose result the user has turned down
 REJECTED = "rejected"
 

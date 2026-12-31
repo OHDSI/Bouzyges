@@ -322,7 +322,7 @@ Convert a SemanticPortrait to a SNOMED CT Post-Coordinated Expression
 """
         # Always Subtype
         prefix = "<<<"
-        focus_concepts = "+".join(str(a) for a in self.ancestor_anchors)
+        focus_concepts = "+".join(str(a) for a in sorted(self.ancestor_anchors))
         attributes = ",".join(f"{a}={v}" for a, v in self.attributes.items())
         return SCGExpression(
             prefix

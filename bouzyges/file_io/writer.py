@@ -295,12 +295,12 @@ are not formally defined.
             row["ancestors_json"] = json.dumps(
                 [
                     {"conceptId": k, "pt": map_.get(k, "Unknown")}
-                    for k in portrait.ancestor_anchors
+                    for k in sorted(portrait.ancestor_anchors)
                 ]
             )
             row["ancestors_scg"] = "<<< " + " + ".join(
                 f"{k} |{map_.get(k, 'Unknown')}|"
-                for k in portrait.ancestor_anchors
+                for k in sorted(portrait.ancestor_anchors)
             )
         # Objects: identifiers stay integers where other rows have none
         self.content = pd.DataFrame(dicts, dtype=object)
@@ -343,7 +343,7 @@ other constraints.
                 )
                 continue
 
-            for ancestor in portrait.ancestor_anchors:
+            for ancestor in sorted(portrait.ancestor_anchors):
                 row = {
                     "concept_code_1": metadata["code"],
                     "vocabulary_id_1": metadata["vocab"],

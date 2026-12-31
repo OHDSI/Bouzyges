@@ -41,8 +41,8 @@ class Resume:
     failed: set[str]
     """Jobs that have failed and are not done"""
     answers: dict[str, Answers]
-    rejected: dict[str, str | None] = dataclasses.field(default_factory=dict)
-    """Jobs rejected and not done since, with the expression turned down"""
+    rejected: set[str] = dataclasses.field(default_factory=set)
+    """Jobs rejected and not done since"""
 
     @property
     def pending(self) -> int:
@@ -122,11 +122,7 @@ def load_resume(run_dir: str, allow_finished: bool = False) -> Resume:
         done={term.job for term in terms if term.done} & jobs,
         failed={term.job for term in terms if term.failed} & jobs,
         answers={term.job: term.answers(MODELS) for term in terms},
-        rejected={
-            term.job: term.outcome.previous_scg
-            for term in terms
-            if term.rejected
-        },
+        rejected={term.job for term in terms if term.rejected},
     )
     if not resume.remaining and not allow_finished:
         raise ResumeError(f"Nothing is left to do in {run_dir}")

@@ -43,7 +43,7 @@ class ResultScreenTest(WindowTest):
             concept=Ref(1, "Wing"),
             s1={"noul": 0.4},
         )
-        job.done([Ref(1, "Wing")], [], "<<< 1")
+        job.done([Ref(1, "Wing")], [])
         self.screen = self.window.result_screen
         self.window.open_view(str(self.run_dir))
 

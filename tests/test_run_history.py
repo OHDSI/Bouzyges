@@ -16,6 +16,7 @@ from bouzyges.history import (
     Value,
     reject_terms,
 )
+from bouzyges.models import SemanticPortrait
 from bouzyges.parameters import OutputParameters
 from tests.test_history import HistoryCase
 from tests.test_worker_attribute_refresh import (
@@ -158,7 +159,7 @@ class TestConcepts(Recorded):
             (term.outcome.status, term.outcome.error), ("failed", "no")
         )
 
-        self.log.done([Ref(2, "C")], [Value(10, 11)], "=== 2")
+        self.log.done([Ref(2, "C")], [Value(10, 11)])
         self.view.update()
         self.assertTrue(term.done)
         self.assertEqual([a.sctid for a in term.outcome.anchors], [2])
@@ -216,14 +217,13 @@ class TestOutcomes(Recorded):
         self.assertTrue(term.failed)
 
     def test_stopped_retry_of_a_rejected_result_stays_rejected(self):
-        self.start().done([], [], "=== 1")
+        self.start().done([], [])
         reject_terms(str(self.path), {"j"})
         self.start()
         self.log.stopped(cancelled=False)
         self.view = RunHistory.load(str(self.path))
         term = self.view.terms["j"]
         self.assertTrue(term.rejected)
-        self.assertEqual(term.outcome.previous_scg, "=== 1")
         self.assertEqual(self.exported()["failed"][0]["error"], REJECTED)
 
     def test_term_that_never_had_an_outcome_is_stopped(self):
@@ -234,6 +234,18 @@ class TestOutcomes(Recorded):
         self.assertFalse(term.done or term.failed)
         self.assertEqual(self.exported(), {"items": []})
 
+    def test_export_makes_the_expression_the_run_would_write(self):
+        # Ids that a set yields in the order they were put in
+        portrait = SemanticPortrait("Term")
+        portrait.ancestor_anchors = {9, 1}
+        portrait.attributes = {20: 21, 10: 11}
+        self.start().done(
+            [Ref(1), Ref(9)], [Value(20, 21, "b", "c"), Value(10, 11, "a", "d")]
+        )
+        [item] = self.exported()["items"]
+        self.assertEqual(item["scg"], "<<<1+9:20=21,10=11")
+        self.assertEqual(item["scg"], portrait.to_scg())
+
     def test_only_decisions_of_results_are_counted(self):
         self.failed_then()
         for job, end in (("done", "done"), ("open", None)):
@@ -241,7 +253,7 @@ class TestOutcomes(Recorded):
             log.decision("llm", "attribute", True, attribute=Ref(10))
             log.usage("llm", "attribute", "m", 3, 1, False)
             if end:
-                log.done([], [], None)
+                log.done([], [])
         self.view.update()
         figures = statistics(self.view)
         self.assertEqual(figures.shares, [("attribute", 0, 0, 1)])

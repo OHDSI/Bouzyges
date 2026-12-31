@@ -39,7 +39,7 @@ class ResumeScreenTest(WindowTest):
         reader = FileReader(PARAMS.read)
         reader.read()
         good, bad, _ = (p.job_id for p in reader.parse())
-        history.for_job(good).done([], [], None)
+        history.for_job(good).done([], [])
         history.for_job(bad).failed("no")
         self.window = BouzygesWindow(loop=mock.Mock(), welcome=True)
         self.addCleanup(self.window.deleteLater)
@@ -218,7 +218,7 @@ class ResumeScreenTest(WindowTest):
             for job in screen.resume.jobs - screen.resume.done:
                 log = history.for_job(job)
                 log.term_started(vocab="v", code=job, term=job)
-                log.done([], [], None)
+                log.done([], [])
             screen.poll()
             seen.append(screen.overview.text())
             return True

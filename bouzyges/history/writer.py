@@ -7,7 +7,7 @@ import contextvars
 import dataclasses
 from collections.abc import Iterable, Iterator, Sequence
 
-from .lines import REJECTED, SCHEMA_VERSION, append_line
+from .lines import SCHEMA_VERSION, append_line
 from .records import Ref, Value
 
 
@@ -168,25 +168,17 @@ Writes the events of a run, or of one job of it. Writes nothing without a path.
         self,
         anchors: Iterable[Ref],
         attributes: Iterable[Value],
-        scg: str | None,
     ) -> None:
         """The attempt has a result."""
         self._write(
             "done",
             anchors=[_ref(anchor) for anchor in anchors],
             attributes=[value._asdict() for value in attributes],
-            scg=scg,
         )
 
-    def failed(self, error: str, previous_scg: str | None = None) -> None:
-        """\
-The attempt has failed. `previous_scg` is of the result that a rejection has
-turned down.
-"""
-        fields: dict = {"error": error}
-        if previous_scg is not None or error == REJECTED:
-            fields["previous_scg"] = previous_scg
-        self._write("failed", **fields)
+    def failed(self, error: str) -> None:
+        """The attempt has failed."""
+        self._write("failed", error=error)
 
     def stopped(self, cancelled: bool) -> None:
         """The attempt has ended without a result or a failure."""

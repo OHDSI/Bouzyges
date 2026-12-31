@@ -337,6 +337,7 @@ installed version, so they are part of the schema.
         1: "f29f44e18fb6ac96e3faa02bbe103a34f24fbddeeddac24a319ecce9ff184d9e",
         2: "924262b4480dcdb1dab7a7bdf2ad73c3323c724745b19e5840bb573aabed064c",
         3: "a1420ff275f3c467862c20e79855977181e75a1b959aa7921d5396907ba46c37",
+        4: "a1420ff275f3c467862c20e79855977181e75a1b959aa7921d5396907ba46c37",
     }
 
     def test_default_prompts_are_those_of_the_schema_version(self):

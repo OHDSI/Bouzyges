@@ -87,7 +87,7 @@ class RunScreenTest(WindowTest):
         def prepare(progress_callback, run_dir, resume=None):
             job = History(f"{run_dir}/{HISTORY_FILE}").for_job("job")
             job.term_started(vocab=None, code=None, term="Live term")
-            job.done([], [], "=== 1")
+            job.done([], [])
 
             return mock.Mock(run=mock.AsyncMock(return_value=True))
 
@@ -96,7 +96,7 @@ class RunScreenTest(WindowTest):
         ):
             asyncio.run(self.screen.run())
         self.assertEqual(self.screen.table.item(0, 1).text(), "done")
-        self.assertEqual(self.screen.term_note.toPlainText(), "=== 1")
+        self.assertEqual(self.screen.term_note.toPlainText(), "<<<138875005")
 
     def test_ended_run_with_terms_left_can_be_resumed(self):
         os.environ["OPENAI_API_KEY"] = "key"

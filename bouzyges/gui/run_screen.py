@@ -12,6 +12,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges import history
 from bouzyges.core import Bouzyges
+from bouzyges.export import recorded_portrait
 from bouzyges.file_io import create_run_directory
 from bouzyges.history import HISTORY_FILE, REJECTED, RunHistory
 from bouzyges.parameters import PARAMS, config_yaml
@@ -423,7 +424,9 @@ class RunScreen(QtWidgets.QWidget):
         self.hierarchy.set_collapsible(bool(self._expanded))
         self.attributes.show_boxes(attribute_boxes(term, self.view))
         shown = term.shown(self.running)
-        note = shown.error or shown.scg or ""
+        note = shown.error or ""
+        if shown.status == history.DONE:
+            note = recorded_portrait(term, shown).to_scg()
         if note != self.term_note.toPlainText():
             self.term_note.setPlainText(note)
         self.term_note.setVisible(bool(note))

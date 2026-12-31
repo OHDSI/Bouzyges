@@ -51,10 +51,7 @@ class Attempt:
     """Of the result"""
     values: list[Value] = dataclasses.field(default_factory=list)
     """Attributes of the result"""
-    scg: str | None = None
     error: str | None = None
-    previous_scg: str | None = None
-    """Of the result that a rejection has turned down"""
     order: int = 0
     """Where among the ends of all attempts this one is"""
 
@@ -240,7 +237,6 @@ about, first seen first.
                 self._end(term, DONE)
             case "failed":
                 attempt.error = event.get("error")
-                attempt.previous_scg = event.get("previous_scg")
                 concepts.no_longer_asking()
                 self._end(term, FAILED)
             case "stopped":
@@ -256,7 +252,6 @@ about, first seen first.
 
     def _done(self, attempt: Attempt, event: dict) -> None:
         concepts = attempt.concepts
-        attempt.scg = event.get("scg")
         # A resumed history has no more than this of an unknown term
         attempt.anchors = [_ref(a) for a in event.get("anchors", ())]
         for anchor in attempt.anchors:
@@ -367,11 +362,11 @@ Scrap what is recorded about the jobs that are done, but for the input row, and
 record them as failed because they were rejected.
 """
     try:
-        done = {
-            job: term.outcome
+        done = dict.fromkeys(
+            job
             for job, term in RunHistory.load(path).terms.items()
             if job in jobs and term.done
-        }
+        )
         kept, seen = [], set()
         for event in read_lines(path):
             job = event.get("job")
@@ -384,9 +379,8 @@ record them as failed because they were rejected.
             for event in kept:
                 f.write(json.dumps(event, ensure_ascii=False) + "\n")
         rejected = History(f"{path}.tmp")
-        for job, outcome in done.items():
-            # To find its row in an output file when it is run again
-            rejected.for_job(job).failed(REJECTED, previous_scg=outcome.scg)
+        for job in done:
+            rejected.for_job(job).failed(REJECTED)
         os.replace(f"{path}.tmp", path)
     except OSError as e:
         raise OutputError(f"Could not write the run history: {e}") from e

@@ -11,25 +11,28 @@ import os
 import tempfile
 from collections.abc import Iterable
 
+from frozendict import frozendict
+
 from bouzyges.file_io import FileWriter
-from bouzyges.history import Decision, RunHistory
-from bouzyges.models import FailedTerm, WrappedResult
+from bouzyges.history import Attempt, Decision, RunHistory, TermState
+from bouzyges.models import FailedTerm, SemanticPortrait, WrappedResult
 from bouzyges.parameters import IOParameters
 from bouzyges.utils.types import OutFormat
 
 
-@dataclasses.dataclass
-class _Recorded:
-    """As much of a portrait as the writer reads."""
-
-    source_term: str
-    metadata: dict
-    attributes: dict = dataclasses.field(default_factory=dict)
-    ancestor_anchors: list = dataclasses.field(default_factory=list)
-    scg: str | None = None
-
-    def to_scg(self) -> str | None:
-        return self.scg
+def recorded_portrait(term: TermState, attempt: Attempt) -> SemanticPortrait:
+    """The portrait of a term, with the result that an attempt at it has got."""
+    portrait = SemanticPortrait(
+        term.term,
+        metadata=frozendict(
+            (k, v)
+            for k, v in (("vocab", term.vocab), ("code", term.code))
+            if v is not None
+        ),
+    )
+    portrait.ancestor_anchors = {anchor.sctid for anchor in attempt.anchors}
+    portrait.attributes = {v.attribute: v.value for v in attempt.values}
+    return portrait
 
 
 class _RecordedNames:
@@ -66,19 +69,11 @@ async def export(
         key=lambda term: term.outcome.order,
     ):
         outcome = term.outcome
-        portrait = _Recorded(
-            term.term,
-            {
-                k: v
-                for k, v in (("vocab", term.vocab), ("code", term.code))
-                if v is not None
-            },
-        )
+        portrait = recorded_portrait(term, outcome)
         if term.failed:
             failures.append(FailedTerm(portrait, outcome.error or ""))
             continue
         for value in outcome.values:
-            portrait.attributes[value.attribute] = value.value
             for sctid, name in (
                 (value.attribute, value.attribute_term),
                 (value.value, value.value_term),
@@ -88,8 +83,6 @@ async def export(
         anchors = {
             anchor.sctid: anchor.term or "Unknown" for anchor in outcome.anchors
         }
-        portrait.ancestor_anchors = list(anchors)
-        portrait.scg = outcome.scg
         results.append(WrappedResult(portrait, anchors))
 
     # Through the writer itself, so that this is what it would write
