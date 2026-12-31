@@ -59,6 +59,11 @@ they edit, and knows what is wrong with those.
     ) -> QtWidgets.QWidget:
         """Add a labelled setting; the returned box can be hidden as one."""
         box = QtWidgets.QWidget()
+        # Never shorter than its wrapped texts need: the page scrolls instead
+        box.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Preferred,
+            QtWidgets.QSizePolicy.Policy.Minimum,
+        )
         layout = QtWidgets.QVBoxLayout(box)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
