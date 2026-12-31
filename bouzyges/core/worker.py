@@ -75,6 +75,10 @@ source term.
     answers = Answers()
     # Answers the questions, by default by asking the prompter
     decider: Decider | None = None
+    # Its earlier result was rejected, and may be in the output file
+    rejected = False
+    replaces: str | None = None
+    """The expression that was rejected"""
 
     def __init__(
         self, idx: int, portrait: SemanticPortrait, bouzyges: Bouzyges
@@ -111,6 +115,11 @@ source term.
             append=True,
             logger=self.logger,
         )
+
+    def forget_rejected(self) -> None:
+        """Take out of the output the result that this run replaces."""
+        if self.rejected:
+            self.writer.remove_result(self.portrait, self.replaces)
 
     async def run(self, report_progress) -> WrappedResult:
         """\
@@ -199,6 +208,7 @@ Run the worker thread.
         )
         self.logger.info("Worker finished, writing result")
         try:
+            self.forget_rejected()
             await self.writer.write_chosen([result], self.snomed)
         except (OSError, ValueError) as e:
             # No fault of the term: the output itself can not be written

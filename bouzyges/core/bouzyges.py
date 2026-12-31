@@ -437,6 +437,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         # Terms that a resumed run has finished already are left alone
         finished = self.resume.done if self.resume else set()
         failed_before = self.resume.failed if self.resume else set()
+        rejected = self.resume.rejected if self.resume else {}
         if self.resume and self.history.path:
             end_last_line(self.history.path)
         # Jobs that have no terminal event yet
@@ -447,6 +448,12 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             for i, (job_id, portrait) in enumerate(self.portraits.items())
             if job_id in unfinished
         ]
+
+        for worker in workers:
+            job_id = worker.portrait.job_id
+            if job_id in rejected:
+                worker.replaces = rejected[job_id]
+                worker.rejected = True
 
         done: list[BouzygesWorker] = []
 
@@ -513,6 +520,12 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                     )
                     self.failures.append(failure)
                     forget_failure(worker.portrait)
+                    try:
+                        worker.forget_rejected()
+                    except (OSError, ValueError) as error:
+                        raise OutputError(
+                            f"Could not write to the output: {error}"
+                        ) from error
                     writer.write_failures([failure])
                     job_id = worker.portrait.job_id
                     self.history.for_job(job_id).write(

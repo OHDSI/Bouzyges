@@ -1,7 +1,9 @@
 """The command line, and headless runs against a fake LLM server."""
 
+import asyncio
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,7 +18,9 @@ from unittest import mock
 import yaml
 
 from bouzyges.cli import main
-from bouzyges.parameters import PARAMS
+from bouzyges.export import export, statistics
+from bouzyges.history import read_history, reject_terms
+from bouzyges.parameters import PARAMS, OutputParameters
 from bouzyges.utils.logger import LOGGER
 from tests import rf2_fixture as fx
 
@@ -40,6 +44,7 @@ from bouzyges.cli import main
 main(sys.argv[1:])
 """
 ROOT_DIR = Path(__file__).resolve().parent.parent
+PARAMS_WRITE = {"file": "out.json"}
 
 
 class FakeLLM(BaseHTTPRequestHandler):
@@ -513,6 +518,69 @@ class HeadlessRunTest(CliTestCase):
         )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Start a new run instead", result.stderr)
+
+    def test_rejected_term_replaces_its_result(self):
+        self.write_terms("Sore bellows", "Sore wing")
+        for format_ in ("JSON", "SCG", "CRS"):
+            with self.subTest(format=format_):
+                self.config["format"] = format_
+                self.config["write"]["file"] = f"{format_}.out"
+                result = self.headless(OPENAI_API_KEY="key")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                output = self.in_run_directory(f"{format_}.out")
+                run_dir = output.parent
+                history = run_dir / "history.jsonl"
+                written = output.read_text()
+
+                # What can be exported is what the run wrote
+                events = read_history(str(history))
+                exported = asyncio.run(
+                    export(events, format_, OutputParameters(**PARAMS_WRITE))
+                )
+                self.assertEqual(exported.main, written)
+
+                [job] = [
+                    e["job"]
+                    for e in events
+                    if e["event"] == "job" and e["term"] == "Sore wing"
+                ]
+                reject_terms(str(history), {job})
+                self.assertEqual(output.read_text(), written)
+                self.assertEqual(
+                    [
+                        e["event"]
+                        for e in read_history(str(history))
+                        if e.get("job") == job
+                    ],
+                    ["job", "failed"],
+                )
+
+                result = self.run_cli(
+                    "--headless", "--resume", str(run_dir), OPENAI_API_KEY="key"
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                # Once, not beside the rejected one
+                self.assertEqual(
+                    output.read_text().count("\n"), written.count("\n")
+                )
+                if format_ != "CRS":
+                    self.assertEqual(output.read_text().count("Sore wing"), 1)
+                shutil.rmtree(run_dir)
+
+    def test_history_only_writes_no_output(self):
+        self.write_terms("Sore wing")
+        self.config["format"] = "history_only"
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(list(self.directory.glob("*/out.json")), [])
+        events = read_history(str(self.in_run_directory("history.jsonl")))
+        self.assertIn("usage", {e["event"] for e in events})
+        figures = statistics(events)
+        self.assertGreater(sum(row[2] for row in figures.usage), 0)
+        exported = asyncio.run(
+            export(events, "JSON", OutputParameters(**PARAMS_WRITE))
+        )
+        self.assertIn("Sore wing", exported.main)
 
     def test_unwritable_output_stops_the_run(self):
         self.write_terms("Sore bellows", "Sore wing")

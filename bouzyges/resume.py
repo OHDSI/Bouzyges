@@ -12,6 +12,7 @@ from bouzyges.decider import MODELS
 from bouzyges.file_io import FileReader
 from bouzyges.history import (
     HISTORY_FILE,
+    REJECTED,
     SCHEMA_VERSION,
     Answers,
     read_history,
@@ -41,6 +42,8 @@ class Resume:
     failed: set[str]
     """Jobs that have failed and are not done"""
     answers: dict[str, Answers]
+    rejected: dict[str, str | None] = dataclasses.field(default_factory=dict)
+    """Jobs rejected and not done since, with the expression turned down"""
 
     @property
     def pending(self) -> int:
@@ -112,13 +115,19 @@ def load_resume(run_dir: str, allow_finished: bool = False) -> Resume:
 
     done: set[str] = set()
     failed: set[str] = set()
+    rejected: dict[str, str | None] = {}
     decisions: dict[str, list[dict]] = {}
     for event in events:
         match event.get("event"):
             case "done":
                 done.add(event["job"])
+                rejected.pop(event["job"], None)
             case "failed":
                 failed.add(event["job"])
+                if event.get("error") == REJECTED:
+                    rejected[event["job"]] = event.get("previous_scg")
+                else:
+                    rejected.pop(event["job"], None)
             case "decision" if event["by"] in MODELS:
                 # Replayed answers repeat what is above
                 if not event.get("replayed"):
@@ -133,6 +142,7 @@ def load_resume(run_dir: str, allow_finished: bool = False) -> Resume:
         done=done & jobs,
         failed=(failed - done) & jobs,
         answers={job: Answers(items) for job, items in decisions.items()},
+        rejected=rejected,
     )
     if not resume.remaining and not allow_finished:
         raise ResumeError(f"Nothing is left to do in {run_dir}")

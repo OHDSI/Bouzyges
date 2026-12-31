@@ -140,7 +140,7 @@ another attempt takes its place.
         if not os.path.exists(path):
             return
         options = self._csv_options(escapechar="\\")
-        rows = pd.read_csv(path, dtype=str, keep_default_na=False, **options)
+        rows = self._read_rows(path, options)
         matches = rows.index[
             (rows["vocab"] == str(portrait.metadata.get("vocab", "")))
             & (rows["code"] == str(portrait.metadata.get("code", "")))
@@ -152,6 +152,51 @@ another attempt takes its place.
         if rows.empty:
             os.remove(path)
             return
+        self._replace_rows(path, rows, options)
+
+    def remove_result(
+        self, portrait: SemanticPortrait, previous_scg: str | None
+    ) -> None:
+        """\
+Drop what was written about `portrait` as a result since rejected, before the
+outcome of another attempt takes its place.
+"""
+        if self.format == "history_only" or not os.path.exists(self.path):
+            return
+        if self.format == "JSON":
+            content = self._read_json()
+            row = {
+                "term": portrait.source_term,
+                "metadata": dict(portrait.metadata),
+            }
+            content["items"] = [
+                entry
+                for entry in content["items"]
+                if {k: entry[k] for k in row} != row
+            ]
+            self._save_json(content)
+            return
+
+        options = self._csv_options(escapechar=None)
+        rows = self._read_rows(self.path, options)
+        if self.format == "CRS":
+            # Without them it was not written
+            matches = (
+                rows["vocabulary_id_1"] == str(portrait.metadata.get("vocab"))
+            ) & (rows["concept_code_1"] == str(portrait.metadata.get("code")))
+        else:
+            # The table has no codes to tell equal terms apart
+            matches = (rows["term"] == portrait.source_term) & (
+                rows["scg"] == str(previous_scg)
+            )
+        self._replace_rows(self.path, rows[~matches], options)
+
+    @staticmethod
+    def _read_rows(path: str, options: dict) -> pd.DataFrame:
+        return pd.read_csv(path, dtype=str, keep_default_na=False, **options)
+
+    @staticmethod
+    def _replace_rows(path: str, rows: pd.DataFrame, options: dict) -> None:
         rows.to_csv(f"{path}.tmp", index=False, **options)
         os.replace(f"{path}.tmp", path)
 

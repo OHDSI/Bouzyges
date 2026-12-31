@@ -13,7 +13,9 @@ Every line has an `event` and a `time`, and all but "run" a `job`:
   marks as `replayed` the answers it took from the earlier ones;
 - "candidates": children of the anchors that are about to be judged;
 - "asking": a question that is with a model, not yet answered;
-- "done", "failed" and "stopped": how a term ended;
+- "done", "failed" and "stopped": how a term ended. A term that the user has
+  rejected is "failed" with the error REJECTED, and nothing else is left of it;
+- "usage": what one request to a model has taken, or an answer from the cache;
 - "llm_response" and "llm_vote", if asked for: the messages of a question with
   each raw answer to them, and what the answers came to.
 """
@@ -37,6 +39,8 @@ HISTORY_FILE = "history.jsonl"
 # fields and the default prompts, recorded as `format`. A history of another
 # version is not resumed
 SCHEMA_VERSION = 3
+# Error of a term whose result the user has turned down
+REJECTED = "rejected"
 
 
 def concept_ref(sctid: SCTID, term: str) -> dict:
@@ -252,3 +256,37 @@ _CURRENT: contextvars.ContextVar[History] = contextvars.ContextVar(
 
 def current_history() -> History:
     return _CURRENT.get()
+
+
+def reject_terms(path: str, jobs: set[str]) -> None:
+    """\
+Scrap what is recorded about the jobs that are done, but for the input row, and
+record them as failed because they were rejected.
+"""
+    try:
+        events = read_history(path)
+        done = {
+            e["job"]: e
+            for e in events
+            if e.get("event") == "done" and e["job"] in jobs
+        }
+        kept, seen = [], set()
+        for event in events:
+            job = event.get("job")
+            if job not in done:
+                kept.append(event)
+            elif event["event"] == "job" and job not in seen:
+                seen.add(job)
+                kept.append(event)
+        with open(f"{path}.tmp", "w", encoding="utf-8") as f:
+            for event in kept:
+                f.write(json.dumps(event, ensure_ascii=False) + "\n")
+        rejected = History(f"{path}.tmp")
+        for job, event in done.items():
+            # To find its row in an output file when it is run again
+            rejected.for_job(job).write(
+                "failed", error=REJECTED, previous_scg=event.get("scg")
+            )
+        os.replace(f"{path}.tmp", path)
+    except OSError as e:
+        raise OutputError(f"Could not write the run history: {e}") from e
