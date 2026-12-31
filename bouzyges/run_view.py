@@ -219,6 +219,12 @@ class RunView:
         term.attributes = {}
         for a in event.get("attributes", ()):
             sctid, value = a["attribute"], a["value"]
+            for concept, key in (
+                (sctid, "attribute_term"),
+                (value, "value_term"),
+            ):
+                if a.get(key):
+                    self.names[concept] = a[key]
             attribute = Attribute(sctid, value)
             if before := known.get(sctid):
                 attribute.by = before.by

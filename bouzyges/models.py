@@ -341,9 +341,12 @@ Represents a completed semantic portrait with additional metadata.
         self,
         portrait: SemanticPortrait,
         name_map: Mapping[SCTID, SCTDescription],
+        attribute_names: Mapping[SCTID, SCTDescription] | None = None,
     ) -> None:
         self.portrait: SemanticPortrait = portrait
         self.name_map: Mapping[SCTID, SCTDescription] = name_map
+        # Of the attributes and their values, for the history
+        self.attribute_names = attribute_names or {}
 
 
 class FailedTerm:

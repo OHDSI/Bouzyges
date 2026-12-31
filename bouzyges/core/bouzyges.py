@@ -408,11 +408,17 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         if self.history.path is None:
             return
         portrait = result.portrait
+        names = result.attribute_names
         self.history.for_job(job_id).write(
             "done",
             anchors=[concept_ref(*item) for item in result.name_map.items()],
             attributes=[
-                {"attribute": attribute, "value": value}
+                {
+                    "attribute": attribute,
+                    "value": value,
+                    "attribute_term": names.get(attribute),
+                    "value_term": names.get(value),
+                }
                 for attribute, value in portrait.attributes.items()
             ],
             scg=portrait.to_scg(),

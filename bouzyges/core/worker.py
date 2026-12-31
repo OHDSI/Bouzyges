@@ -2,7 +2,6 @@ import asyncio
 from collections import Counter
 import dataclasses
 import datetime
-import json
 import os
 import re
 from collections.abc import AsyncIterator, Callable, Iterable, Sequence
@@ -189,11 +188,19 @@ Run the worker thread.
         )
         self.logger.info("\n".join(supr_message))
 
-        result = WrappedResult(self.portrait, anchors)
+        attributes = self.portrait.attributes
+        named = await self.snomed.get_concepts(
+            {*attributes.keys(), *attributes.values()}
+        )
+        result = WrappedResult(
+            self.portrait,
+            anchors,
+            {sctid: concept.pt for sctid, concept in named.items()},
+        )
         self.logger.info("Worker finished, writing result")
         try:
             await self.writer.write_chosen([result], self.snomed)
-        except (OSError, json.JSONDecodeError) as e:
+        except (OSError, ValueError) as e:
             # No fault of the term: the output itself can not be written
             raise OutputError(f"Could not write to the output: {e}") from e
         report_progress(self)
