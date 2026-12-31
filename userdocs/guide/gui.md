@@ -4,6 +4,8 @@ Start the program with `uv run bouzyges`.
 
 On the run screen, the colors tell whether the language model, [System One](system-one.md) or a rule decided about a concept. Seven or more rejections of one kind under one concept are collapsed into one box.
 
+A graph opens on what a finished term was accepted as, and during a run follows what is being asked about. Once you scroll, zoom or click in it, it stays where you put it until you press "Reset zoom" or select another term.
+
 "Stop" keeps the results written so far.
 
 The "Advanced" step takes [request parameters](language-models.md#request-parameters) for the language model, such as its temperature, as a JSON object.

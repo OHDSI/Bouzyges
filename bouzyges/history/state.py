@@ -253,6 +253,7 @@ about, first seen first.
 
     def _done(self, attempt: Attempt, event: dict) -> None:
         concepts = attempt.concepts
+        concepts.asking_attributes.clear()
         # A resumed history has no more than this of an unknown term
         attempt.anchors = [_ref(a) for a in event.get("anchors", ())]
         for anchor in attempt.anchors:

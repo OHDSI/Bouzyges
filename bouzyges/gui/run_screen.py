@@ -414,7 +414,7 @@ class RunScreen(QtWidgets.QWidget):
     def _term_selected(self) -> None:
         self._expanded.clear()
         for view in (self.hierarchy, self.attributes):
-            view.reset_view()
+            view.start_anew()
         self.show_term()
 
     def show_term(self) -> None:
@@ -423,10 +423,18 @@ class RunScreen(QtWidgets.QWidget):
         if term is None:
             return
         shown = term.shown(self.running)
-        boxes, self._toggles = hierarchy_boxes(shown, self.view, self._expanded)
-        self.hierarchy.show_boxes(boxes)
+        live = self.running and shown.status in (
+            history.WAITING,
+            history.RUNNING,
+        )
+        boxes, self._toggles = hierarchy_boxes(
+            shown, self.view, self._expanded, live
+        )
+        self.hierarchy.show_boxes(boxes, live)
         self.hierarchy.set_collapsible(bool(self._expanded))
-        self.attributes.show_boxes(attribute_boxes(term.term, shown, self.view))
+        self.attributes.show_boxes(
+            attribute_boxes(term.term, shown, self.view), live
+        )
         note = shown.error or ""
         if shown.status == history.DONE:
             note = recorded_portrait(term, shown).to_scg()

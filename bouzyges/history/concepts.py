@@ -59,6 +59,8 @@ class Concepts:
     nodes: dict[int, Node] = dataclasses.field(default_factory=dict)
     attributes: dict[int, Attribute] = dataclasses.field(default_factory=dict)
     step: str = ""
+    asking_attributes: set[int] = dataclasses.field(default_factory=set)
+    """Attributes that a model has been asked about and has not answered"""
 
     def name(self, sctid: int) -> str:
         return self.names.get(sctid, str(sctid))
@@ -95,6 +97,7 @@ class Concepts:
             self.step = f"Asking about {self.name(node.sctid)}"
         elif attribute:
             sctid = self.ref(attribute)
+            self.asking_attributes.add(sctid)
             what = "value of " if question == "value" else ""
             self.step = f"Asking about {what}{self.name(sctid)}"
         else:
@@ -107,6 +110,8 @@ class Concepts:
         concept = decision.concept
         if concept:
             self.ref(concept)
+        if attribute:
+            self.asking_attributes.discard(attribute.sctid)
 
         match decision.question:
             case "supertype":
@@ -144,6 +149,7 @@ class Concepts:
                 self.step = f"Value of {self.name(sctid)}"
 
     def no_longer_asking(self) -> None:
+        self.asking_attributes.clear()
         for node in self.nodes.values():
             if node.state == ASKING:
                 node.state = CANDIDATE

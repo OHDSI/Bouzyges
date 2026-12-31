@@ -215,6 +215,15 @@ class GraphsTest(WindowTest):
         self.screen.poll()
         QtWidgets.QApplication.processEvents()
 
+    def seen(self, view, key) -> bool:
+        """Whether a box is in view, and not under the legend."""
+        place = view.mapFromScene(view._places[key]).boundingRect()
+        if view.legend and view.legend.geometry().intersects(
+            place.translated(view.viewport().pos())
+        ):
+            return False
+        return view.viewport().rect().contains(place)
+
     def row(self) -> list[str]:
         return [self.screen.table.item(0, c).text() for c in (1, 3, 4)]
 
@@ -236,6 +245,67 @@ class GraphsTest(WindowTest):
         self.follow()
         self.assertEqual(self.row(), ["running", "1", "0"])
         self.assertEqual(set(self.screen.hierarchy.boxes), {5})
+
+    def test_finished_hierarchy_opens_on_what_was_accepted(self):
+        self.chain(8)
+        self.job.done([Ref(8)], [])
+        self.show()
+        self.assertTrue(self.seen(self.screen.hierarchy, 8))
+        self.assertFalse(self.seen(self.screen.hierarchy, 1))
+
+    def test_concept_asked_about_is_followed(self):
+        self.chain(6)
+        self.show()
+        self.job.asking("supertype", concept=Ref(7, "Seven"), parents=[6])
+        self.follow()
+        view = self.screen.hierarchy
+        self.assertTrue(self.seen(view, 7))
+        # Answered, and nothing else asked yet: the view stays
+        self.job.decision(
+            "llm", "supertype", True, concept=Ref(7, "Seven"), parents=[6]
+        )
+        self.follow()
+        self.assertTrue(self.seen(view, 7))
+        self.job.asking("supertype", concept=Ref(20, "Other"), parents=[1])
+        self.follow()
+        self.assertTrue(self.seen(view, 20))
+        self.assertFalse(self.seen(view, 7))
+
+    def test_concept_asked_about_is_clear_of_the_legend_in_a_low_view(self):
+        self.chain(6)
+        self.show()
+        self.screen.terms.setSizes([1000, 1])
+        self.job.asking("supertype", concept=Ref(7, "Seven"), parents=[6])
+        self.follow()
+        self.assertTrue(self.seen(self.screen.hierarchy, 7))
+
+    def test_view_that_was_moved_is_left_alone(self):
+        self.chain(6)
+        self.show()
+        view = self.screen.hierarchy
+        view.horizontalScrollBar().triggerAction(
+            QtWidgets.QAbstractSlider.SliderAction.SliderToMinimum
+        )
+        self.job.asking("supertype", concept=Ref(7, "Seven"), parents=[6])
+        self.follow()
+        self.assertFalse(self.seen(view, 7))
+        # Reset goes back to following
+        view.reset_view()
+        self.assertTrue(self.seen(view, 7))
+
+    def test_attribute_asked_about_is_in_focus(self):
+        for number in range(10, 14):
+            self.job.decision(
+                "llm", "attribute", True, attribute=Ref(number, f"A{number}")
+            )
+        self.show()
+        self.job.asking("value", attribute=Ref(13))
+        self.follow()
+        boxes = self.screen.attributes.boxes
+        self.assertEqual(
+            {key for key, box in boxes.items() if box.focus},
+            {("attribute", 13), ("value", 13)},
+        )
 
 
 if __name__ == "__main__":

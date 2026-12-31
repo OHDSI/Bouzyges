@@ -78,6 +78,8 @@ Its first line says what it is to that box, the name is on the second
     """One of the concepts of a group that was expanded"""
     paired: bool = False
     """Goes in the order of its parents, not of its name"""
+    focus: bool = False
+    """What the view is to show: asked about, or what was arrived at"""
 
 
 def _why(node: history.Node) -> str:
@@ -90,10 +92,13 @@ def hierarchy_boxes(
     attempt: history.Attempt,
     view: history.RunHistory,
     expanded: set[Hashable],
+    live: bool = False,
 ) -> tuple[list[Box], dict[Hashable, Hashable]]:
     """\
 The boxes of the hierarchy of one attempt at a term, and for every box that expands or
-collapses a group when clicked, the key of that group.
+collapses a group when clicked, the key of that group. In focus are the
+concepts asked about; if there are none and the attempt is not `live`, the
+anchors of its result, or else the most specific concepts accepted.
 """
     with_children = {p for node in attempt.nodes.values() for p in node.parents}
     groups: dict[tuple, list[history.Node]] = {}
@@ -130,6 +135,7 @@ collapses a group when clicked, the key of that group.
             )
         )
 
+    focus = _focus(attempt, live)
     for node in attempt.nodes.values():
         if node.sctid in collapsed:
             continue
@@ -148,9 +154,21 @@ collapses a group when clicked, the key of that group.
                 tooltip,
                 striped=node.state in BY_S1,
                 unfolded=node.sctid in toggles,
+                focus=node.sctid in focus,
             )
         )
     return boxes, toggles
+
+
+def _focus(attempt: history.Attempt, live: bool) -> set[int]:
+    nodes = attempt.nodes
+    asked = {s for s, n in nodes.items() if n.state == history.ASKING}
+    if asked or live:
+        return asked
+    if anchors := {a.sctid for a in attempt.anchors} & nodes.keys():
+        return anchors
+    accepted = {s for s, n in nodes.items() if n.state in history.ACCEPTED}
+    return accepted - {p for s in accepted for p in nodes[s].parents}
 
 
 def attribute_boxes(
@@ -193,6 +211,7 @@ def attribute_boxes(
 
     for attribute in attempt.attributes.values():
         key = ("attribute", attribute.sctid)
+        asked = attribute.sctid in attempt.concepts.asking_attributes
         boxes.append(
             Box(
                 key,
@@ -200,6 +219,7 @@ def attribute_boxes(
                 [root],
                 COLORS[history.CANDIDATE],
                 str(attribute.sctid),
+                focus=asked,
             )
         )
         value = attribute.value
@@ -214,6 +234,7 @@ def attribute_boxes(
                 COLORS[history.ACCEPTED_RULE],
                 "" if value is None else str(value),
                 paired=True,
+                focus=asked,
             )
         )
     return boxes
@@ -479,7 +500,9 @@ click beside them shows them all.
     _root_y = 0.0
     """The middle of the first box of the first column"""
     _at_start = True
-    """Nobody has moved the view: it stays with the first box"""
+    """\
+Nobody has moved the view: it stays with the boxes in focus, or else the first box
+"""
     _hovered: Hashable | None = None
     """The box under the pointer"""
 
@@ -495,6 +518,9 @@ click beside them shows them all.
             QtWidgets.QGraphicsView.ViewportAnchor.AnchorUnderMouse
         )
         self.boxes: dict[Hashable, Box] = {}
+        self._places: dict[Hashable, QtCore.QRectF] = {}
+        self._followed: set[Hashable] = set()
+        """Keys of the boxes that were last in focus"""
         # Each line with the keys of the parent and the child that it joins
         self._edges: list[
             tuple[Hashable, Hashable, QtWidgets.QGraphicsPathItem]
@@ -523,6 +549,7 @@ click beside them shows them all.
 
     def resizeEvent(self, event: QtGui.QResizeEvent) -> None:
         super().resizeEvent(event)
+        self._update_area()  # The room for the legend goes by the height
         if self._at_start:
             self._scroll_to_start()
         corner = self.viewport().geometry().topLeft()
@@ -554,13 +581,64 @@ click beside them shows them all.
         self._at_start = False
 
     def _scroll_to_start(self) -> None:
-        """To the left, and down as far as it takes to see the first box."""
+        """\
+To the left, and down as far as it takes to see the first box; with boxes in
+focus, as far as it takes to see them.
+"""
         for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
             bar.setValue(bar.minimum())
+        if self._followed:
+            self._scroll_to_followed()
+            return
         below = self.mapFromScene(0, self._root_y).y()
         below -= self.viewport().height() // 2
         if below > 0:
             bar.setValue(bar.minimum() + below)
+
+    def _scroll_to_followed(self) -> None:
+        """\
+Bring the boxes in focus into a view that is scrolled all the way back. What
+leads to them is on their left, so they go to the right, with room for what
+hangs from them, and clear of the legend.
+"""
+        rects = [
+            self.mapFromScene(self._places[key]).boundingRect()
+            for key in self._followed
+        ]
+        space = self.viewport().size()
+        area = functools.reduce(QtCore.QRect.united, rects)
+        if (
+            area.width() > space.width() - 2 * _MARGIN
+            or area.height() > space.height() - self._room_for_buttons()
+        ):
+            # Not all fit: the furthest along, and the highest of those
+            area = max(rects, key=lambda r: (r.right(), -r.top()))
+
+        peek = _COLUMN_GAP + _NODE_WIDTH + _MARGIN
+        across = self.horizontalScrollBar()
+        right = area.right() + peek - space.width()
+        across.setValue(
+            across.minimum() + max(0, min(right, area.left() - _MARGIN))
+        )
+        middle = space.height() // 2
+        if self.legend:
+            left = space.width() - self.legend.width() - _PADDING
+            if area.right() - (across.value() - across.minimum()) > left:
+                top = space.height() - self.legend.height() - _PADDING
+                clear = top - _PADDING - area.height() // 2
+                if clear >= self._room_for_buttons() + area.height() // 2:
+                    middle = min(middle, clear)
+                else:  # No room over the legend: beside it
+                    right = area.right() + _PADDING - left
+                    across.setValue(
+                        max(
+                            across.value(),
+                            across.minimum()
+                            + min(right, area.left() - _MARGIN),
+                        )
+                    )
+        down = self.verticalScrollBar()
+        down.setValue(down.minimum() + max(0, area.center().y() - middle))
 
     def mousePressEvent(self, event: QtGui.QMouseEvent) -> None:
         self._moved()
@@ -596,11 +674,17 @@ click beside them shows them all.
             bar.setValue(bar.minimum())
 
     def reset_view(self) -> None:
-        """Back to the normal size and the first boxes."""
+        """Back to the normal size, and to the focus or the first boxes."""
         self.resetTransform()
         self._at_start = True
         self._update_area()
         self._scroll_to_start()
+
+    def start_anew(self) -> None:
+        """Forget what was followed, for the drawing of something else."""
+        self._followed = set()
+        self.boxes = {}
+        self.reset_view()
 
     def _drawn_area(self) -> QtCore.QRectF:
         area = self.scene().itemsBoundingRect()
@@ -620,6 +704,14 @@ click beside them shows them all.
             # keeps its size at any zoom
             below = (self.legend.height() + _PADDING) / self.transform().m11()
             area.adjust(0, 0, 0, below)
+            # And, in a view too low for a box over it, to beside it
+            if (
+                self.viewport().height() - self._room_for_buttons()
+                < self.legend.height()
+                + (self._box_height + _MARGIN) * self.transform().m11()
+            ):
+                beside = self.legend.width() + _PADDING
+                area.adjust(0, 0, beside / self.transform().m11(), 0)
         self.scene().setSceneRect(area)
 
     def wheelEvent(self, event: QtGui.QWheelEvent) -> None:
@@ -706,7 +798,11 @@ click beside them shows them all.
             button.setVisible(collapsible)
             self.buttons.adjustSize()
 
-    def show_boxes(self, boxes: list[Box]) -> None:
+    def show_boxes(self, boxes: list[Box], live: bool = False) -> None:
+        """\
+Draw these boxes. While what they show is `live`, one question may be answered
+and the next not yet asked: the view then stays with the last focus.
+"""
         if self.legend:
             self.legend.gray_out_all_but(boxes)
         bars = (self.horizontalScrollBar(), self.verticalScrollBar())
@@ -714,6 +810,11 @@ click beside them shows them all.
         scene = self.scene()
         scene.clear()
         self.boxes = {box.key: box for box in boxes}
+        focus = {box.key for box in boxes if box.focus}
+        if focus or not live:
+            self._followed = focus
+        else:
+            self._followed &= self.boxes.keys()
         self._items = {}
         self._edges = []
 
@@ -754,6 +855,7 @@ click beside them shows them all.
                 y += heights[box.key] + _ROW_GAP
         for place in places.values():
             place.translate(_MARGIN, _MARGIN)
+        self._places = places
 
         line = self._line_pen()
         for box in boxes:
