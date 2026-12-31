@@ -11,10 +11,10 @@ from bouzyges.snomed.editorial_guide import EditorialGuide
 from bouzyges.parameters import PARAMS
 from bouzyges.history import (
     HISTORY_FILE,
-    SCHEMA_VERSION,
     Answers,
     History,
-    concept_ref,
+    Ref,
+    Value,
     end_last_line,
 )
 from bouzyges.resume import Resume
@@ -381,9 +381,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                 "api_options": dict(prompt_format.default_api_options),
             }
         release = await self.snomed.get_release_date()
-        self.history.write(
-            "run",
-            format=SCHEMA_VERSION,
+        self.history.run_started(
             run=os.path.basename(self.run_dir),
             app_version=importlib.metadata.version("Bouzyges"),
             snomed_release=release and release.isoformat(),
@@ -400,8 +398,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         for job_id, portrait in self.portraits.items():
             if job_id not in job_ids:
                 continue
-            self.history.for_job(job_id).write(
-                "job",
+            self.history.for_job(job_id).term_started(
                 vocab=portrait.metadata.get("vocab"),
                 code=portrait.metadata.get("code"),
                 term=portrait.source_term,
@@ -413,16 +410,15 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             return
         portrait = result.portrait
         names = result.attribute_names
-        self.history.for_job(job_id).write(
-            "done",
-            anchors=[concept_ref(*item) for item in result.name_map.items()],
+        self.history.for_job(job_id).done(
+            anchors=[Ref(*item) for item in result.name_map.items()],
             attributes=[
-                {
-                    "attribute": attribute,
-                    "value": value,
-                    "attribute_term": names.get(attribute),
-                    "value_term": names.get(value),
-                }
+                Value(
+                    attribute,
+                    value,
+                    names.get(attribute),
+                    names.get(value),
+                )
                 for attribute, value in portrait.attributes.items()
             ],
             scg=portrait.to_scg(),
@@ -532,9 +528,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                         ) from error
                     writer.write_failures([failure])
                     job_id = worker.portrait.job_id
-                    self.history.for_job(job_id).write(
-                        "failed", error=failure.error
-                    )
+                    self.history.for_job(job_id).failed(failure.error)
                     unfinished.discard(job_id)
                     report_progress(worker)
                     if _refuses_everything(e):
@@ -570,9 +564,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             # An unwritable history must not hide why the run ended
             with contextlib.suppress(OutputError):
                 for job_id in sorted(unfinished):
-                    self.history.for_job(job_id).write(
-                        "stopped", reason="cancelled" if stopped else "aborted"
-                    )
+                    self.history.for_job(job_id).stopped(cancelled=stopped)
             self.logger.info("Closing SNOMED server connection")
             await self.snomed.async_client.aclose()
 

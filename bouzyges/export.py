@@ -12,6 +12,7 @@ import tempfile
 from collections.abc import Iterable
 
 from bouzyges.file_io import FileWriter
+from bouzyges.history import Decision, RunHistory
 from bouzyges.models import FailedTerm, WrappedResult
 from bouzyges.parameters import IOParameters
 from bouzyges.utils.types import OutFormat
@@ -55,40 +56,40 @@ class Export:
 
 
 async def export(
-    events: Iterable[dict], format: OutFormat, parameters: IOParameters
+    history: RunHistory, format: OutFormat, parameters: IOParameters
 ) -> Export:
     names = _RecordedNames()
-    rows: dict[str, dict] = {}
-    ends: dict[str, dict] = {}
-    for event in events:
-        match event.get("event"):
-            case "job":
-                rows[event["job"]] = event
-                ends.pop(event["job"], None)  # It is being run again
-            case "done" | "failed":
-                ends[event["job"]] = event
-
     results, failures = [], []
-    for job, end in ends.items():
-        row = rows[job]
+    # In the order that the terms got their outcomes
+    for term in sorted(
+        (term for term in history.terms.values() if term.outcome),
+        key=lambda term: term.outcome.order,
+    ):
+        outcome = term.outcome
         portrait = _Recorded(
-            row["term"],
-            {k: row[k] for k in ("vocab", "code") if row.get(k) is not None},
+            term.term,
+            {
+                k: v
+                for k, v in (("vocab", term.vocab), ("code", term.code))
+                if v is not None
+            },
         )
-        if end["event"] == "failed":
-            failures.append(FailedTerm(portrait, end.get("error") or ""))
+        if term.failed:
+            failures.append(FailedTerm(portrait, outcome.error or ""))
             continue
-        for a in end.get("attributes", ()):
-            portrait.attributes[a["attribute"]] = a["value"]
-            for sctid, key in (
-                (a["attribute"], "attribute_term"),
-                (a["value"], "value_term"),
+        for value in outcome.values:
+            portrait.attributes[value.attribute] = value.value
+            for sctid, name in (
+                (value.attribute, value.attribute_term),
+                (value.value, value.value_term),
             ):
-                if a.get(key):
-                    names.names[sctid] = a[key]
-        anchors = {a["id"]: a.get("term", "Unknown") for a in end["anchors"]}
+                if name:
+                    names.names[sctid] = name
+        anchors = {
+            anchor.sctid: anchor.term or "Unknown" for anchor in outcome.anchors
+        }
         portrait.ancestor_anchors = list(anchors)
-        portrait.scg = end.get("scg")
+        portrait.scg = outcome.scg
         results.append(WrappedResult(portrait, anchors))
 
     # Through the writer itself, so that this is what it would write
@@ -127,37 +128,24 @@ class Statistics:
     """Questions that the LLM answered after System One"""
 
 
-def statistics(events: Iterable[dict]) -> Statistics:
+def statistics(history: RunHistory) -> Statistics:
     """\
-Requests are counted over all attempts, decisions over the latest of each term.
+Requests are counted over all attempts, decisions only over those that got a
+term its result.
 """
-    usage: dict[tuple, list[int]] = {}
-    decisions: dict[str, list[dict]] = {}
-    for event in events:
-        match event.get("event"):
-            case "usage":
-                key = (event["model"], event["question"])
-                totals = usage.setdefault(key, [0, 0, 0, 0])
-                totals[1 if event["cached"] else 0] += 1
-                totals[2] += event["input_tokens"]
-                totals[3] += event["output_tokens"]
-            case "job":
-                decisions[event["job"]] = []
-            case "decision":
-                decisions.setdefault(event["job"], []).append(event)
-
     shares: dict[str, collections.Counter] = {}
     disagreements = cascaded = 0
-    for event in (e for items in decisions.values() for e in items):
-        shares.setdefault(event["question"], collections.Counter())[
-            event["by"]
-        ] += 1
-        if event["by"] == "llm" and (scores := event.get("s1")):
-            cascaded += 1
-            disagreements += _disagrees(event, scores)
+    for term in history.terms.values():
+        for decision in term.counted_decisions:
+            shares.setdefault(decision.question, collections.Counter())[
+                decision.by
+            ] += 1
+            if decision.by == "llm" and (scores := decision.s1):
+                cascaded += 1
+                disagreements += _disagrees(decision, scores)
 
     return Statistics(
-        [(*key, *totals) for key, totals in sorted(usage.items())],
+        [(*key, *totals) for key, totals in sorted(history.usage.items())],
         [
             (question, count["rule"], count["s1"], count["llm"])
             for question, count in sorted(shares.items())
@@ -167,14 +155,14 @@ Requests are counted over all attempts, decisions over the latest of each term.
     )
 
 
-def _disagrees(decision: dict, scores: dict) -> bool:
+def _disagrees(decision: Decision, scores: dict) -> bool:
     """Whether the LLM answered other than System One leaned to."""
     if probabilities := scores.get("probabilities"):
         leader = None
         if scores.get("fits", 1) >= 0.5:
             leader = max(sorted(probabilities), key=probabilities.__getitem__)
         picked = None
-        if decision["accepted"]:
-            picked = decision["concept"]["term"]
+        if decision.accepted:
+            picked = decision.concept.term
         return picked != leader
-    return (scores["noul"] >= 0.5) != decision["accepted"]
+    return (scores["noul"] >= 0.5) != decision.accepted

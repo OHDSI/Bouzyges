@@ -40,10 +40,9 @@ enough correct answers are received.
             answer = await method(self, *args, **kwargs)
             options_count.update([answer])
             if options_count[answer] >= winning_attempts:
-                current_history().detail(
-                    "llm_vote",
-                    answer=answer,
-                    votes={str(k): n for k, n in options_count.items()},
+                current_history().llm_vote(
+                    answer,
+                    {str(k): n for k, n in options_count.items()},
                 )
                 return answer
             attempt += 1
@@ -328,8 +327,7 @@ Return what could not be checked, if anything.
     def _record_answer(
         prompt: Prompt, response: str | None, attempt: int, *, cached: bool
     ) -> None:
-        current_history().detail(
-            "llm_response",
+        current_history().llm_response(
             messages=prompt.prompt_message,
             response=response,
             attempt=attempt,

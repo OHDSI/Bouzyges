@@ -16,9 +16,12 @@ from bouzyges.history import (
     HISTORY_FILE,
     SCHEMA_VERSION,
     Answers,
+    Decision,
     History,
-    read_history,
+    Ref,
+    RunHistory,
 )
+from bouzyges.history.lines import read_lines
 from bouzyges.models import WrappedResult
 from bouzyges.parameters import PARAMS, RunParameters
 from bouzyges.prompt import OpenAIPromptFormat
@@ -86,7 +89,7 @@ class Directory(unittest.IsolatedAsyncioTestCase):
     def llm(self) -> list[dict]:
         return [
             e
-            for e in read_history(str(self.path))
+            for e in read_lines(str(self.path))
             if e["event"] == "decision" and e["by"] == "llm"
         ]
 
@@ -97,9 +100,8 @@ class TestReplay(Directory):
         worker = make_worker(primitive_snomed(**snomed), prompter)
         worker.history = History(str(self.path), "job")
         if self.path.exists():
-            worker.answers = Answers(
-                e for e in self.llm() if not e.get("replayed")
-            )
+            terms = RunHistory.load(str(self.path)).terms
+            worker.answers = terms["job"].answers({"llm"})
         await worker._run(lambda w: None)
         return worker.portrait
 
@@ -137,23 +139,27 @@ class TestReplay(Directory):
         self.assertEqual(replayed.attributes, portrait.attributes)
 
     def test_answers_of_one_question_are_taken_in_turn(self):
-        event = {
-            "question": "value",
-            "attribute": {"id": 1},
-            "parents": [],
-            "options": [3, 2],
-        }
-        answers = Answers([event | {"n": 1}, event | {"n": 2}])
+        first, second = (
+            Decision(
+                "llm",
+                "value",
+                accepted,
+                attribute=Ref(1),
+                options=(3, 2),
+            )
+            for accepted in (True, False)
+        )
+        answers = Answers([first, second])
         taken = [
             answers.take("value", attribute=1, options=[2, 3]) for _ in range(3)
         ]
-        self.assertEqual([taken[0]["n"], taken[1]["n"], taken[2]], [1, 2, None])
+        self.assertEqual(taken, [first, second, None])
 
 
 class TestHistoryLines(Directory):
     def test_cut_line_is_skipped_and_ended(self):
         self.path.write_bytes(b'{"event": "run"}\n{"event": "de\xc3')
-        self.assertEqual(read_history(str(self.path)), [{"event": "run"}])
+        self.assertEqual(read_lines(str(self.path)), [{"event": "run"}])
 
 
 class RunCase(Directory):
@@ -233,9 +239,7 @@ class TestResumedRun(RunCase):
         self.assertEqual(len(self.output()["items"]), 3)
         with self.assertRaisesRegex(ResumeError, "Nothing is left"):
             load_resume(str(self.directory))
-        headers = [
-            e for e in read_history(str(self.path)) if e["event"] == "run"
-        ]
+        headers = [e for e in read_lines(str(self.path)) if e["event"] == "run"]
         self.assertEqual(len(headers), 3)
 
     async def test_failures_of_a_table_are_replaced(self):
@@ -345,7 +349,7 @@ installed version, so they are part of the schema.
             digest,
             self.PROMPTS.get(SCHEMA_VERSION),
             "The default prompts are not those of schema version "
-            f"{SCHEMA_VERSION}: raise SCHEMA_VERSION in bouzyges/history.py "
+            f"{SCHEMA_VERSION}: raise SCHEMA_VERSION in bouzyges/history/lines.py "
             "and add the new hash here, so that runs made with the old "
             "prompts are not resumed with the new ones",
         )

@@ -11,24 +11,35 @@ from collections.abc import Callable, Hashable
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from bouzyges import run_view
+from bouzyges import history
 
 GROUP_SIZE = 7
 """Rejected siblings of one reason are collapsed from this many on"""
 
 # In the order of the legend: what is open, then what was accepted and rejected
-COLORS = {
-    run_view.ASKING: "#ffe08a",
-    run_view.CANDIDATE: "#ffffff",
-    run_view.ACCEPTED_RULE: "#a9d4f5",
-    run_view.ACCEPTED_S1: "#a6e3a1",
-    run_view.ACCEPTED_LLM: "#a6e3a1",
-    run_view.PRUNED: "#d4d4d4",
-    run_view.REJECTED_S1: "#f5b5b5",
-    run_view.REJECTED_LLM: "#f5b5b5",
+DECIDERS = {"llm": "LLM", "s1": "System One"}
+"""Names of the models that decide"""
+
+REASONS = {
+    "only_entry_domain": "the only starting concept",
+    "attribute_match": "attributes match its definition",
+    "attribute_mismatch": "attributes contradict its definition",
+    "descendant_of_rejected": "descendant of a rejected concept",
+    "redundant_ancestor": "a more specific ancestor covers it",
 }
 
-BY_S1 = (run_view.ACCEPTED_S1, run_view.REJECTED_S1)
+COLORS = {
+    history.ASKING: "#ffe08a",
+    history.CANDIDATE: "#ffffff",
+    history.ACCEPTED_RULE: "#a9d4f5",
+    history.ACCEPTED_S1: "#a6e3a1",
+    history.ACCEPTED_LLM: "#a6e3a1",
+    history.PRUNED: "#d4d4d4",
+    history.REJECTED_S1: "#f5b5b5",
+    history.REJECTED_LLM: "#f5b5b5",
+}
+
+BY_S1 = (history.ACCEPTED_S1, history.REJECTED_S1)
 """\
 Filled with the color of the same answer of the LLM, and striped to tell who gave
 it
@@ -69,23 +80,28 @@ Its first line says what it is to that box, the name is on the second
     """Goes in the order of its parents, not of its name"""
 
 
-def _why(node: run_view.Node) -> str:
+def _why(node: history.Node) -> str:
     if node.reason is None:
         return node.state
-    return run_view.REASONS.get(node.reason, node.reason)
+    return REASONS.get(node.reason, node.reason)
 
 
 def hierarchy_boxes(
-    term: run_view.Term, view: run_view.RunView, expanded: set[Hashable]
+    term: history.TermState, view: history.RunHistory, expanded: set[Hashable]
 ) -> tuple[list[Box], dict[Hashable, Hashable]]:
     """\
 The boxes of the hierarchy of a term, and for every box that expands or
 collapses a group when clicked, the key of that group.
 """
-    with_children = {p for node in term.nodes.values() for p in node.parents}
-    groups: dict[tuple, list[run_view.Node]] = {}
-    for node in term.nodes.values():
-        if node.state in run_view.REJECTED and node.sctid not in with_children:
+    with_children = {
+        p for node in term.latest.nodes.values() for p in node.parents
+    }
+    groups: dict[tuple, list[history.Node]] = {}
+    for node in term.latest.nodes.values():
+        if (
+            node.state in history.REJECTED_CONCEPTS
+            and node.sctid not in with_children
+        ):
             parent = min(node.parents, default=None)
             key = ("group", parent, node.state, node.reason)
             groups.setdefault(key, []).append(node)
@@ -114,7 +130,7 @@ collapses a group when clicked, the key of that group.
             )
         )
 
-    for node in term.nodes.values():
+    for node in term.latest.nodes.values():
         if node.sctid in collapsed:
             continue
         name = view.name(node.sctid)
@@ -137,26 +153,26 @@ collapses a group when clicked, the key of that group.
     return boxes, toggles
 
 
-def attribute_boxes(term: run_view.Term, view: run_view.RunView) -> list[Box]:
+def attribute_boxes(
+    term: history.TermState, view: history.RunHistory
+) -> list[Box]:
     """The term, its anchors, and its attributes with their values."""
-    anchors = term.anchors or sorted(
+    anchors = [a.sctid for a in term.latest.anchors] or sorted(
         node.sctid
-        for node in term.nodes.values()
-        if node.state in run_view.ACCEPTED
+        for node in term.latest.nodes.values()
+        if node.state in history.ACCEPTED
     )
     root = "term"
-    boxes = [Box(root, (term.term,), color=COLORS[run_view.ASKING])]
+    boxes = [Box(root, (term.term,), color=COLORS[history.ASKING])]
     for sctid in sorted(anchors, key=lambda a: view.name(a).casefold()):
-        node = term.nodes.get(sctid)
-        by_s1 = node is not None and node.state == run_view.ACCEPTED_S1
+        node = term.latest.nodes.get(sctid)
+        by_s1 = node is not None and node.state == history.ACCEPTED_S1
         boxes.append(
             Box(
                 ("is a", sctid),
                 ("is a", view.name(sctid)),
                 [root],
-                COLORS[
-                    run_view.ACCEPTED_S1 if by_s1 else run_view.ACCEPTED_LLM
-                ],
+                COLORS[history.ACCEPTED_S1 if by_s1 else history.ACCEPTED_LLM],
                 str(sctid),
                 above=True,
                 striped=by_s1,
@@ -164,25 +180,25 @@ def attribute_boxes(term: run_view.Term, view: run_view.RunView) -> list[Box]:
         )
     # Who decided is only worth saying if it was not always the LLM
     cascade = any(
-        "s1" in (a.by, a.value_by) for a in term.attributes.values()
+        "s1" in (a.by, a.value_by) for a in term.latest.attributes.values()
     ) or any(
-        node.state in (run_view.ACCEPTED_S1, run_view.REJECTED_S1)
-        for node in term.nodes.values()
+        node.state in (history.ACCEPTED_S1, history.REJECTED_S1)
+        for node in term.latest.nodes.values()
     )
 
     def lines(name: str, by: str | None) -> tuple[str, ...]:
         if cascade and by:
-            return (name, f"by {run_view.DECIDERS[by]}")
+            return (name, f"by {DECIDERS[by]}")
         return (name,)
 
-    for attribute in term.attributes.values():
+    for attribute in term.latest.attributes.values():
         key = ("attribute", attribute.sctid)
         boxes.append(
             Box(
                 key,
                 lines(view.name(attribute.sctid), attribute.by),
                 [root],
-                COLORS[run_view.CANDIDATE],
+                COLORS[history.CANDIDATE],
                 str(attribute.sctid),
             )
         )
@@ -195,7 +211,7 @@ def attribute_boxes(term: run_view.Term, view: run_view.RunView) -> list[Box]:
                     attribute.value_by,
                 ),
                 [key],
-                COLORS[run_view.ACCEPTED_RULE],
+                COLORS[history.ACCEPTED_RULE],
                 "" if value is None else str(value),
                 paired=True,
             )
@@ -385,7 +401,7 @@ class Legend(QtWidgets.QFrame):
 
     def show_open_states(self, shown: bool) -> None:
         """List, or not, what only a run under way has."""
-        for state in (run_view.ASKING, run_view.CANDIDATE):
+        for state in (history.ASKING, history.CANDIDATE):
             for label in self._entries[COLORS[state], False]:
                 label.setVisible(shown)
         self.adjustSize()

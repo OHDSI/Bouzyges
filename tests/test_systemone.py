@@ -24,15 +24,16 @@ from bouzyges.decider import (
     Question,
 )
 from bouzyges.file_io import FileReader
-from bouzyges.history import HISTORY_FILE, read_history
+from bouzyges.history.lines import read_lines as read_history
 from bouzyges.parameters import PARAMS, RunParameters, SystemOneParameters
 from bouzyges.prompt import OpenAIPromptFormat
 from bouzyges.resume import load_resume
-from bouzyges.run_view import (
+from bouzyges.history import (
+    HISTORY_FILE,
+    RunHistory,
     ACCEPTED_LLM,
     ACCEPTED_S1,
     REJECTED_S1,
-    RunView,
 )
 from bouzyges.systemone import (
     TOKEN_MARGIN,
@@ -494,10 +495,9 @@ class TestRun(unittest.IsolatedAsyncioTestCase):
         return [e for e in read_history(path) if e["event"] == event]
 
     def view(self):
-        view = RunView()
-        view.apply(read_history(str(self.directory / HISTORY_FILE)))
+        view = RunHistory.load(str(self.directory / HISTORY_FILE))
         (term,) = view.terms.values()
-        return term
+        return term.latest
 
     async def test_run_with_an_escalation(self):
         # The presence of an attribute is in doubt, and the subsumption of Leaf

@@ -4,16 +4,15 @@ import os
 import unittest
 from unittest import mock
 
-from gui_support import QtWidgets, WindowTest
+from gui_support import QtWidgets, WindowTest, start_run
 
 from bouzyges.file_io import FileReader
 from bouzyges.history import (
     HISTORY_FILE,
-    SCHEMA_VERSION,
     History,
-    concept_ref,
-    read_history,
+    Ref,
 )
+from bouzyges.history.lines import read_lines
 from bouzyges.parameters import PARAMS
 
 YES = QtWidgets and QtWidgets.QMessageBox.StandardButton.Yes
@@ -34,27 +33,17 @@ class ResultScreenTest(WindowTest):
         self.run_dir.mkdir()
         self.history = self.run_dir / HISTORY_FILE
         history = History(str(self.history))
-        history.write(
-            "run",
-            format=SCHEMA_VERSION,
-            config=PARAMS.model_dump(),
-            input_file=str(self.input),
-        )
+        start_run(history, PARAMS.model_dump(), str(self.input))
         job = history.for_job(portrait.job_id)
-        job.write("job", vocab="v", code="1", term="Sore wing")
+        job.term_started(vocab="v", code="1", term="Sore wing")
         job.decision(
             "llm",
             "supertype",
             True,
-            concept=concept_ref(1, "Wing"),
+            concept=Ref(1, "Wing"),
             s1={"noul": 0.4},
         )
-        job.write(
-            "done",
-            anchors=[concept_ref(1, "Wing")],
-            attributes=[],
-            scg="<<< 1",
-        )
+        job.done([Ref(1, "Wing")], [], "<<< 1")
         self.screen = self.window.result_screen
         self.window.open_view(str(self.run_dir))
 
@@ -106,7 +95,7 @@ class ResultScreenTest(WindowTest):
         self.assertFalse(self.screen.reject_button.isEnabled())
         self.assertNotIn(
             "decision",
-            [e["event"] for e in read_history(str(self.history))],
+            [e["event"] for e in read_lines(str(self.history))],
         )
 
         # The cache would answer as before

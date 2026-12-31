@@ -20,6 +20,22 @@ except ImportError:  # pragma: no cover
     QtWidgets = None
 
 
+def start_run(history, config: dict, input_file: str = "") -> None:
+    """Head a history as a run does, with what the tests read of it."""
+    history.run_started(
+        run="run",
+        app_version="",
+        snomed_release=None,
+        model="model",
+        repeat_prompts=1,
+        s1=None,
+        editorial_guide_tag=None,
+        prompts=None,
+        input_file=input_file,
+        config=config,
+    )
+
+
 @unittest.skipIf(QtWidgets is None, "PyQt6 is not installed")
 class WindowTest(unittest.TestCase):
     """\

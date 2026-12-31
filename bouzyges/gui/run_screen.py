@@ -10,10 +10,10 @@ from collections.abc import Callable, Hashable, Sequence
 import qasync
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from bouzyges import run_view
+from bouzyges import history
 from bouzyges.core import Bouzyges
 from bouzyges.file_io import create_run_directory
-from bouzyges.history import HISTORY_FILE, REJECTED, HistoryTail
+from bouzyges.history import HISTORY_FILE, REJECTED, RunHistory
 from bouzyges.parameters import PARAMS, config_yaml
 from bouzyges.resume import Resume, ResumeError, load_resume
 from bouzyges.utils.logger import LOGGER, run_log_file
@@ -99,9 +99,8 @@ class RunScreen(QtWidgets.QWidget):
         self.viewing = False
         """An earlier run is only looked at"""
         self.outcome: str | None = None
-        self.view = run_view.RunView()
+        self.view = RunHistory()
         self.config: dict | None = None
-        self._tail: HistoryTail | None = None
         self._job: asyncio.Task | None = None
         self._job_started = False
         """The terms of the job under way are being worked on"""
@@ -210,13 +209,12 @@ class RunScreen(QtWidgets.QWidget):
     ## What is shown
     def _clear(self, title: str) -> None:
         self.title.setText(title)
-        self.view = run_view.RunView()
+        self.view = RunHistory()
         self.resume = None
         self.resumed = False
         self.viewing = False
         self.outcome = None
         self.config = None
-        self._tail = None
         self._expanded.clear()
         self._rows.clear()
         self.table.setRowCount(0)
@@ -281,21 +279,20 @@ class RunScreen(QtWidgets.QWidget):
 
     def complete(self) -> bool:
         """Whether every term of the run shown is done or has failed."""
-        over = (run_view.DONE, run_view.FAILED)
         if self.resume and self.resume.pending:
             return False  # Some of the input is not even in the history
         return bool(self.view.terms) and all(
-            term.status in over for term in self.view.terms.values()
+            term.outcome for term in self.view.terms.values()
         )
 
     @property
     def run_dir(self) -> str | None:
-        return self._tail and os.path.dirname(self._tail.path)
+        return self.view.path and os.path.dirname(self.view.path)
 
     def reload(self) -> None:
         """Read the history of the run shown again, after it was rewritten."""
         run_dir = self.run_dir
-        self.view = run_view.RunView()
+        self.view = RunHistory()
         self._rows.clear()
         self._expanded.clear()
         self.table.setRowCount(0)
@@ -319,8 +316,12 @@ class RunScreen(QtWidgets.QWidget):
         if self.running:
             # The history moves on; `resume` is what it was at the start
             done, failed = (
-                {j for j, t in self.view.terms.items() if t.status == status}
-                for status in (run_view.DONE, run_view.FAILED)
+                {
+                    job
+                    for job, term in self.view.terms.items()
+                    if term.shown(running=True).status == status
+                }
+                for status in (history.DONE, history.FAILED)
             )
         pending = len(resume.jobs - done - failed)
         lines = [
@@ -347,15 +348,13 @@ class RunScreen(QtWidgets.QWidget):
             return None
 
     def _follow(self, run_dir: str) -> None:
-        self._tail = HistoryTail(os.path.join(run_dir, HISTORY_FILE))
+        self.view.follow(os.path.join(run_dir, HISTORY_FILE))
         self.poll()
 
     def poll(self) -> None:
         """Show what the history has gained."""
-        if self._tail is None:
-            return
         try:
-            changed = self.view.apply(self._tail.read())
+            changed = self.view.update()
         except OSError:
             self.logger.exception("Could not read the history of the run")
             self._timer.stop()
@@ -382,23 +381,24 @@ class RunScreen(QtWidgets.QWidget):
             self.table.item(row, 0).setData(
                 QtCore.Qt.ItemDataRole.UserRole, job
             )
-        status = term.status
-        if status == run_view.FAILED and term.error == REJECTED:
+        shown = term.shown(self.running)
+        status = shown.status
+        if status == history.FAILED and shown.error == REJECTED:
             status = "failed (rejected)"
-        unfinished = status in (run_view.WAITING, run_view.RUNNING)
+        unfinished = status in (history.WAITING, history.RUNNING)
         if unfinished and not self.running:
             status = "unfinished"
         values = (
             term.term,
             status,
-            term.step,
-            str(term.count(run_view.ACCEPTED)),
-            str(term.count(run_view.REJECTED)),
+            shown.step,
+            str(term.latest.count(history.ACCEPTED)),
+            str(term.latest.count(history.REJECTED_CONCEPTS)),
         )
         for column, value in enumerate(values):
             item = self.table.item(row, column)
             item.setText(value)
-            item.setToolTip(term.error or value)
+            item.setToolTip(shown.error or value)
 
     def selected_job(self) -> str | None:
         rows = self.table.selectionModel().selectedRows()
@@ -421,7 +421,8 @@ class RunScreen(QtWidgets.QWidget):
         self.hierarchy.show_boxes(boxes)
         self.hierarchy.set_collapsible(bool(self._expanded))
         self.attributes.show_boxes(attribute_boxes(term, self.view))
-        note = term.error or term.scg or ""
+        shown = term.shown(self.running)
+        note = shown.error or shown.scg or ""
         if note != self.term_note.toPlainText():
             self.term_note.setPlainText(note)
         self.term_note.setVisible(bool(note))
@@ -468,7 +469,7 @@ class RunScreen(QtWidgets.QWidget):
                 run_dir = self.resume.run_dir
             else:
                 run_dir = create_run_directory(PARAMS.out_dir)
-                self._tail = HistoryTail(os.path.join(run_dir, HISTORY_FILE))
+                self.view.follow(os.path.join(run_dir, HISTORY_FILE))
             self.title.setText(f"Run {os.path.basename(run_dir)}")
             self._timer.start()
             with run_log_file(PARAMS.log.log_to_file, run_dir):
@@ -506,6 +507,7 @@ class RunScreen(QtWidgets.QWidget):
             # Terms that are left are not running any more
             for job in self.view.terms:
                 self._show_row(job)
+            self.show_term()
 
         if not (self._job_started or resuming or self._stopping):
             self.failed_to_start.emit(outcome)

@@ -10,13 +10,10 @@ import os
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from bouzyges import run_view
 from bouzyges.export import Export, Statistics, export, statistics
 from bouzyges.file_io import FileWriter
 from bouzyges.history import (
     HISTORY_FILE,
-    REJECTED,
-    read_history,
     reject_terms,
 )
 from bouzyges.parameters import OutputParameters
@@ -72,7 +69,6 @@ class ResultScreen(QtWidgets.QWidget):
         self.logger = LOGGER.getChild("GUI").getChild(type(self).__name__)
         self.run = run
         self.csv = OutputParameters()
-        self._events: list[dict] = []
         self._export = Export(None, None)
         self._build()
         run.table.itemSelectionChanged.connect(self._gate_reject)
@@ -186,15 +182,11 @@ class ResultScreen(QtWidgets.QWidget):
         self.run.table.setSelectionMode(
             QtWidgets.QAbstractItemView.SelectionMode.ExtendedSelection
         )
-        try:
-            self._events = read_history(os.path.join(run_dir, HISTORY_FILE))
-        except OSError:
-            self.logger.exception("Could not read the history of the run")
-            self._events = []
+        self.run.poll()
 
         terms = self.run.view.terms.values()
-        failed = [t for t in terms if t.status == run_view.FAILED]
-        rejected = sum(t.error == REJECTED for t in failed)
+        failed = [t for t in terms if t.failed]
+        rejected = sum(t.rejected for t in failed)
         self.title.setText(f"Results of {os.path.basename(run_dir)}")
         self.overview.setText(
             f"{run_dir}\nTerms: {len(terms) - len(failed)} done, "
@@ -206,7 +198,7 @@ class ResultScreen(QtWidgets.QWidget):
         self.retry_button.setEnabled(self.run.resume is not None)
         self.config_button.setEnabled(self.run.config is not None)
         self._gate_reject()
-        self._show_statistics(statistics(self._events))
+        self._show_statistics(statistics(self.run.view))
 
         write = (self.run.config or {}).get("write")
         self.csv = OutputParameters(**write) if write else OutputParameters()
@@ -234,7 +226,7 @@ class ResultScreen(QtWidgets.QWidget):
             # The GUI may be on a running loop, so on a thread with its own
             with concurrent.futures.ThreadPoolExecutor(1) as thread:
                 self._export = thread.submit(
-                    asyncio.run, export(self._events, format, self.csv)
+                    asyncio.run, export(self.run.view, format, self.csv)
                 ).result()
         except Exception as e:  # Shown in place of the text
             self.logger.exception("Could not prepare the export")
@@ -296,11 +288,7 @@ class ResultScreen(QtWidgets.QWidget):
             index.data(QtCore.Qt.ItemDataRole.UserRole)
             for index in table.selectionModel().selectedRows()
         )
-        return {
-            job
-            for job in jobs
-            if job in terms and terms[job].status == run_view.DONE
-        }
+        return {job for job in jobs if job in terms and terms[job].done}
 
     def _gate_reject(self) -> None:
         self.reject_button.setEnabled(

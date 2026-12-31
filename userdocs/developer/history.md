@@ -12,3 +12,15 @@ Every run records `history.jsonl` in its directory, one JSON object to a line, a
 - `llm_response` and `llm_vote`, only with `history.llm_detail: true`: the messages of a question with each raw answer to them and whether it came from the cache, then the answer that won and the votes.
 
 `history.rules: false` leaves out the decisions of rules.
+
+## Attempts and outcomes
+
+Every run or resume that works on a term makes one attempt at it, which starts with a `job` line. The last attempt that ended `done` or `failed` gives the term its outcome. A later attempt that is stopped, cut short by a crash or still running does not take the outcome away:
+
+- a failed or rejected term whose retry is stopped stays failed with the same error, in the window, in exports and on resume. While the retry is running, the window shows how it is going;
+- a term that never had an outcome is just stopped;
+- the graphs show the latest attempt;
+- statistics count decisions only from the attempt that ended `done`, so nothing from failed or unfinished ones. Requests and tokens are counted over all attempts;
+- a resumed run does not ask again what a model has answered in any attempt.
+
+In the code, only the `bouzyges.history` package knows the lines. A run records through `History`, which has a method for each kind of event, and everything else reads the terms from `RunHistory`.

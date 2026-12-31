@@ -6,11 +6,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gui_support import QtWidgets, WindowTest
+from gui_support import QtWidgets, WindowTest, start_run
 
 from bouzyges.cli import main
 from bouzyges.file_io import FileReader
-from bouzyges.history import HISTORY_FILE, SCHEMA_VERSION, History
+from bouzyges.history import HISTORY_FILE, History
 from bouzyges.parameters import PARAMS
 from bouzyges.resume import load_resume
 from bouzyges.utils.logger import LOGGER
@@ -35,17 +35,12 @@ class ResumeScreenTest(WindowTest):
         config = PARAMS.model_dump()
         config["llm"]["model_id"] = "recorded-model"
         history = History(str(self.run_dir / HISTORY_FILE))
-        history.write(
-            "run",
-            format=SCHEMA_VERSION,
-            config=config,
-            input_file=str(self.input),
-        )
+        start_run(history, config, str(self.input))
         reader = FileReader(PARAMS.read)
         reader.read()
         good, bad, _ = (p.job_id for p in reader.parse())
-        history.for_job(good).write("done")
-        history.for_job(bad).write("failed", error="no")
+        history.for_job(good).done([], [], None)
+        history.for_job(bad).failed("no")
         self.window = BouzygesWindow(loop=mock.Mock(), welcome=True)
         self.addCleanup(self.window.deleteLater)
         self.addCleanup(LOGGER.removeHandler, self.window.log_display)
@@ -164,8 +159,9 @@ class ResumeScreenTest(WindowTest):
         history = self.run_dir / HISTORY_FILE
         history.unlink()
         old = History(str(history))
-        old.write("run", format=0, config={})
-        old.for_job("job").write("job", term="good")
+        with mock.patch("bouzyges.history.writer.SCHEMA_VERSION", 0):
+            start_run(old, {})
+        old.for_job("job").term_started(vocab="v", code="1", term="good")
         self.pick(self.run_dir).assert_not_called()
         screen = self.window.run_screen
         self.assertIs(self.window.screens.currentWidget(), screen)
@@ -185,6 +181,32 @@ class ResumeScreenTest(WindowTest):
             self.window.run_screen.run_status.text(), "Status: Finished"
         )
 
+    def test_stopped_retries_leave_the_run_complete(self):
+        history = History(str(self.run_dir / HISTORY_FILE))
+        reader = FileReader(PARAMS.read)
+        reader.read()
+        _, bad, late = (p.job_id for p in reader.parse())
+        history.for_job(late).failed("late")
+        for job in (bad, late):
+            log = history.for_job(job)
+            log.term_started(vocab="v", code=job, term=job)
+            log.stopped(cancelled=True)
+
+        self.pick(self.run_dir).assert_not_called()
+        results = self.window.result_screen
+        self.assertIs(self.window.screens.currentWidget(), results)
+        self.assertIn("1 done, 2 failed.", results.overview.text())
+        table = self.window.run_screen.table
+        rows = range(table.rowCount())
+        self.assertEqual(
+            sorted(table.item(row, 1).text() for row in rows),
+            ["done", "failed", "failed"],
+        )
+        self.assertEqual(
+            {table.item(row, 1).toolTip() for row in rows} - {"done"},
+            {"no", "late"},
+        )
+
     def test_counts_follow_the_run(self):
         os.environ["OPENAI_API_KEY"] = "key"
         self.open_and_resume()
@@ -195,8 +217,8 @@ class ResumeScreenTest(WindowTest):
             history = History(str(self.run_dir / HISTORY_FILE))
             for job in screen.resume.jobs - screen.resume.done:
                 log = history.for_job(job)
-                log.write("job", term=job)
-                log.write("done")
+                log.term_started(vocab="v", code=job, term=job)
+                log.done([], [], None)
             screen.poll()
             seen.append(screen.overview.text())
             return True

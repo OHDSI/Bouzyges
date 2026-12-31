@@ -5,13 +5,12 @@ import os
 import unittest
 from unittest import mock
 
-from gui_support import QtWidgets, WindowTest
+from gui_support import QtWidgets, WindowTest, start_run
 
 from bouzyges.history import (
     HISTORY_FILE,
-    SCHEMA_VERSION,
     History,
-    concept_ref,
+    Ref,
 )
 from bouzyges.parameters import PARAMS
 
@@ -33,16 +32,17 @@ class RunScreenTest(WindowTest):
         run_dir = self.directory / "run"
         run_dir.mkdir()
         history = History(str(run_dir / HISTORY_FILE))
-        history.write("run", config={"format": "SCG"})
+        with mock.patch("bouzyges.history.writer.SCHEMA_VERSION", 0):
+            start_run(history, {"format": "SCG"})
         job = history.for_job("job")
-        job.write("job", term="Some term")
-        job.decision("llm", "supertype", True, concept=concept_ref(1, "A"))
+        job.term_started(vocab=None, code=None, term="Some term")
+        job.decision("llm", "supertype", True, concept=Ref(1, "A"))
         for number in range(rejected):
             job.decision(
                 "llm",
                 "supertype",
                 False,
-                concept=concept_ref(100 + number, f"Child {number}"),
+                concept=Ref(100 + number, f"Child {number}"),
                 parents=[1],
             )
         return str(run_dir)
@@ -86,8 +86,8 @@ class RunScreenTest(WindowTest):
     def test_run_is_followed_from_its_history(self):
         def prepare(progress_callback, run_dir, resume=None):
             job = History(f"{run_dir}/{HISTORY_FILE}").for_job("job")
-            job.write("job", term="Live term")
-            job.write("done", scg="=== 1")
+            job.term_started(vocab=None, code=None, term="Live term")
+            job.done([], [], "=== 1")
 
             return mock.Mock(run=mock.AsyncMock(return_value=True))
 
@@ -103,12 +103,8 @@ class RunScreenTest(WindowTest):
         self.input.write_text("vocab\tcode\tterm\nv\t1\tleft\n", "utf-8")
 
         def prepare(progress_callback, run_dir, resume=None):
-            History(f"{run_dir}/{HISTORY_FILE}").write(
-                "run",
-                format=SCHEMA_VERSION,
-                config=PARAMS.model_dump(),
-                input_file=str(self.input),
-            )
+            history = History(f"{run_dir}/{HISTORY_FILE}")
+            start_run(history, PARAMS.model_dump(), str(self.input))
             return mock.Mock(run=mock.AsyncMock(return_value=False))
 
         with mock.patch.object(

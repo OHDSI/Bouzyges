@@ -48,17 +48,17 @@ class HistoryCase(unittest.IsolatedAsyncioTestCase):
 class TestHistory(HistoryCase):
     def test_events_are_appended_as_lines(self):
         history = History(str(self.path))
-        history.write("run", model="m")
+        history.usage("llm", "supertype", "m", 1, 1, False)
         history.for_job("abc").decision("llm", "attribute", False)
         first, second = self.events()
-        self.assertEqual((first["event"], first["model"]), ("run", "m"))
+        self.assertEqual((first["event"], first["model"]), ("usage", "m"))
         self.assertNotIn("job", first)
         self.assertEqual((second["job"], second["accepted"]), ("abc", False))
         self.assertIn("time", second)
 
     def test_unwritable_history_is_an_output_error(self):
         with self.assertRaises(OutputError):
-            History(str(self.directory / "absent" / "h")).write("run")
+            History(str(self.directory / "absent" / "h")).stopped(True)
 
     def test_output_can_not_take_the_name_of_the_history(self):
         with self.assertRaises(ValueError):

@@ -19,7 +19,8 @@ import yaml
 
 from bouzyges.cli import main
 from bouzyges.export import export, statistics
-from bouzyges.history import read_history, reject_terms
+from bouzyges.history import RunHistory, reject_terms
+from bouzyges.history.lines import read_lines
 from bouzyges.parameters import PARAMS, OutputParameters
 from bouzyges.utils.logger import LOGGER
 from tests import rf2_fixture as fx
@@ -534,9 +535,13 @@ class HeadlessRunTest(CliTestCase):
                 written = output.read_text()
 
                 # What can be exported is what the run wrote
-                events = read_history(str(history))
+                events = read_lines(str(history))
                 exported = asyncio.run(
-                    export(events, format_, OutputParameters(**PARAMS_WRITE))
+                    export(
+                        RunHistory.load(str(history)),
+                        format_,
+                        OutputParameters(**PARAMS_WRITE),
+                    )
                 )
                 self.assertEqual(exported.main, written)
 
@@ -550,7 +555,7 @@ class HeadlessRunTest(CliTestCase):
                 self.assertEqual(
                     [
                         e["event"]
-                        for e in read_history(str(history))
+                        for e in read_lines(str(history))
                         if e.get("job") == job
                     ],
                     ["job", "failed"],
@@ -574,12 +579,13 @@ class HeadlessRunTest(CliTestCase):
         result = self.headless(OPENAI_API_KEY="key")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(list(self.directory.glob("*/out.json")), [])
-        events = read_history(str(self.in_run_directory("history.jsonl")))
-        self.assertIn("usage", {e["event"] for e in events})
-        figures = statistics(events)
+        path = str(self.in_run_directory("history.jsonl"))
+        self.assertIn("usage", {e["event"] for e in read_lines(path)})
+        recorded = RunHistory.load(path)
+        figures = statistics(recorded)
         self.assertGreater(sum(row[2] for row in figures.usage), 0)
         exported = asyncio.run(
-            export(events, "JSON", OutputParameters(**PARAMS_WRITE))
+            export(recorded, "JSON", OutputParameters(**PARAMS_WRITE))
         )
         self.assertIn("Sore wing", exported.main)
 

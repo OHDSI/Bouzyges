@@ -18,7 +18,7 @@ from bouzyges.decider import (
     Verdict,
 )
 from bouzyges.file_io import FileWriter
-from bouzyges.history import Answers, History, concept_ref
+from bouzyges.history import Answers, Decision, History, Ref
 from bouzyges.models import (
     AttributeConstraints,
     Concept,
@@ -173,7 +173,7 @@ Run the worker thread.
                 "supertype",
                 False,
                 reason="redundant_ancestor",
-                concept={"id": sctid},
+                concept=Ref(sctid),
             )
 
         # Log resulting supertypes
@@ -236,9 +236,9 @@ Editorial Guide definition of the attribute, for the domain of the term.
         ]
         return await self.__guide.note(attribute, domains)
 
-    def __attribute_ref(self, attribute: SCTID) -> dict:
+    def __attribute_ref(self, attribute: SCTID) -> Ref:
         constraints = self.portrait.relevant_constraints[attribute]
-        return concept_ref(attribute, constraints.pt)
+        return Ref(attribute, constraints.pt)
 
     def __decider(self) -> Decider:
         return self.decider or LLMDecider(self.prompter)
@@ -255,11 +255,11 @@ Editorial Guide definition of the attribute, for the domain of the term.
         )
 
     @staticmethod
-    def __replayed(recorded: dict, answer) -> Verdict:
+    def __replayed(recorded: Decision, answer) -> Verdict:
         return Verdict(
             answer,
-            recorded.get("by", "llm"),
-            recorded.get("s1"),
+            recorded.by,
+            recorded.s1,
             replayed=True,
         )
 
@@ -302,7 +302,7 @@ Initialize supertypes for all terms to start building portraits.
                 "supertype",
                 True,
                 reason="only_entry_domain",
-                concept=concept_ref(supertype, term),
+                concept=Ref(supertype, term),
                 parents=[],
                 options=options,
             )
@@ -314,14 +314,14 @@ Initialize supertypes for all terms to start building portraits.
                 next(
                     SCTDescription(term)
                     for term, sctid in supertypes_decode.items()
-                    if sctid == recorded["concept"]["id"]
+                    if sctid == recorded.concept.sctid
                 ),
             )
         else:
             question = Question(SUPERTYPE, options=supertypes_decode)
             async for _, verdict in self.__decide(
                 [question],
-                lambda _: self.history.write("asking", question="supertype"),
+                lambda _: self.history.asking("supertype"),
             ):
                 pass
         supertype_term = verdict.answer
@@ -341,7 +341,7 @@ Initialize supertypes for all terms to start building portraits.
                     verdict.by,
                     "supertype",
                     True,
-                    concept=concept_ref(supertype, answer_term),
+                    concept=Ref(supertype, answer_term),
                     parents=[],
                     options=options,
                     **verdict.recorded_with(),
@@ -406,7 +406,7 @@ whose range changed with the current anchors.
                 verdict.by,
                 "attribute",
                 accept,
-                attribute=concept_ref(attribute.sctid, attribute.pt),
+                attribute=Ref(attribute.sctid, attribute.pt),
                 parents=sorted(self.portrait.ancestor_anchors),
                 **verdict.recorded_with(),
             )
@@ -424,17 +424,16 @@ whose range changed with the current anchors.
             if recorded:
                 apply(
                     attribute,
-                    self.__replayed(recorded, recorded["accepted"]),
+                    self.__replayed(recorded, recorded.accepted),
                 )
             else:
                 pending.append(attribute)
 
         def asking(index: int) -> None:
             attribute = pending[index]
-            self.history.write(
-                "asking",
-                question="attribute",
-                attribute=concept_ref(attribute.sctid, attribute.pt),
+            self.history.asking(
+                "attribute",
+                attribute=Ref(attribute.sctid, attribute.pt),
             )
 
         questions = [
@@ -472,7 +471,7 @@ ones. Return True if the chosen attribute values changed.
                     False,
                     reason="out_of_range",
                     attribute=self.__attribute_ref(attribute),
-                    concept={"id": value},
+                    concept=Ref(value),
                 )
                 del self.portrait.attributes[attribute]
                 self.portrait.unchecked_attributes.add(attribute)
@@ -486,9 +485,8 @@ ones. Return True if the chosen attribute values changed.
         return self.portrait.attributes != before
 
     def __asking_value(self, attribute: SCTID) -> None:
-        self.history.write(
-            "asking",
-            question="value",
+        self.history.asking(
+            "value",
             attribute=self.__attribute_ref(attribute),
         )
 
@@ -557,7 +555,7 @@ ones. Return True if the chosen attribute values changed.
                         "value",
                         True,
                         attribute=attribute_ref,
-                        concept=concept_ref(sctid, answer_term),
+                        concept=Ref(sctid, answer_term),
                         parents=[],
                         options=options,
                         **verdict.recorded_with(),
@@ -599,8 +597,8 @@ ones. Return True if the chosen attribute values changed.
             )
             if recorded:
                 answer = (
-                    values_options[recorded["concept"]["id"]]
-                    if recorded["accepted"]
+                    values_options[recorded.concept.sctid]
+                    if recorded.accepted
                     else NULL_ANSWER
                 )
                 apply(
@@ -655,7 +653,7 @@ the hierarchy at a time, so that their questions can be answered together.
                 "value",
                 accepted,
                 attribute=self.__attribute_ref(attribute),
-                concept=concept_ref(descriptions[value_term], value_term)
+                concept=Ref(descriptions[value_term], value_term)
                 if accepted
                 else None,
                 parents=[new_attributes[attribute]],
@@ -686,8 +684,8 @@ the hierarchy at a time, so that their questions can be answered together.
                 )
                 if recorded:
                     answer = (
-                        children[recorded["concept"]["id"]]
-                        if recorded["accepted"]
+                        children[recorded.concept.sctid]
+                        if recorded.accepted
                         else NULL_ANSWER
                     )
                     apply(
@@ -766,7 +764,7 @@ otherwise.
                     "supertype",
                     False,
                     reason="descendant_of_rejected",
-                    concept=concept_ref(sctid, names[sctid].pt),
+                    concept=Ref(sctid, names[sctid].pt),
                     parents=sorted(parents[sctid]),
                 )
 
@@ -780,13 +778,9 @@ otherwise.
         self.logger.debug(f"Filtered to {len(good_children)}")
 
         if good_children:
-            self.history.write(
-                "candidates",
-                concepts=[
-                    concept_ref(child.sctid, child.pt)
-                    | {"parents": sorted(parents[child.sctid])}
-                    for child in good_children.values()
-                ],
+            self.history.candidates(
+                (Ref(child.sctid, child.pt), parents[child.sctid])
+                for child in good_children.values()
             )
 
         # Iterate over descendants and ask LLM/SNOMED server if to include them
@@ -804,7 +798,7 @@ otherwise.
                 verdict.by,
                 "supertype",
                 accepted,
-                concept=concept_ref(child.sctid, child.pt),
+                concept=Ref(child.sctid, child.pt),
                 parents=sorted(parents[child.sctid]),
                 **verdict.recorded_with(),
             )
@@ -839,7 +833,7 @@ otherwise.
                     "supertype",
                     False,
                     reason="attribute_mismatch",
-                    concept=concept_ref(child.sctid, child.pt),
+                    concept=Ref(child.sctid, child.pt),
                     parents=sorted(parents[child.sctid]),
                 )
                 continue
@@ -851,7 +845,7 @@ otherwise.
                     "supertype",
                     True,
                     reason="attribute_match",
-                    concept=concept_ref(child.sctid, child.pt),
+                    concept=Ref(child.sctid, child.pt),
                     parents=sorted(parents[child.sctid]),
                 )
                 accept(child)
@@ -863,16 +857,15 @@ otherwise.
                 parents=parents[child.sctid],
             )
             if recorded:
-                apply(child, self.__replayed(recorded, recorded["accepted"]))
+                apply(child, self.__replayed(recorded, recorded.accepted))
             else:
                 pending.append(child)
 
         def asking(index: int) -> None:
             child = pending[index]
-            self.history.write(
-                "asking",
-                question="supertype",
-                concept=concept_ref(child.sctid, child.pt),
+            self.history.asking(
+                "supertype",
+                concept=Ref(child.sctid, child.pt),
                 parents=sorted(parents[child.sctid]),
             )
 
