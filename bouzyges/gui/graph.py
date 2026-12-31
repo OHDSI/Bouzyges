@@ -383,6 +383,13 @@ class Legend(QtWidgets.QFrame):
             self._entries[color, state in BY_S1] = swatch, name
         self.adjustSize()
 
+    def show_open_states(self, shown: bool) -> None:
+        """List, or not, what only a run under way has."""
+        for state in (run_view.ASKING, run_view.CANDIDATE):
+            for label in self._entries[COLORS[state], False]:
+                label.setVisible(shown)
+        self.adjustSize()
+
     def gray_out_all_but(self, boxes: list[Box]) -> None:
         """Gray out the states that none of the boxes is in."""
         drawn = {(box.color, box.striped) for box in boxes}
@@ -485,18 +492,26 @@ click beside them shows them all.
             # Not of the viewport, whose children scroll with the boxes
             self.legend = Legend(self)
 
-    def resizeEvent(self, event: QtGui.QResizeEvent) -> None:
-        super().resizeEvent(event)
-        if self._at_start:
-            self._scroll_to_start()
-        corner = self.viewport().geometry().topLeft()
-        self.buttons.move(corner.x() + _PADDING, corner.y() + _PADDING)
+    def _place_legend(self) -> None:
         if self.legend:
             corner = self.viewport().geometry().bottomRight()
             self.legend.move(
                 corner.x() - self.legend.width() - _PADDING,
                 corner.y() - self.legend.height() - _PADDING,
             )
+
+    def show_open_states(self, shown: bool) -> None:
+        if self.legend:
+            self.legend.show_open_states(shown)
+            self._place_legend()
+
+    def resizeEvent(self, event: QtGui.QResizeEvent) -> None:
+        super().resizeEvent(event)
+        if self._at_start:
+            self._scroll_to_start()
+        corner = self.viewport().geometry().topLeft()
+        self.buttons.move(corner.x() + _PADDING, corner.y() + _PADDING)
+        self._place_legend()
 
     def zoom(self, factor: float) -> None:
         """Scale the drawing by a factor, up to where one box fills the view."""

@@ -6,4 +6,18 @@ On the run screen, the colors tell whether the language model, [System One](syst
 
 "Stop" keeps the results written so far.
 
+The run log is hidden until you press "Show run log" or Ctrl+L.
+
+## Results
+
+When every term of a run is done or has failed, the window goes to the result screen. "Open a run" goes there too for such a run, and to the run screen for one with terms left.
+
+- **Terms**: the same table and graphs as on the run screen.
+- **Statistics**: requests and tokens by model and question, how many questions the rules, System One and the language model decided, and how often the model disagreed with System One. They help to tune the [System One thresholds](system-one.md). They are not an account of costs: re-runs and rejections change them.
+- **Export**: the results as JSON, SCG or CRS, previewed before you save them.
+
+"Retry failures" runs the failed terms again.
+
+To turn down a result, select one or more terms and press "Reject selected results". This deletes their history for good, and they count as failed with the error `rejected` until you retry. An output file already written keeps the old result until the term is run again. If the [answer cache](language-models.md) is on, a retry will likely repeat the rejected result unless you clear the cache first.
+
 A saved configuration also serves [headless runs](../developer/headless.md).

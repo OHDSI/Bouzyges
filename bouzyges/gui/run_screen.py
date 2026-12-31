@@ -13,7 +13,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 from bouzyges import run_view
 from bouzyges.core import Bouzyges
 from bouzyges.file_io import create_run_directory
-from bouzyges.history import HISTORY_FILE, HistoryTail
+from bouzyges.history import HISTORY_FILE, REJECTED, HistoryTail
 from bouzyges.parameters import PARAMS, config_yaml
 from bouzyges.resume import Resume, ResumeError, load_resume
 from bouzyges.utils.logger import LOGGER, run_log_file
@@ -84,6 +84,8 @@ class RunScreen(QtWidgets.QWidget):
     """The run in this directory is to be continued"""
     failed_to_start = QtCore.pyqtSignal(str)
     """A new run has not begun, so its settings are to be looked at again"""
+    results_requested = QtCore.pyqtSignal()
+    """Every term of the run is over, so its place is the result screen"""
 
     def __init__(self, problems: Callable[[], list[str]]) -> None:
         super().__init__()
@@ -277,6 +279,39 @@ class RunScreen(QtWidgets.QWidget):
             status = "Not ready" if problems else self.outcome or "Ready"
             self.run_status.setText(f"Status: {status}")
 
+    def complete(self) -> bool:
+        """Whether every term of the run shown is done or has failed."""
+        over = (run_view.DONE, run_view.FAILED)
+        if self.resume and self.resume.pending:
+            return False  # Some of the input is not even in the history
+        return bool(self.view.terms) and all(
+            term.status in over for term in self.view.terms.values()
+        )
+
+    @property
+    def run_dir(self) -> str | None:
+        return self._tail and os.path.dirname(self._tail.path)
+
+    def reload(self) -> None:
+        """Read the history of the run shown again, after it was rewritten."""
+        run_dir = self.run_dir
+        self.view = run_view.RunView()
+        self._rows.clear()
+        self._expanded.clear()
+        self.table.setRowCount(0)
+        self._follow(run_dir)
+        self.resume = self._left_of(run_dir)
+        self.show_state()
+
+    def take_back_terms(self) -> None:
+        """Have the terms and graphs, which the result screen borrows, here."""
+        if self.terms.parentWidget() is not self.split.widget(0):
+            self._terms_layout.addWidget(self.terms, 1)
+        self.hierarchy.show_open_states(True)
+        self.table.setSelectionMode(
+            QtWidgets.QAbstractItemView.SelectionMode.SingleSelection
+        )
+
     def _show_overview(self, problems: Sequence[str] = ()) -> None:
         """Say how many terms of the run to resume are done and left."""
         resume = self.resume
@@ -348,6 +383,8 @@ class RunScreen(QtWidgets.QWidget):
                 QtCore.Qt.ItemDataRole.UserRole, job
             )
         status = term.status
+        if status == run_view.FAILED and term.error == REJECTED:
+            status = "failed (rejected)"
         unfinished = status in (run_view.WAITING, run_view.RUNNING)
         if unfinished and not self.running:
             status = "unfinished"
@@ -472,6 +509,8 @@ class RunScreen(QtWidgets.QWidget):
 
         if not (self._job_started or resuming or self._stopping):
             self.failed_to_start.emit(outcome)
+        elif self._job_started and self.complete():
+            self.results_requested.emit()
 
     async def _run_job(self, run_dir: str) -> bool:
         self._start_stage("Preparation")

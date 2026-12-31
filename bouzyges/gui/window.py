@@ -25,6 +25,7 @@ from .pages import (
     StepPage,
     SystemOnePage,
 )
+from .result_screen import ResultScreen
 from .run_screen import RunScreen
 from .welcome import WelcomeScreen
 from .widgets import set_icon
@@ -142,6 +143,9 @@ on that screen, to review or resume it.
         self.run_screen.start_requested.connect(self.to_start)
         self.run_screen.failed_to_start.connect(self.back_to_review)
         self.run_screen.resume_requested.connect(self.resume_run)
+        self.run_screen.results_requested.connect(self._show_result_screen)
+        self.result_screen.retry_requested.connect(self.resume_run)
+        self.result_screen.start_requested.connect(self.to_start)
         self.welcome.new_requested.connect(self.start_new)
         self.welcome.open_requested.connect(self.pick_run)
         self.welcome.load_requested.connect(self.load_from_start)
@@ -219,12 +223,7 @@ on that screen, to review or resume it.
         log_button.setToolButtonStyle(
             QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon
         )
-        run_log_button = QtWidgets.QToolButton()
-        run_log_button.setDefaultAction(self.log_action)
-        run_log_button.setToolButtonStyle(
-            QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon
-        )
-        self.run_screen.buttons.insertWidget(3, run_log_button)
+        self.run_screen.buttons.insertWidget(3, self._log_button())
 
         self.start_button = QtWidgets.QPushButton("Home")
         set_icon(self.start_button, QtGui.QIcon.ThemeIcon.GoHome)
@@ -246,14 +245,25 @@ on that screen, to review or resume it.
         layout = QtWidgets.QHBoxLayout(self.wizard)
         layout.addWidget(self.outline)
         layout.addLayout(right, 1)
+        self.result_screen = ResultScreen(self.run_screen)
+        self.result_screen.buttons.insertWidget(3, self._log_button())
         self.welcome = WelcomeScreen()
         self.screens = QtWidgets.QStackedWidget()
         self.screens.addWidget(self.wizard)
         self.screens.addWidget(self.welcome)
         self.screens.addWidget(self.run_screen)
+        self.screens.addWidget(self.result_screen)
         self.setCentralWidget(self.screens)
 
         self.outline.currentRowChanged.connect(self._show_step)
+
+    def _log_button(self) -> QtWidgets.QToolButton:
+        button = QtWidgets.QToolButton()
+        button.setDefaultAction(self.log_action)
+        button.setToolButtonStyle(
+            QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
+        return button
 
     ## Screens
     def _show_welcome(self) -> None:
@@ -268,7 +278,15 @@ on that screen, to review or resume it.
         self.save_action.setEnabled(True)
         self.screens.setCurrentWidget(self.wizard)
 
+    def _show_result_screen(self) -> None:
+        self.result_screen.show_run()
+        self._take_log(self.result_screen.split)
+        self.load_action.setEnabled(False)
+        self.save_action.setEnabled(False)
+        self.screens.setCurrentWidget(self.result_screen)
+
     def _show_run_screen(self) -> None:
+        self.run_screen.take_back_terms()
         self._take_log(self.run_screen.split)
         self.load_action.setEnabled(False)
         self.save_action.setEnabled(False)
@@ -320,7 +338,7 @@ on that screen, to review or resume it.
         if self.run_screen.running:
             return
         screen = self.screens.currentWidget()
-        on_run = screen is self.run_screen
+        on_run = screen in (self.run_screen, self.result_screen)
         if on_run and self.run_screen.viewing:
             pass  # Nothing was entered for it, and nothing was changed
         elif on_run and self.run_screen.resumed:
@@ -403,7 +421,10 @@ on that screen, to review or resume it.
             problem = f"The history in {run_dir} can not be read: {e!r}"
         else:
             if self.run_screen.view.terms:
-                self._show_run_screen()
+                if self.run_screen.complete():
+                    self._show_result_screen()
+                else:
+                    self._show_run_screen()
                 return
             problem = f"There is no run history in {run_dir}."
         QtWidgets.QMessageBox.warning(self, "Can not show the run", problem)
