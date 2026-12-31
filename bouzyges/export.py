@@ -123,8 +123,8 @@ class Statistics:
 
 def statistics(history: RunHistory) -> Statistics:
     """\
-Requests are counted over all attempts, decisions only over those that got a
-term its result.
+Requests are counted over all attempts, decisions over one attempt of every
+term.
 """
     shares: dict[str, collections.Counter] = {}
     disagreements = cascaded = 0

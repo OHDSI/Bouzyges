@@ -222,7 +222,7 @@ _Avoid_: Job (also used in "run the job")
 One processing of a **Predicate** by a **Run** or a **Resume**.
 
 **Outcome**:
-How a finished **Attempt** left a **Predicate**: **Done** or **Failed**. Only finished decisions count in **Statistics**.
+How a finished **Attempt** left a **Predicate**: **Done** or **Failed**.
 _Avoid_: Result (which is only what a **Done** predicate has)
 
 **Done**:

@@ -112,10 +112,11 @@ outcome of an earlier one.
     @property
     def counted_decisions(self) -> list[Decision]:
         """\
-The decisions that figures about a run are made of: those of the attempt that
-got a result. Nothing of a failed or unfinished one is counted.
+The decisions that figures about a run are made of: those of one attempt, so
+that a re-run is not counted twice. It is the one that gave the term its
+outcome, or the latest if none has.
 """
-        return self.outcome.decisions if self.done else []
+        return (self.outcome or self.latest).decisions
 
     def answers(self, models: Iterable[str]) -> Answers:
         """What these models have answered in all attempts, to replay."""

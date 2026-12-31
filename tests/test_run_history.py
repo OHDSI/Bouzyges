@@ -246,9 +246,12 @@ class TestOutcomes(Recorded):
         self.assertEqual(item["scg"], "<<<1+9:20=21,10=11")
         self.assertEqual(item["scg"], portrait.to_scg())
 
-    def test_only_decisions_of_results_are_counted(self):
+    def test_decisions_of_one_attempt_of_every_term_are_counted(self):
+        # The stopped retry is not the attempt that gave the outcome
         self.failed_then()
-        for job, end in (("done", "done"), ("open", None)):
+        self.log.decision("llm", "supertype", True, concept=Ref(1, "A"))
+        # With no outcome, only the latest attempt counts
+        for job, end in (("done", "done"), ("open", None), ("open", None)):
             log = self.start(job)
             log.decision("llm", "attribute", True, attribute=Ref(10))
             log.usage("llm", "attribute", "m", 3, 1, False)
@@ -256,9 +259,12 @@ class TestOutcomes(Recorded):
                 log.done([], [])
         self.view.update()
         figures = statistics(self.view)
-        self.assertEqual(figures.shares, [("attribute", 0, 0, 1)])
+        self.assertEqual(
+            figures.shares,
+            [("attribute", 0, 0, 2), ("supertype", 0, 0, 1)],
+        )
         # Requests are counted over all attempts
-        self.assertEqual(figures.usage, [("m", "attribute", 2, 0, 6, 2)])
+        self.assertEqual(figures.usage, [("m", "attribute", 3, 0, 9, 3)])
 
     def test_answers_of_all_attempts_are_replayed(self):
         answers = self.failed_then().answers({"llm"})

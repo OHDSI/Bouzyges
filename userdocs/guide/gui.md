@@ -15,7 +15,7 @@ The run log is hidden until you press "Show run log" or Ctrl+L.
 When every term of a run is done or has failed, the window goes to the result screen. A failed term whose retry you stopped still counts as failed. "Open a run" goes there too for such a run, and to the run screen for one with terms left.
 
 - **Terms**: the same table and graphs as on the run screen.
-- **Statistics**: requests and tokens by model and question, how many questions the rules, System One and the language model decided, and how often the model disagreed with System One. Only terms that are done count towards the decisions; requests and tokens of all attempts are counted. They help to tune the [System One thresholds](system-one.md). They are not an account of costs: re-runs and rejections change them.
+- **Statistics**: requests and tokens by model and question, how many questions the rules, System One and the language model decided, and how often the model disagreed with System One. The decisions of all terms count, failed ones too, but those of only one attempt at each term: the one that gave its outcome. Requests and tokens of all attempts are counted. They help to tune the [System One thresholds](system-one.md). They are not an account of costs: re-runs and rejections change them.
 - **Export**: the results as JSON, SCG or CRS, previewed before you save them.
 
 "Retry failures" runs the failed terms again.
