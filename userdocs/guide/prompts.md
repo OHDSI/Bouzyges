@@ -34,12 +34,12 @@ The prompts are checked before every run.
 | Key | Fields | Placeholders |
 | --- | --- | --- |
 | `supertype` | `instructions` | `{term}` |
-| `attr_presence` | `instructions` `when_true` `when_false` `eg_background` | `{term}` `{attribute}` |
+| `attr_presence` | `instructions` `eg_background` `when_true` `when_false` | `{term}` `{attribute}` |
 | `subsumption` | `instructions` `when_true` `when_false` | `{term}` `{supertype}` |
 | `attr_value` | `instructions` `eg_background` | `{term}` `{attribute}` |
 | `attr_value_narrow` | `instructions` `eg_background` | `{term}` `{attribute}` `{current}` |
-| `any_value_fits` | `instructions` `when_true` `when_false` `eg_background` | `{term}` `{attribute}` `{options}` |
-| `any_value_fits_narrow` | `instructions` `when_true` `when_false` `eg_background` | `{term}` `{attribute}` `{current}` `{options}` |
+| `any_value_fits` | `instructions` `eg_background` `when_true` `when_false` | `{term}` `{attribute}` `{options}` |
+| `any_value_fits_narrow` | `instructions` `eg_background` `when_true` `when_false` | `{term}` `{attribute}` `{current}` `{options}` |
 
 The placeholders of a question may be spread over its fields, `eg_background` apart. That one is added to the instructions only when the [Editorial Guide](editorial-guide.md) defines the attribute, and must have `{eg_attribute_context}`, which stands for the definition. The `_narrow` questions are asked when going from a value to a more specific one, `{current}` being the value so far.
 
@@ -51,4 +51,14 @@ s1:
       eg_background: "Definition: {eg_attribute_context}"
 ```
 
-What is known about the term is sent separately, as `term` and `information_about_the_term`; these names are fixed.
+What is known about the term is sent beside the questions, as their `state`. You can replace it with any JSON object, to rename its keys, add fields or nest them. This is the default:
+
+```yaml
+s1:
+  prompts:
+    state:
+      term: "{term}"
+      information_about_the_term: "{term_context}"
+```
+
+`{term}` and `{term_context}` are filled in texts only, not in key names, and both have to appear. A text with an empty placeholder is left out with its key, as is an object or a list that nothing is left of. So `{term}` also needs a text without `{term_context}`, which most terms do not have. Changing the state changes every request, so no cached answer of System One is used again.

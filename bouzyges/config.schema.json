@@ -548,8 +548,22 @@
     },
     "S1PromptParameters": {
       "additionalProperties": false,
-      "description": "Texts of the System One questions that replace the default ones. Null is the\ndefault.",
+      "description": "Texts of the System One questions, and the state sent with them, that replace\nthe default ones. Null is the default.",
       "properties": {
+        "state": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is sent about the term: a JSON object with {term} and {term_context} in its\ntexts. A text with an empty placeholder is left out with its key",
+          "title": "State"
+        },
         "supertype": {
           "anyOf": [
             {

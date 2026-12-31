@@ -6,7 +6,7 @@ from unittest import mock
 
 from gui_support import QtWidgets, WindowTest
 
-from bouzyges.parameters import PARAMS, PromptParameters
+from bouzyges.parameters import PARAMS, PromptParameters, S1PromptParameters
 from bouzyges.prompt.templates import DEFAULT_TEMPLATES
 
 if QtWidgets is not None:
@@ -244,7 +244,7 @@ class S1PromptDialogTest(WindowTest):
         for mode in ("blocks", "json"):
             with self.subTest(mode=mode):
                 dialog = self.dialog(mode)
-                self.assertEqual(dialog.tabs.count(), 7)
+                self.assertEqual(dialog.tabs.count(), 8)
                 self.assertTrue(dialog.save_button.isEnabled())
                 dialog.accept()
                 self.assertEqual(PARAMS.s1.prompts.model_dump(), {})
@@ -267,6 +267,52 @@ class S1PromptDialogTest(WindowTest):
         editor.setPlainText("Which one for {attribute}?")
         self.assertFalse(dialog.save_button.isEnabled())
         self.assertIn("{term}", dialog.templates["supertype"].error.text())
+
+    def test_state_as_json(self):
+        dialog = self.dialog("json")
+        editor = dialog.state_tab.editor
+        editor.setPlainText('{"t": "{term}"}')
+        self.assertFalse(dialog.save_button.isEnabled())
+        editor.setPlainText('{"t": "{term}", "c": "{term_context}"}')
+        example = dialog.templates["supertype"].example_html()
+        self.assertIn("&quot;c&quot;", example)
+        dialog.accept()
+        self.assertEqual(
+            PARAMS.s1.prompts.model_dump(),
+            {"state": {"t": "{term}", "c": "{term_context}"}},
+        )
+
+    def test_state_as_cells(self):
+        dialog = self.dialog("blocks")
+        tab = dialog.state_tab
+        first, second = tab.cells
+        second.key.setText("term")
+        self.assertIn("same key name", tab.error.text())
+        second.key.setText("")
+        self.assertIn("needs a key name", tab.error.text())
+        second.key.setText("about")
+        tab.add()
+        added = tab.cells[-1]
+        added.key.setText("task")
+        added.content.setPlainText("coding")
+        first.key.setText("name")
+        dialog.accept()
+        self.assertEqual(
+            list(PARAMS.s1.prompts.state),
+            ["name", "about", "task"],
+        )
+        tab = self.dialog("blocks").state_tab
+        tab.remove(tab.cells[-1])
+        self.assertEqual(list(tab.template()), ["name", "about"])
+
+    def test_nested_state_is_kept_by_the_cells(self):
+        nested = {"a": "{term}", "b": {"c": "{term_context}"}}
+        PARAMS.s1.prompts = S1PromptParameters(state=nested)
+        dialog = self.dialog("blocks")
+        self.assertFalse(dialog.state_tab.notice.isHidden())
+        self.assertEqual(dialog.state_tab.cells, [])
+        dialog.accept()
+        self.assertEqual(PARAMS.s1.prompts.state, nested)
 
     def test_example_is_the_request(self):
         dialog = self.dialog("blocks")

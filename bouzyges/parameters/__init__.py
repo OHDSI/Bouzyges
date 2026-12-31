@@ -210,10 +210,15 @@ A System One yes-or-no question about an attribute. Null is the default.
 
 class S1PromptParameters(_CustomText):
     """\
-Texts of the System One questions that replace the default ones. Null is the
-default.
+Texts of the System One questions, and the state sent with them, that replace
+the default ones. Null is the default.
 """
 
+    state: dict[str, Any] | None = None
+    """\
+What is sent about the term: a JSON object with {term} and {term_context} in its
+texts. A text with an empty placeholder is left out with its key
+"""
     supertype: S1ChoicePrompt | None = None
     """Choice of a supertype, with {term}"""
     attr_presence: S1AttributeNoulPrompt | None = None

@@ -5,6 +5,7 @@ and the options of a choice can not.
 """
 
 from collections.abc import Collection, Mapping
+from typing import Any
 
 from bouzyges.parameters import S1PromptParameters
 from bouzyges.prompt.base import PromptFormat
@@ -38,9 +39,9 @@ DEFAULT_S1_PROMPTS: dict[str, dict[str, str]] = {
             "question is about the presence of the attribute itself. "
             f"{NO_ASSUMPTIONS}"
         ),
+        EG_BACKGROUND: _BACKGROUND,
         "when_true": "The attribute is guaranteed present.",
         "when_false": "The attribute is absent or not guaranteed present.",
-        EG_BACKGROUND: _BACKGROUND,
     },
     "subsumption": {
         "instructions": (
@@ -70,48 +71,75 @@ DEFAULT_S1_PROMPTS: dict[str, dict[str, str]] = {
             "'{attribute}' in the term '{term}', either exactly or as a "
             "supertype of the actual value? Options: {options}."
         ),
+        EG_BACKGROUND: _BACKGROUND,
         "when_true": "At least one of the options fits.",
         "when_false": (
             "All options are incorrect, or imply extra information not "
             "present explicitly and unambiguously in the term."
         ),
-        EG_BACKGROUND: _BACKGROUND,
     },
     "any_value_fits_narrow": {
         "instructions": (
             f"{_KEEP} Does the term justify any of these narrower options? "
             "Options: {options}."
         ),
+        EG_BACKGROUND: _BACKGROUND,
         "when_true": "The term justifies at least one narrower option.",
         "when_false": (
             "Every option adds something that the term neither states nor "
             "necessarily implies."
         ),
-        EG_BACKGROUND: _BACKGROUND,
     },
 }
 
 
-def state(term: str, context: str | None) -> dict:
-    """What all questions of one request are about."""
-    if context:
-        return {"term": term, "information_about_the_term": context}
-    return {"term": term}
+DEFAULT_S1_STATE = {
+    "term": "{term}",
+    "information_about_the_term": "{term_context}",
+}
+_LEFT_OUT = object()
 
 
 def _fill(text: str, values: Mapping[str, str]) -> str:
     return PLACEHOLDER.sub(lambda m: values.get(m[1], m[0]), text)
 
 
+def _fill_state(part: Any, values: Mapping[str, str]) -> Any:
+    """\
+Fill the texts of the state in. A text with an empty placeholder is left out, and
+so is an object or a list that nothing is left of.
+"""
+    if isinstance(part, str):
+        if any(values.get(n) == "" for n in PLACEHOLDER.findall(part)):
+            return _LEFT_OUT
+        return _fill(part, values)
+    if isinstance(part, dict):
+        filled: Any = {k: _fill_state(v, values) for k, v in part.items()}
+        filled = {k: v for k, v in filled.items() if v is not _LEFT_OUT}
+    elif isinstance(part, list):
+        filled = [_fill_state(v, values) for v in part]
+        filled = [v for v in filled if v is not _LEFT_OUT]
+    else:
+        return part
+    return filled if filled or not part else _LEFT_OUT
+
+
 class S1PromptFormat:
-    """Forms the questions, with the custom texts in place of the default."""
+    """Forms the requests, with the custom texts in place of the default."""
 
     def __init__(self, custom: S1PromptParameters | None = None):
         changed = custom.model_dump() if custom else {}
+        self.state_template = changed.pop("state", DEFAULT_S1_STATE)
         self.templates = {
             name: fields | changed.get(name, {})
             for name, fields in DEFAULT_S1_PROMPTS.items()
         }
+
+    def state(self, term: str, context: str | None) -> dict:
+        """What all questions of one request are about."""
+        values = {"term": term, "term_context": context or ""}
+        filled = _fill_state(self.state_template, values)
+        return {} if filled is _LEFT_OUT else filled
 
     def _instructions(
         self, name: str, values: Mapping[str, str], note: str | None

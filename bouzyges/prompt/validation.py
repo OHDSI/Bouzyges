@@ -5,6 +5,7 @@ no less. System One prompts have the fields and the placeholders of the default
 ones.
 """
 
+import json
 from collections.abc import Iterable, Mapping
 from typing import Any, get_args, get_type_hints
 
@@ -38,6 +39,7 @@ LABELS = {
     "note_compression": "Note compression",
 }
 WORDS_LABEL = "Special words"
+STATE_LABEL = "Request state"
 S1_LABELS = {
     "supertype": "Supertype",
     "attr_presence": "Attribute presence",
@@ -203,12 +205,49 @@ def check_s1_prompt(name: str, fields: Any) -> list[str]:
     return problems
 
 
+def check_s1_state(template: Any) -> list[str]:
+    """Why the state can not be sent."""
+    if not isinstance(template, dict) or not template:
+        return ["The state is a JSON object that is not empty."]
+    try:
+        json.dumps(template, allow_nan=False)
+    except (TypeError, ValueError) as e:
+        return [f"The state can not be sent as JSON: {e}"]
+
+    def texts(part: Any) -> list[str]:
+        """The texts of the values: placeholders in keys are not filled."""
+        if isinstance(part, str):
+            return [part]
+        if isinstance(part, dict):
+            part = list(part.values())
+        if isinstance(part, list):
+            return [text for item in part for text in texts(item)]
+        return []
+
+    found = texts(template)
+    problems = _check_placeholders(found, {"term", "term_context"})
+    if not problems and not any(
+        "term" in (names := placeholders(text)) and "term_context" not in names
+        for text in found
+    ):
+        problems.append(
+            "{term} needs a value without {term_context}, or it is left out "
+            "with an empty context."
+        )
+    return problems
+
+
 def s1_prompt_problems(custom: S1PromptParameters) -> list[str]:
     """Why the custom System One prompts can not be used, each naming where."""
-    return [
+    fmt = S1PromptFormat(custom)
+    problems = [
         f"System One {S1_LABELS[name]} prompt: {problem}"
-        for name, fields in S1PromptFormat(custom).templates.items()
+        for name, fields in fmt.templates.items()
         for problem in check_s1_prompt(name, fields)
+    ]
+    return problems + [
+        f"System One {STATE_LABEL}: {problem}"
+        for problem in check_s1_state(fmt.state_template)
     ]
 
 

@@ -194,7 +194,7 @@ fit in, and asks the LLM only those that it is not sure about.
         questions: Sequence[Question],
         asking: Callable[[int], None] = _ignore,
     ) -> AsyncIterator[tuple[int, Verdict]]:
-        state = s1_prompts.state(term, context)
+        state = self.prompts.state(term, context)
         unfit: list[int] = []
         # All that a request has paid for is yielded before the next one
         for batch, requests in self._batches(state, term, questions, unfit):
@@ -349,4 +349,5 @@ to ask the LLM if it is not.
             "endpoint": self.s1.endpoint,
             "model": self.s1.model,
             "prompts": self.prompts.templates,
+            "state": self.prompts.state_template,
         }

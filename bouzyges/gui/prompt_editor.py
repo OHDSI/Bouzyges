@@ -20,9 +20,9 @@ from bouzyges.prompt import OpenAIPromptFormat, Prompt
 from bouzyges.prompt.base import Words
 from bouzyges.prompt.systemone import (
     DEFAULT_S1_PROMPTS,
+    DEFAULT_S1_STATE,
     EG_BACKGROUND,
     S1PromptFormat,
-    state,
 )
 from bouzyges.prompt.templates import (
     DEFAULT_TEMPLATES,
@@ -33,9 +33,11 @@ from bouzyges.prompt.validation import (
     LABELS,
     ROLES,
     S1_LABELS,
+    STATE_LABEL,
     WORDS_LABEL,
     check_message,
     check_s1_prompt,
+    check_s1_state,
     check_template,
     check_words,
     words_from,
@@ -83,14 +85,20 @@ _ATTRIBUTE_CONTEXT = "The body structure that the procedure acts on."
 _OPTIONS = ["Appendix structure", "Cecum structure"]
 _CURRENT = "Intestinal structure"
 
-S1_FIELD_LABELS = {
-    "instructions": "What is asked (instructions)",
-    "when_true": 'What a "yes" means (when_true)',
-    "when_false": 'What a "no" means (when_false)',
+S1_FIELD_NOTES = {
+    "instructions": "What is asked.",
+    "when_true": 'What a "yes" means.',
+    "when_false": 'What a "no" means.',
     EG_BACKGROUND: (
-        "Added when the Editorial Guide defines the attribute (eg_background)"
+        "Added to the instructions when the Editorial Guide defines the "
+        "attribute."
     ),
 }
+STATE_NOT_BLOCKS = (
+    "This state holds something that cells can not show: an object, a list or "
+    "a value that is not a text. Edit it as JSON. It is kept as it is, unless "
+    "you reset it."
+)
 
 
 class PlaceholderHighlighter(QtGui.QSyntaxHighlighter):
@@ -245,7 +253,7 @@ def s1_example(name: str, fmt: S1PromptFormat) -> dict:
                 _CURRENT if name.endswith("_narrow") else None,
             )
     return {
-        "state": state(_TERM, _TERM_CONTEXT),
+        "state": fmt.state(_TERM, _TERM_CONTEXT),
         "questions": {name: question},
     }
 
@@ -381,49 +389,92 @@ class JsonTab(TemplateTab):
 
 
 class Cell(QtWidgets.QFrame):
-    """A message: its role, its text and whether it is optional."""
+    """A framed text, with a row of what is said about it above."""
 
     changed = QtCore.pyqtSignal()
     removed = QtCore.pyqtSignal()
 
-    def __init__(self, message: dict, first: bool) -> None:
+    def __init__(self, text: str) -> None:
         super().__init__()
         self.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
+        self.content = _editor(text)
+        self.content.setMinimumHeight(90)
+        self.content.textChanged.connect(self.changed)
+        self.top = QtWidgets.QHBoxLayout()
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.addLayout(self.top)
+        layout.addWidget(self.content)
+
+    def add_remove_button(self) -> None:
+        self.remove_button = QtWidgets.QPushButton("Remove")
+        set_icon(self.remove_button, QtGui.QIcon.ThemeIcon.ListRemove)
+        self.remove_button.clicked.connect(self.removed)
+        self.top.addWidget(self.remove_button)
+
+
+class CellList(QtWidgets.QScrollArea):
+    """Cells one below another."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cells: list[Cell] = []
+        holder = QtWidgets.QWidget()
+        self.rows = QtWidgets.QVBoxLayout(holder)
+        self.rows.addStretch()
+        self.setWidgetResizable(True)
+        self.setWidget(holder)
+
+    def append(self, cell: Cell) -> None:
+        self.rows.insertWidget(len(self.cells), cell)
+        self.cells.append(cell)
+
+    def drop(self, cell: Cell) -> None:
+        self.cells.remove(cell)
+        self.rows.removeWidget(cell)
+        cell.hide()
+        cell.deleteLater()
+
+    def clear(self) -> None:
+        for cell in list(self.cells):
+            self.drop(cell)
+
+
+def _add_button() -> QtWidgets.QPushButton:
+    button = QtWidgets.QPushButton("Add cell")
+    set_icon(button, QtGui.QIcon.ThemeIcon.ListAdd)
+    return button
+
+
+class MessageCell(Cell):
+    """A message: its role, its text and whether it is optional."""
+
+    def __init__(self, message: dict, first: bool) -> None:
+        super().__init__(message["content"])
         self.role = QtWidgets.QComboBox()
         self.role.addItems(BLOCK_ROLES)
         self.role.setCurrentText(message["role"])
         self.role.setEnabled(not first)
-        self.remove_button = QtWidgets.QPushButton("Remove")
-        set_icon(self.remove_button, QtGui.QIcon.ThemeIcon.ListRemove)
-        self.remove_button.setEnabled(not first)
         self.optional = QtWidgets.QCheckBox("Only if filled")
         self.optional.setToolTip(
             "Send this message only when every placeholder in it has a value."
         )
         self.optional.setChecked(message.get(ONLY_IF_FILLED, False))
-        self.content = _editor(message["content"])
-        self.content.setMinimumHeight(90)
         self.first = first
         self.mark = QtWidgets.QLabel()
         self.mark.setStyleSheet("font-weight: bold; padding: 0 6px;")
 
-        top = QtWidgets.QHBoxLayout()
-        top.addWidget(self.role)
-        top.addWidget(self.optional)
-        top.addWidget(self.mark)
-        top.addStretch()
-        top.addWidget(self.remove_button)
-        layout = QtWidgets.QVBoxLayout(self)
-        layout.addLayout(top)
-        layout.addWidget(self.content)
+        self.top.addWidget(self.role)
+        self.top.addWidget(self.optional)
+        self.top.addWidget(self.mark)
+        self.top.addStretch()
+        self.add_remove_button()
+        self.remove_button.setEnabled(not first)
         # Shown after it has a parent, or it would be a window
         self.show_mark()
 
         self.content.textChanged.connect(self.show_mark)
         self.role.currentIndexChanged.connect(self.changed)
-        self.content.textChanged.connect(self.changed)
         self.optional.toggled.connect(self.changed)
-        self.remove_button.clicked.connect(self.removed)
 
     def show_mark(self) -> None:
         """Mark what is special about the cell, and explain it on hover."""
@@ -470,57 +521,46 @@ def fits_cells(template: Any) -> bool:
 
 class BlocksTab(TemplateTab):
     def __init__(self, *args) -> None:
-        self.cells: list[Cell] = []
+        self.list = CellList()
         self.kept: Any = None  # A template that cells can not show
         self.notice = hint(NOT_BLOCKS)
-        self.add_button = QtWidgets.QPushButton("Add cell")
-        set_icon(self.add_button, QtGui.QIcon.ThemeIcon.ListAdd)
-        holder = QtWidgets.QWidget()
-        self.cell_layout = QtWidgets.QVBoxLayout(holder)
-        self.cell_layout.addStretch()
-        self.scroll = QtWidgets.QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setWidget(holder)
+        self.add_button = _add_button()
         super().__init__(*args)
         self.body.addWidget(self.notice)
-        self.body.addWidget(self.scroll, 1)
+        self.body.addWidget(self.list, 1)
         self.body.addWidget(
             self.add_button, 0, QtCore.Qt.AlignmentFlag.AlignLeft
         )
         self.body.addStretch()
         self.add_button.clicked.connect(self.add)
 
+    @property
+    def cells(self) -> list[MessageCell]:
+        return self.list.cells
+
     def show_template(self, template: Any) -> None:
-        for cell in list(self.cells):
-            self._drop(cell)
+        self.list.clear()
         fits = fits_cells(template)
         self.kept = None if fits else template
         self.notice.setHidden(fits)
-        self.scroll.setHidden(not fits)
+        self.list.setHidden(not fits)
         self.add_button.setHidden(not fits)
         if fits:
             for message in template:
                 self._append(message)
 
     def _append(self, message: dict) -> None:
-        cell = Cell(message, first=not self.cells)
+        cell = MessageCell(message, first=not self.cells)
         cell.changed.connect(self.changed)
         cell.removed.connect(lambda: self.remove(cell))
-        self.cell_layout.insertWidget(len(self.cells), cell)
-        self.cells.append(cell)
-
-    def _drop(self, cell: Cell) -> None:
-        self.cells.remove(cell)
-        self.cell_layout.removeWidget(cell)
-        cell.hide()
-        cell.deleteLater()
+        self.list.append(cell)
 
     def add(self) -> None:
         self._append({"role": "user", "content": ""})
         self.changed.emit()
 
-    def remove(self, cell: Cell) -> None:
-        self._drop(cell)
+    def remove(self, cell: MessageCell) -> None:
+        self.list.drop(cell)
         self.changed.emit()
 
     def template(self) -> Any:
@@ -609,14 +649,152 @@ class WordsTab(Tab):
         )
 
 
+def request_html(request: dict) -> str:
+    text = json.dumps(request, indent=2, ensure_ascii=False)
+    return f'<pre style="white-space: pre-wrap;">{html.escape(text)}</pre>'
+
+
+class S1StateTab(Tab):
+    """What is sent about the term with every System One request."""
+
+    reset_question = (
+        "Replace the request state with the default one? Your text is lost."
+    )
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.body.addWidget(
+            hint(
+                "Sent with every question. {term} and {term_context} are "
+                "filled in; a text with an empty one is left out with its key."
+            )
+        )
+
+    @abstractmethod
+    def show_template(self, template: dict) -> None:
+        """Fill the editors in."""
+
+    @abstractmethod
+    def template(self) -> Any:
+        """What was edited, or ValueError saying why it can not be read."""
+
+    def problems(self) -> list[str]:
+        try:
+            template = self.template()
+        except ValueError as e:
+            return [str(e)]
+        return check_s1_state(template)
+
+    def reset(self) -> None:
+        self.show_template(DEFAULT_S1_STATE)
+
+    def example_html(self) -> str:
+        fmt = S1PromptFormat(S1PromptParameters(state=self.template()))
+        return request_html(s1_example("supertype", fmt))
+
+
+class KeyCell(Cell):
+    """A key of the state and its text."""
+
+    def __init__(self, key: str, text: str) -> None:
+        super().__init__(text)
+        self.key = QtWidgets.QLineEdit(key)
+        self.key.setPlaceholderText("Key name")
+        self.key.textChanged.connect(self.changed)
+        self.top.addWidget(self.key, 1)
+        self.add_remove_button()
+
+
+class S1StateBlocksTab(S1StateTab):
+    def __init__(self, template: dict) -> None:
+        super().__init__()
+        self.list = CellList()
+        self.kept: dict | None = None  # A state that cells can not show
+        self.notice = hint(STATE_NOT_BLOCKS)
+        self.add_button = _add_button()
+        self.body.addWidget(self.notice)
+        self.body.addWidget(self.list, 1)
+        self.body.addWidget(
+            self.add_button, 0, QtCore.Qt.AlignmentFlag.AlignLeft
+        )
+        self.body.addStretch()
+        self.show_template(template)
+        self.add_button.clicked.connect(self.add)
+
+    @property
+    def cells(self) -> list[KeyCell]:
+        return self.list.cells
+
+    def show_template(self, template: dict) -> None:
+        self.list.clear()
+        fits = all(isinstance(text, str) for text in template.values())
+        self.kept = None if fits else template
+        self.notice.setHidden(fits)
+        self.list.setHidden(not fits)
+        self.add_button.setHidden(not fits)
+        if fits:
+            for key, text in template.items():
+                self._append(key, text)
+
+    def _append(self, key: str, text: str) -> None:
+        cell = KeyCell(key, text)
+        cell.changed.connect(self.changed)
+        cell.removed.connect(lambda: self.remove(cell))
+        self.list.append(cell)
+
+    def add(self) -> None:
+        self._append("", "")
+        self.changed.emit()
+
+    def remove(self, cell: KeyCell) -> None:
+        self.list.drop(cell)
+        self.changed.emit()
+
+    def template(self) -> Any:
+        if self.kept is not None:
+            return self.kept
+        keys = [cell.key.text() for cell in self.cells]
+        if not all(key.strip() for key in keys):
+            raise ValueError("Every cell needs a key name.")
+        if len(set(keys)) < len(keys):
+            raise ValueError("Two cells have the same key name.")
+        return {
+            key: cell.content.toPlainText()
+            for key, cell in zip(keys, self.cells)
+        }
+
+
+class S1StateJsonTab(S1StateTab):
+    def __init__(self, template: dict) -> None:
+        super().__init__()
+        self.editor = _editor()
+        self.body.addWidget(self.editor)
+        self.show_template(template)
+        self.editor.textChanged.connect(self.changed)
+
+    def show_template(self, template: dict) -> None:
+        self.editor.setPlainText(
+            json.dumps(template, indent=2, ensure_ascii=False)
+        )
+
+    def template(self) -> Any:
+        try:
+            return json.loads(self.editor.toPlainText())
+        except ValueError as e:
+            raise ValueError(f"Not valid JSON: {e}") from e
+
+
 class S1Tab(Tab):
     """The texts of one System One question."""
 
     reset_question = TemplateTab.reset_question
 
-    def __init__(self, name: str, fields: dict[str, str]) -> None:
+    def __init__(
+        self, name: str, fields: dict[str, str], state_tab: S1StateTab
+    ) -> None:
         super().__init__()
         self.name = name
+        self.state_tab = state_tab
         self.show_fields(fields)
 
     @abstractmethod
@@ -639,26 +817,46 @@ class S1Tab(Tab):
 
     def example_html(self) -> str:
         custom = S1PromptParameters(**{self.name: self.fields()})
-        request = s1_example(self.name, S1PromptFormat(custom))
-        text = json.dumps(request, indent=2, ensure_ascii=False)
-        return f'<pre style="white-space: pre-wrap;">{html.escape(text)}</pre>'
+        # With the state as it is being edited, if it can be used
+        if not self.state_tab.problems():
+            custom.state = self.state_tab.template()
+        return request_html(s1_example(self.name, S1PromptFormat(custom)))
+
+
+class FieldCell(Cell):
+    """One field of a question; its name is fixed."""
+
+    def __init__(self, name: str, text: str) -> None:
+        super().__init__(text)
+        label = QtWidgets.QLabel(name)
+        label.setStyleSheet("font-weight: bold;")
+        label.setToolTip(S1_FIELD_NOTES[name])
+        self.top.addWidget(label)
+        if name == EG_BACKGROUND:
+            self.optional = QtWidgets.QCheckBox("Only if filled")
+            self.optional.setChecked(True)
+            self.optional.setEnabled(False)
+            self.optional.setToolTip(S1_FIELD_NOTES[name])
+            self.top.addWidget(self.optional)
+        self.top.addStretch()
 
 
 class S1BlocksTab(S1Tab):
     def __init__(self, *args) -> None:
+        self.list = CellList()
         self.editors: dict[str, QtWidgets.QPlainTextEdit] = {}
         super().__init__(*args)
-        self.body.addStretch()
+        self.body.addWidget(self.list)
 
     def show_fields(self, fields: dict[str, str]) -> None:
         for name, text in fields.items():
             if name in self.editors:
                 self.editors[name].setPlainText(text)
                 continue
-            editor = self.editors[name] = _editor(text)
-            editor.textChanged.connect(self.changed)
-            self.body.addWidget(QtWidgets.QLabel(S1_FIELD_LABELS[name]))
-            self.body.addWidget(editor)
+            cell = FieldCell(name, text)
+            cell.changed.connect(self.changed)
+            self.editors[name] = cell.content
+            self.list.append(cell)
 
     def fields(self) -> Any:
         return {
@@ -778,11 +976,17 @@ class S1PromptDialog(PromptDialog):
 
     def pages(self, mode: Mode) -> list[tuple[str, Tab]]:
         tab_type = S1JsonTab if mode == "json" else S1BlocksTab
-        current = S1PromptFormat(PARAMS.s1.prompts).templates
+        current = S1PromptFormat(PARAMS.s1.prompts)
+        state_type = S1StateJsonTab if mode == "json" else S1StateBlocksTab
+        self.state_tab: S1StateTab = state_type(current.state_template)
         self.templates: dict[str, S1Tab] = {
-            name: tab_type(name, fields) for name, fields in current.items()
+            name: tab_type(name, fields, self.state_tab)
+            for name, fields in current.templates.items()
         }
-        return [(S1_LABELS[name], tab) for name, tab in self.templates.items()]
+        return [
+            *((S1_LABELS[name], tab) for name, tab in self.templates.items()),
+            (STATE_LABEL, self.state_tab),
+        ]
 
     def parameters(self) -> S1PromptParameters:
         """What was edited, without what is as by default."""
@@ -796,6 +1000,10 @@ class S1PromptDialog(PromptDialog):
             }
             if fields:
                 changed[name] = fields
+        state = self.state_tab.template()
+        # As text, so that a new order of the keys is kept too
+        if json.dumps(state) != json.dumps(DEFAULT_S1_STATE):
+            changed["state"] = state
         return S1PromptParameters(**changed)
 
     def save(self) -> None:

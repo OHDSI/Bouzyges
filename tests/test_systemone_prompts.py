@@ -27,6 +27,42 @@ class S1Prompts(unittest.TestCase):
         bare = fmt.attribute_presence("t", "Colour", None)
         self.assertNotIn("Guide:", bare["instructions"])
 
+    def test_state(self):
+        default = S1PromptFormat()
+        self.assertEqual(default.state("t", None), {"term": "t"})
+        self.assertEqual(
+            default.state("t", "c"),
+            {"term": "t", "information_about_the_term": "c"},
+        )
+        custom = S1PromptFormat(
+            S1PromptParameters(
+                state={
+                    "{term}": "Term: {term}",
+                    "about": {"note": "{term_context}"},
+                    "list": ["{term_context}", 1],
+                    "empty": {},
+                }
+            )
+        )
+        self.assertEqual(
+            custom.state("t", ""),
+            {"{term}": "Term: t", "list": [1], "empty": {}},
+        )
+        self.assertEqual(
+            custom.state("t", "{term}")["about"], {"note": "{term}"}
+        )
+
+    def test_state_problems(self):
+        for state, message in (
+            ({"a": "{term}"}, "Missing {term_context}"),
+            ({"{term}": "{term_context}"}, "Missing {term}"),
+            ({"a": "{term} {term_context}"}, "needs a value without"),
+            ({"a": "{term}", "b": "{term_context}{x}"}, "Unknown {x}"),
+        ):
+            with self.subTest(message=message):
+                custom = S1PromptParameters(state=state)
+                self.assertIn(message, s1_prompt_problems(custom)[0])
+
     def test_only_changes_are_written(self):
         params = RunParameters.model_validate(
             {"s1": {"prompts": {"supertype": {"instructions": "{term}?"}}}}
