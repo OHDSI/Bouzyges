@@ -74,6 +74,19 @@ class ValidationTest(WindowTest):
         os.environ["OPENAI_API_KEY"] = "key"
         self.window = self.open_window()
 
+    def test_request_parameters_are_checked(self):
+        page = next(p for p in self.window.steps if p.title == "Advanced")
+        page.options.setPlainText('{"temperature": 0}')
+        self.assertEqual(PARAMS.llm.api_options, {"temperature": 0})
+        self.assertFalse(page.problems())
+        for text in ("{", "[1]", '{"model": "other"}'):
+            with self.subTest(text=text):
+                page.options.setPlainText(text)
+                self.assert_invalid(page)
+        self.assertEqual(PARAMS.llm.api_options, {"temperature": 0})
+        page.options.setPlainText("")
+        self.assertIsNone(PARAMS.llm.api_options)
+
     def assert_invalid(self, page):
         self.assertTrue(page.problems())
         self.assertFalse(self.window.is_marked_valid(page))

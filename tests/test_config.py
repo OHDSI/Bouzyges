@@ -103,7 +103,8 @@ class DocumentationTest(unittest.TestCase):
     def test_every_setting_is_described(self):
         schema = RunParameters.model_json_schema()
         for model in [schema, *schema["$defs"].values()]:
-            for name, field in model["properties"].items():
+            # Definitions of plain values, as JsonValue, have no settings
+            for name, field in model.get("properties", {}).items():
                 self.assertIn("description", field, name)
 
     def test_print_config_writes_only_the_config(self):

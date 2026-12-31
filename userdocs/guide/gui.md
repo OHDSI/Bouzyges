@@ -6,6 +6,8 @@ On the run screen, the colors tell whether the language model, [System One](syst
 
 "Stop" keeps the results written so far.
 
+The "Advanced" step takes [request parameters](language-models.md#request-parameters) for the language model, such as its temperature, as a JSON object.
+
 The run log is hidden until you press "Show run log" or Ctrl+L.
 
 ## Results

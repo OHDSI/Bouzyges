@@ -3,7 +3,8 @@ import unittest
 
 import pydantic
 
-from bouzyges.parameters import PARAMS, RunParameters
+from bouzyges.parameters import PARAMS, LLMParameters, RunParameters
+from bouzyges.prompt import OpenAIPromptFormat
 
 
 class ParametersTest(unittest.TestCase):
@@ -48,6 +49,17 @@ class ParametersTest(unittest.TestCase):
         with self.assertRaises(pydantic.ValidationError):
             PARAMS.update(bad)
         self.assertEqual(PARAMS.model_dump(), before)
+
+    def test_api_options_leave_the_request_to_bouzyges(self):
+        with self.assertRaises(pydantic.ValidationError):
+            LLMParameters(api_options={"model": "other"})
+
+    def test_api_options_are_set_over_the_default(self):
+        options = {"temperature": 0, "presence_penalty": None}
+        prompt_format = OpenAIPromptFormat(api_options=options)
+        self.assertEqual(
+            dict(prompt_format.default_api_options), {"temperature": 0}
+        )
 
 
 if __name__ == "__main__":

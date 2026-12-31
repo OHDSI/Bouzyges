@@ -343,7 +343,7 @@ not be checked, if anything.
                     messages=messages,  # type: ignore
                     model=self._model_id,
                     timeout=timeout or None,
-                    **kwargs,
+                    extra_body=kwargs,
                 )
             except openai.APITimeoutError as e:
                 last = attempt == TIMEOUT_ATTEMPTS

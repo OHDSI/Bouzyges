@@ -1,11 +1,13 @@
 """Step: settings that rarely need changing."""
 
+import json
 import logging
 import os
 
+import pydantic
 from PyQt6 import QtGui, QtWidgets
 
-from bouzyges.parameters import PARAMS
+from bouzyges.parameters import PARAMS, LLMParameters
 from bouzyges.parameters.defaults import DEFAULT_REPEAT_PROMPTS
 from bouzyges.prompt.validation import prompt_problems, s1_prompt_problems
 
@@ -59,6 +61,19 @@ class AdvancedPage(StepPage):
         self.timeout.setSuffix(" s")
         self.add_field(
             "LLM request timeout", self.timeout, "0 waits indefinitely."
+        )
+
+        self.options_error: str | None = None
+        self.options = QtWidgets.QPlainTextEdit()
+        self.options.setPlaceholderText('{"temperature": 0}')
+        self.options.setTabChangesFocus(True)
+        self.options.setFixedHeight(100)
+        self.options_box = self.add_field(
+            "LLM request parameters",
+            self.options,
+            "A JSON object added to every request, as the server names its "
+            "parameters. presence_penalty is -0.25 unless set here; null "
+            "leaves it out.",
         )
 
         self.cache_row = PathEdit(self._choose_cache, "No cache")
@@ -116,6 +131,7 @@ class AdvancedPage(StepPage):
         self.on(self.workers.valueChanged, self.workers_changed)
         self.on(self.repeats.valueChanged, self.repeats_changed)
         self.on(self.timeout.valueChanged, self.timeout_changed)
+        self.on(self.options.textChanged, self.options_changed)
         self.on(self.cache_input.textChanged, self.cache_changed)
         self.on(self.level_options.currentIndexChanged, self.level_changed)
         self.on(self.log_to_file.toggled, self.log_to_file_changed)
@@ -159,6 +175,11 @@ class AdvancedPage(StepPage):
         self.repeats.setValue(PARAMS.llm.repeat_prompts or 0)
         self.timeout.setValue(PARAMS.llm.request_timeout)
         self.cache_input.setText(PARAMS.run.cache_db or "")
+        options = PARAMS.llm.api_options
+        self.options.setPlainText(
+            json.dumps(options, indent=2) if options else ""
+        )
+        self.options_error = None
         self.level_options.setCurrentIndex(
             list(LOG_LEVELS.values()).index(PARAMS.log.logging_level)
         )
@@ -177,6 +198,18 @@ class AdvancedPage(StepPage):
     def timeout_changed(self, value: float) -> None:
         PARAMS.llm.request_timeout = value
         self.logger.debug(f"LLM request timeout set to: {value}")
+
+    def options_changed(self) -> None:
+        text = self.options.toPlainText().strip()
+        try:
+            # Assignment is not validated: check as a config file would be
+            options = pydantic.TypeAdapter(dict).validate_json(text or "{}")
+            checked = LLMParameters(api_options=options or None)
+            PARAMS.llm.api_options = checked.api_options
+            self.options_error = None
+        except pydantic.ValidationError as e:
+            message = e.errors()[0]["msg"]
+            self.options_error = message.removeprefix("Value error, ")
 
     def cache_changed(self, text: str) -> None:
         PARAMS.run.cache_db = text or None
@@ -205,7 +238,11 @@ class AdvancedPage(StepPage):
             (self.s1_prompts_box, p)
             for p in s1_prompt_problems(PARAMS.s1.prompts)
         ]
-        return self._check_cache() + prompts
+        options = []
+        if self.options_error:
+            message = f"LLM request parameters: {self.options_error}."
+            options = [(self.options_box, message)]
+        return self._check_cache() + options + prompts
 
     def _check_cache(self) -> list[Problem]:
         cache = PARAMS.run.cache_db

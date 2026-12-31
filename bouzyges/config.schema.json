@@ -144,6 +144,7 @@
       "title": "InputParameters",
       "type": "object"
     },
+    "JsonValue": {},
     "LLMParameters": {
       "additionalProperties": false,
       "description": "The large language model that is asked.",
@@ -210,6 +211,22 @@
           "minimum": 0,
           "title": "Request Timeout",
           "type": "number"
+        },
+        "api_options": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Parameters added to every completion request, as the server names them, such as\n`temperature` or `reasoning_effort`. They are set over the default,\n`presence_penalty: -0.25`, and a null value leaves a parameter out",
+          "title": "Api Options"
         },
         "prompts": {
           "$ref": "#/$defs/PromptParameters",

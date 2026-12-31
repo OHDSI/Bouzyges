@@ -9,6 +9,19 @@ Bouzyges works with two providers:
 
 In the config file, `llm.openai_endpoint` overrides `OPENAI_BASE_URL`, for an OpenAI-compatible server, and `llm.azure_endpoint` overrides `AZURE_API_ENDPOINT`.
 
+## Request parameters
+
+`llm.api_options`, "LLM request parameters" on the "Advanced" step of the window, is added to every completion request. Name the parameters as your server does:
+
+```yaml
+llm:
+  api_options:
+    temperature: 0
+    presence_penalty: null
+```
+
+The only default is `presence_penalty: -0.25`. A null value leaves a parameter out, for a model that rejects it. `model`, `messages` and `stream` are set by Bouzyges. A server that rejects a parameter stops the run or fails the terms. Changed parameters are not answered from the [prompt cache](#prompt-cache).
+
 ## API keys and the `.env` file
 
 To avoid accidental exposure of API keys, we strongly recommend using [an `.env` file](https://hexdocs.pm/dotenvy/dotenv-file-format.html) to manage environment variables. Bouzyges will try to automatically load the `.env` file in the working directory using the [python-dotenv](https://pypi.org/project/python-dotenv/) library.

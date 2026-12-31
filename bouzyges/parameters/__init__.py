@@ -382,8 +382,21 @@ higher number costs more tokens
 Seconds to wait for a single LLM completion, 0 to wait indefinitely. Doubled
 for every answer that does not come in time
 """
+    api_options: dict[str, pydantic.JsonValue] | None = None
+    """\
+Parameters added to every completion request, as the server names them, such as
+`temperature` or `reasoning_effort`. They are set over the default,
+`presence_penalty: -0.25`, and a null value leaves a parameter out
+"""
     prompts: PromptParameters = pydantic.Field(default_factory=PromptParameters)
     """Custom prompts, only those that differ from the default ones"""
+
+    @pydantic.field_validator("api_options")
+    @classmethod
+    def _leave_the_request(cls, value):
+        if taken := sorted({"model", "messages", "stream"} & set(value or ())):
+            raise ValueError(f"set by Bouzyges itself: {', '.join(taken)}")
+        return value
 
 
 class ExecutionParameters(ConfigModel):

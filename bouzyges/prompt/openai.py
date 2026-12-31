@@ -5,6 +5,7 @@ import json
 from collections.abc import Collection, Mapping
 
 from frozendict import frozendict
+from pydantic import JsonValue
 from openai.types.chat import ChatCompletionMessageParam
 
 from bouzyges.parameters import PromptParameters
@@ -33,8 +34,21 @@ templates and words replace the default ones of the instance.
     )
     templates: Mapping[str, Template] = DEFAULT_TEMPLATES
 
-    def __init__(self, custom: PromptParameters | None = None):
+    def __init__(
+        self,
+        custom: PromptParameters | None = None,
+        api_options: Mapping[str, JsonValue] | None = None,
+    ):
         super().__init__()
+        if api_options:
+            # Sorted, so that the order in a file does not miss the cache
+            merged = {
+                **self.default_api_options,
+                **dict(sorted(api_options.items())),
+            }
+            self.default_api_options = frozendict(
+                (k, v) for k, v in merged.items() if v is not None
+            )
         if custom is None:
             return
         self.templates = {

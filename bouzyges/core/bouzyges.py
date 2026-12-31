@@ -257,7 +257,9 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         match PARAMS.llm.prompter:
             case "openai":
                 prompter = OpenAIPrompter(
-                    prompt_format=OpenAIPromptFormat(PARAMS.llm.prompts),
+                    prompt_format=OpenAIPromptFormat(
+                        PARAMS.llm.prompts, PARAMS.llm.api_options
+                    ),
                     llm_parameters=PARAMS.llm,
                     cache_db=PARAMS.run.cache_db,
                     http_client=http_client,
@@ -267,7 +269,9 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
 
             case "azure":
                 prompter = OpenAIAzurePrompter(
-                    prompt_format=OpenAIPromptFormat(PARAMS.llm.prompts),
+                    prompt_format=OpenAIPromptFormat(
+                        PARAMS.llm.prompts, PARAMS.llm.api_options
+                    ),
                     llm_parameters=PARAMS.llm,
                     cache_db=PARAMS.run.cache_db,
                     http_client=http_client,
