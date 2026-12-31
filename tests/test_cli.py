@@ -201,7 +201,7 @@ class UsageTest(CliTestCase):
 
     def test_invalid_config(self):
         self.write("typo.yaml", "apy: {}\n")
-        self.write("broken.yaml", "api: [\n")
+        self.write("broken.yaml", "llm: [\n")
         for name in ("typo.yaml", "broken.yaml", "absent.yaml"):
             for mode in ((), ("--headless",)):
                 with self.subTest(name=name, mode=mode):
@@ -237,16 +237,18 @@ class HeadlessRunTest(CliTestCase):
             "terms.tsv", '"code"\t"term"\t"vocab"\n"1"\t"Sore bellows"\t"x"\n'
         )
         self.config = {
-            "api": {
-                "snomed_api_schema": "rf2",
-                "snomed_url": str(fx.write_release(self.directory)),
+            "snomed": {
+                "api_schema": "rf2",
+                "url": str(fx.write_release(self.directory)),
+            },
+            "llm": {
                 "openai_endpoint": (
                     f"http://127.0.0.1:{server.server_address[1]}/v1"
                 ),
-                "cache_db": None,
-                "editorial_guide": False,
                 "repeat_prompts": 1,
             },
+            "eg": {"enabled": False},
+            "run": {"cache_db": None},
             "read": {"file": "terms.tsv"},
             "write": {"file": "out.json"},
         }
@@ -279,9 +281,7 @@ class HeadlessRunTest(CliTestCase):
         lines = self.in_run_directory("history.jsonl").read_text().splitlines()
         events = [json.loads(line) for line in lines]
         header = events[0]
-        self.assertEqual(
-            header["model"], header["config"]["api"]["llm_model_id"]
-        )
+        self.assertEqual(header["model"], header["config"]["llm"]["model_id"])
         self.assertIn("supertype", header["prompts"]["templates"])
         self.assertIn("snomed_release", header)
         self.assertEqual(events[-1]["event"], "done")
@@ -295,7 +295,7 @@ class HeadlessRunTest(CliTestCase):
         self.assertEqual(len({log.parent for log in self.logs()}), 2)
 
     def test_llm_detail_of_cached_and_new_answers(self):
-        self.config["api"]["cache_db"] = "cache.db"
+        self.config["run"]["cache_db"] = "cache.db"
         self.config["history"] = {"llm_detail": True}
         runs = []
         for _ in range(2):
@@ -350,7 +350,7 @@ class HeadlessRunTest(CliTestCase):
         self.assertNotIn("Run: ", result.stderr)
 
     def test_unreachable_llm(self):
-        self.config["api"]["openai_endpoint"] = "http://127.0.0.1:1/v1"
+        self.config["llm"]["openai_endpoint"] = "http://127.0.0.1:1/v1"
         self.assert_fails_fast("API is not available")
 
     def test_bad_credentials(self):
@@ -361,8 +361,8 @@ class HeadlessRunTest(CliTestCase):
     def test_unreachable_snomed_server(self):
         for schema in ("snowstorm", "hermes"):
             with self.subTest(schema=schema):
-                self.config["api"]["snomed_api_schema"] = schema
-                self.config["api"]["snomed_url"] = "http://127.0.0.1:1/"
+                self.config["snomed"]["api_schema"] = schema
+                self.config["snomed"]["url"] = "http://127.0.0.1:1/"
                 self.assert_fails_fast("Could not connect to SNOMED server")
 
     def test_failed_run(self):
@@ -380,7 +380,7 @@ class HeadlessRunTest(CliTestCase):
     def write_terms(self, *terms: str) -> None:
         rows = "".join(f'"{i}"\t"{t}"\t"x"\n' for i, t in enumerate(terms))
         self.write("terms.tsv", '"code"\t"term"\t"vocab"\n' + rows)
-        self.config["api"]["max_concurrent_workers"] = 1
+        self.config["run"]["max_concurrent_workers"] = 1
 
     def test_failed_term_does_not_stop_the_run(self):
         self.write_terms("Broken wing", "Sore bellows", "Sore wing")
@@ -435,7 +435,7 @@ class HeadlessRunTest(CliTestCase):
         self.assertEqual(len(self.failed_terms()), 9)
 
     def test_wrong_model_name(self):
-        self.config["api"]["llm_model_id"] = "no-such-model"
+        self.config["llm"]["model_id"] = "no-such-model"
         self.assert_fails_fast("does not offer the model 'no-such-model'")
         self.assertEqual(FakeLLM.keys, [])
 

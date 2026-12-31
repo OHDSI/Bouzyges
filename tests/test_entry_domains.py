@@ -8,7 +8,7 @@ from fakes import HierarchyBackend, make_concept
 from gui_support import WindowTest
 from test_worker_attribute_refresh import FINDING, FakeSnomed, make_worker
 
-from bouzyges.parameters import PARAMS, APIParameters
+from bouzyges.parameters import PARAMS, SnomedParameters
 from bouzyges.snomed.base import SnomedAPI
 from bouzyges.utils.constants.sctid import DRUG_DOMAINS
 from bouzyges.utils.exceptions import BouzygesError, SnomedAPIError
@@ -38,9 +38,9 @@ def backend() -> SnomedAPI:
 class TestSetting(unittest.TestCase):
     def test_repeats_and_an_empty_list_are_refused(self):
         with self.assertRaisesRegex(ValueError, "more than once: 2"):
-            APIParameters(entry_domain_sctid=[2, 1, 2])
+            SnomedParameters(entry_domain_sctid=[2, 1, 2])
         with self.assertRaises(ValueError):
-            APIParameters(entry_domain_sctid=[])
+            SnomedParameters(entry_domain_sctid=[])
 
 
 class TestLoading(unittest.IsolatedAsyncioTestCase):
@@ -115,9 +115,9 @@ class TestList(WindowTest):
 
     def test_rows_edit_the_setting(self):
         self.type_(TOP, OTHER, SUB)
-        self.assertEqual(PARAMS.api.entry_domain_sctid, [TOP, OTHER, SUB])
+        self.assertEqual(PARAMS.snomed.entry_domain_sctid, [TOP, OTHER, SUB])
         self.list.rows[1].remove.click()
-        self.assertEqual(PARAMS.api.entry_domain_sctid, [TOP, SUB])
+        self.assertEqual(PARAMS.snomed.entry_domain_sctid, [TOP, SUB])
 
     def test_last_row_stays_and_a_blank_one_stops_the_run(self):
         self.list.rows[1].remove.click()

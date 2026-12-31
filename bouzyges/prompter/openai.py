@@ -4,7 +4,7 @@ import itertools
 import json
 
 import httpx2
-from bouzyges.parameters import APIParameters
+from bouzyges.parameters import LLMParameters
 from bouzyges.prompt import OpenAIPromptFormat, Prompt
 from bouzyges.utils.exceptions import PrompterError, PrompterInitError
 from bouzyges.utils.logger import LOGGER
@@ -78,18 +78,18 @@ A prompter that interfaces with the OpenAI API using.
 
     def __init__(
         self,
-        api_parameters: APIParameters,
+        llm_parameters: LLMParameters,
         *args,
         http_client: httpx2.AsyncClient,
         repeat_prompts: int | None = None,
         model: str,
         **kwargs,
     ):
-        super().__init__(api_parameters, *args, **kwargs)
+        super().__init__(llm_parameters, *args, **kwargs)
 
         self._model_id = model
-        self._request_timeout = api_parameters.request_timeout
-        self._endpoint = api_parameters.openai_endpoint
+        self._request_timeout = llm_parameters.request_timeout
+        self._endpoint = llm_parameters.openai_endpoint
         self._init_client(*args, http_client=http_client, **kwargs)
 
         if repeat_prompts is not None:
@@ -453,6 +453,6 @@ A prompter that interfaces with the OpenAI API using Azure.
             return super()._describe_api_error(error)
         return (
             f"Azure has no deployment named '{self._model_id}'. For Azure, "
-            "llm_model_id is the name of your deployment, not of the model: "
+            "llm.model_id is the name of your deployment, not of the model: "
             f"{error}"
         )

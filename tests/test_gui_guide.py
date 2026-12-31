@@ -20,11 +20,9 @@ class GuideRepositoryTest(WindowTest):
 
     def test_address_of_the_guide_repository(self):
         self.repository.setText("https://github.com/me/guide.git")
-        self.assertEqual(PARAMS.api.editorial_guide_repo, "me/guide")
+        self.assertEqual(PARAMS.eg.repo, "me/guide")
         self.repository.setText("")
-        self.assertEqual(
-            PARAMS.api.editorial_guide_repo, DEFAULT_GUIDE_REPOSITORY
-        )
+        self.assertEqual(PARAMS.eg.repo, DEFAULT_GUIDE_REPOSITORY)
 
 
 if __name__ == "__main__":

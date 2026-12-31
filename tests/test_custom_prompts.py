@@ -164,21 +164,23 @@ class Rendering(unittest.TestCase):
 
 class Storage(WindowTest):
     def test_only_changes_are_saved(self):
-        self.assertEqual(PARAMS.model_dump()["prompts"], {})
-        PARAMS.prompts = custom(
+        self.assertEqual(PARAMS.model_dump()["llm"]["prompts"], {})
+        PARAMS.llm.prompts = custom(
             note_compression=[SECTION], words={"aye": "YES"}
         )
         file = self.directory / "run.yaml"
         PARAMS.save(str(file))
         loaded = RunParameters.from_file(str(file))
         self.assertEqual(
-            loaded.model_dump()["prompts"],
+            loaded.model_dump()["llm"]["prompts"],
             {"note_compression": [SECTION], "words": {"aye": "YES"}},
         )
 
     def test_invalid_prompts_load_but_block_the_run(self):
         data = PARAMS.model_dump()
-        data["prompts"] = {"supertype": [{"role": "user", "content": "x"}]}
+        data["llm"]["prompts"] = {
+            "supertype": [{"role": "user", "content": "x"}]
+        }
         PARAMS.update(data)
         window = self.open_window()
         self.assertFalse(window.is_marked_valid(window.advanced))
@@ -187,8 +189,8 @@ class Storage(WindowTest):
 
 class BeforeARun(unittest.IsolatedAsyncioTestCase):
     async def test_prompts_are_verified(self):
-        self.addCleanup(setattr, PARAMS, "prompts", PARAMS.prompts)
-        PARAMS.prompts = custom(words={"aye": ""})
+        self.addCleanup(setattr, PARAMS.llm, "prompts", PARAMS.llm.prompts)
+        PARAMS.llm.prompts = custom(words={"aye": ""})
         with self.assertRaisesRegex(BouzygesError, "AYE word is empty"):
             await Bouzyges.prepare(
                 mock.Mock(side_effect=AssertionError), run_dir=""

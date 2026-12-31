@@ -80,31 +80,22 @@ def repeated_message(sctids: list[int]) -> str:
     return f"Listed more than once: {', '.join(map(str, sctids))}"
 
 
-class APIParameters(ConfigModel):
+class SnomedParameters(ConfigModel):
     """\
-Parameters to control the interface to the SNOMED server, cache and LLMs.
-
-`snomed_api_schema` selects the SNOMED server API dialect ("snowstorm" or "hermes")
-and `snomed_url` is the endpoint of the server speaking that dialect. With "rf2"
-there is no server: `snomed_url` is the path to an RF2 Snapshot directory. Config files
-from before 1.0.0 (`snowstorm_url`, `snomed_provider`) are rejected.
+The SNOMED CT server. `api_schema` selects its API dialect ("snowstorm" or
+"hermes") and `url` is the endpoint of the server speaking that dialect. With
+"rf2" there is no server: `url` is the path to an RF2 Snapshot directory.
 """
 
-    prompter: PrompterOption = "openai"
+    api_schema: SnomedSchemaOption = "snowstorm"
     """\
-LLM interface to use: "openai" for the OpenAI API and servers compatible with
-it, "azure" for Azure OpenAI
+Kind of the SNOMED backend: a Snowstorm server, a Hermes server, or "rf2" to read
+release files without a server, which needs the "rf2" extra
 """
-    repeat_prompts: int | None = pydantic.Field(None, ge=1)
-    """\
-Size of the vote on each answer, null for the default of 3. A question is
-asked until one answer has been given by half of this number, rounded up, so a
-higher number costs more tokens
-"""
-    snomed_url: Url = DEFAULT_SNOMED_URLS["snowstorm"]
+    url: Url = DEFAULT_SNOMED_URLS["snowstorm"]
     """\
 URL of the SNOMED server, or the RF2 Snapshot directory for "rf2". If omitted,
-the default of `snomed_api_schema` is used: "http://localhost:8080/" for
+the default of `api_schema` is used: "http://localhost:8080/" for
 snowstorm, "http://127.0.0.1:8090/" for hermes; rf2 has none.
 """
     entry_domain_sctid: list[pydantic.PositiveInt] = pydantic.Field(
@@ -115,84 +106,12 @@ SCTIDs of the concepts a term can start from, Clinical finding and Procedure by
 default. Any active concept will do. The model picks one for each term, and can
 not refuse all; a single one is used without asking
 """
-    snomed_api_schema: SnomedSchemaOption = "snowstorm"
-    """\
-Kind of the SNOMED backend: a Snowstorm server, a Hermes server, or "rf2" to read
-release files without a server, which needs the "rf2" extra
-"""
-    llm_model_id: str = DEFAULT_MODEL
-    """\
-Model to ask. For Azure, the name of your deployment, not of the model
-"""
-    openai_endpoint: Url | None = None
-    """\
-OpenAI-compatible server for the "openai" prompter. If unset, the client
-falls back to `OPENAI_BASE_URL`, then to the OpenAI API
-"""
-    azure_endpoint: Url | None = None
-    """\
-Azure OpenAI resource for the "azure" prompter. If unset, it is read from
-`AZURE_API_ENDPOINT`
-"""
-    cache_db: str | None = "prompt_cache.db"
-    """\
-SQLite file that caches LLM answers, null to disable. The same prompt to the
-same model with the same API options is answered from it, across runs
-"""
-    max_concurrent_workers: int = pydantic.Field(8, ge=1)
-    """\
-Number of terms processed at the same time. Lower it if the LLM API throttles
-requests or a local server can not keep up
-"""
-    request_timeout: float = pydantic.Field(DEFAULT_REQUEST_TIMEOUT, ge=0)
-    """\
-Seconds to wait for a single LLM completion, 0 to wait indefinitely. Doubled
-for every answer that does not come in time
-"""
     hermes_upstream_only: bool = False
     """\
 For development, not shown in the window: with "hermes", build attribute
 suggestions from the routes of upstream Hermes only, without
 `/mrcm-domain-attributes`
 """
-    editorial_guide: bool = True
-    """\
-Give the LLM the SNOMED CT Editorial Guide definition of the attribute asked
-about. The guide is downloaded from GitHub
-"""
-    editorial_guide_repo: str = DEFAULT_GUIDE_REPOSITORY
-    """\
-GitHub repository of the guide, as owner/name, e.g. a fork. Editions of a
-repository other than the official one are kept in a subdirectory of their own
-"""
-    editorial_guide_tag: str | None = None
-    """Guide tag to use instead of the one matching the SNOMED release"""
-    editorial_guide_compress: bool = False
-    """\
-Have the LLM distil each definition from the whole section of the guide, instead
-of taking its first sentence. Answers are kept in the prompt cache; without one
-it is done again every run
-"""
-    editorial_guide_dir: str | None = None
-    """\
-Directory for downloaded guide editions, "editorial_guide_cache" if null. The
-text of the guide has no licence, so keep it out of version control
-"""
-
-    @pydantic.model_validator(mode="before")
-    @classmethod
-    def reject_pre_1_0_keys(cls, data):
-        if isinstance(data, dict):
-            old = [k for k in ("snowstorm_url", "snomed_provider") if k in data]
-            if old:
-                raise ValueError(
-                    f"Config uses removed key(s) {', '.join(old)}: the "
-                    "configuration format changed in version 1.0.0. Replace "
-                    "`snowstorm_url` with `snomed_url` and `snomed_provider` "
-                    'with `snomed_api_schema` ("snowstorm" or "hermes"), or '
-                    "re-create the config file."
-                )
-        return data
 
     @pydantic.field_validator("entry_domain_sctid")
     @classmethod
@@ -203,9 +122,39 @@ text of the guide has no licence, so keep it out of version control
 
     @pydantic.model_validator(mode="after")
     def default_url_of_schema(self):
-        if "snomed_url" not in self.model_fields_set:
-            self.snomed_url = DEFAULT_SNOMED_URLS[self.snomed_api_schema]
+        if "url" not in self.model_fields_set:
+            self.url = DEFAULT_SNOMED_URLS[self.api_schema]
         return self
+
+
+class EditorialGuideParameters(ConfigModel):
+    """\
+The SNOMED CT Editorial Guide, which defines the attributes asked about.
+"""
+
+    enabled: bool = True
+    """\
+Give the LLM the SNOMED CT Editorial Guide definition of the attribute asked
+about. The guide is downloaded from GitHub
+"""
+    repo: str = DEFAULT_GUIDE_REPOSITORY
+    """\
+GitHub repository of the guide, as owner/name, e.g. a fork. Editions of a
+repository other than the official one are kept in a subdirectory of their own
+"""
+    tag: str | None = None
+    """Guide tag to use instead of the one matching the SNOMED release"""
+    compress: bool = False
+    """\
+Have the LLM distil each definition from the whole section of the guide, instead
+of taking its first sentence. Answers are kept in the cache of `run.cache_db`;
+without one it is done again every run
+"""
+    dir: str | None = None
+    """\
+Directory for downloaded guide editions, "editorial_guide_cache" if null. The
+text of the guide has no licence, so keep it out of version control
+"""
 
 
 class SystemOneParameters(ConfigModel):
@@ -322,6 +271,63 @@ Whether the term is a subtype of a concept, with {term}, {supertype},
     """Special words"""
 
 
+class LLMParameters(ConfigModel):
+    """\
+The large language model that is asked.
+"""
+
+    prompter: PrompterOption = "openai"
+    """\
+LLM interface to use: "openai" for the OpenAI API and servers compatible with
+it, "azure" for Azure OpenAI
+"""
+    model_id: str = DEFAULT_MODEL
+    """\
+Model to ask. For Azure, the name of your deployment, not of the model
+"""
+    openai_endpoint: Url | None = None
+    """\
+OpenAI-compatible server for the "openai" prompter. If unset, the client
+falls back to `OPENAI_BASE_URL`, then to the OpenAI API
+"""
+    azure_endpoint: Url | None = None
+    """\
+Azure OpenAI resource for the "azure" prompter. If unset, it is read from
+`AZURE_API_ENDPOINT`
+"""
+    repeat_prompts: int | None = pydantic.Field(None, ge=1)
+    """\
+Size of the vote on each answer, null for the default of 3. A question is
+asked until one answer has been given by half of this number, rounded up, so a
+higher number costs more tokens
+"""
+    request_timeout: float = pydantic.Field(DEFAULT_REQUEST_TIMEOUT, ge=0)
+    """\
+Seconds to wait for a single LLM completion, 0 to wait indefinitely. Doubled
+for every answer that does not come in time
+"""
+    prompts: PromptParameters = pydantic.Field(default_factory=PromptParameters)
+    """Custom prompts, only those that differ from the default ones"""
+
+
+class ExecutionParameters(ConfigModel):
+    """\
+Settings of a run as a whole.
+"""
+
+    cache_db: str | None = "prompt_cache.db"
+    """\
+SQLite file that caches LLM and System One answers, null to disable. The same
+question to the same model with the same options is answered from it, across
+runs
+"""
+    max_concurrent_workers: int = pydantic.Field(8, ge=1)
+    """\
+Number of terms processed at the same time. Lower it if the LLM API throttles
+requests or a local server can not keep up
+"""
+
+
 class EnvironmentParameters(pydantic.BaseModel):
     """\
 Parameters that reflect the environment variables.
@@ -427,12 +433,22 @@ class RunParameters(ConfigModel):
 Parameters for the run of the program.
 """
 
-    api: APIParameters = pydantic.Field(default_factory=APIParameters)
-    """SNOMED server, LLM and prompt cache"""
+    snomed: SnomedParameters = pydantic.Field(default_factory=SnomedParameters)
+    """SNOMED CT server"""
+    eg: EditorialGuideParameters = pydantic.Field(
+        default_factory=EditorialGuideParameters
+    )
+    """SNOMED CT Editorial Guide"""
+    llm: LLMParameters = pydantic.Field(default_factory=LLMParameters)
+    """Large language model"""
     s1: SystemOneParameters = pydantic.Field(
         default_factory=SystemOneParameters
     )
     """System One decision model, asked before the LLM"""
+    run: ExecutionParameters = pydantic.Field(
+        default_factory=ExecutionParameters
+    )
+    """Workers and cache"""
     env: SkipJsonSchema[EnvironmentParameters] = pydantic.Field(
         exclude=True, default_factory=EnvironmentParameters
     )
@@ -442,8 +458,6 @@ Parameters for the run of the program.
         default_factory=HistoryParameters
     )
     """History of each run"""
-    prompts: PromptParameters = pydantic.Field(default_factory=PromptParameters)
-    """Custom prompts, only those that differ from the default ones"""
     read: InputParameters = pydantic.Field(default_factory=InputParameters)
     """Input"""
     write: OutputParameters = pydantic.Field(default_factory=OutputParameters)

@@ -138,7 +138,7 @@ class RunScreenTest(WindowTest):
 
     def test_config_loaded_from_the_start_screen_fills_the_steps(self):
         file = self.directory / "run.yaml"
-        file.write_text("api:\n  llm_model_id: from-file\n", "utf-8")
+        file.write_text("llm:\n  model_id: from-file\n", "utf-8")
         self.window._show_welcome()
         dialog = mock.patch.object(
             QtWidgets.QFileDialog,
@@ -157,7 +157,7 @@ class RunScreenTest(WindowTest):
         with dialog:
             self.window.welcome.load_button.click()
         self.assertIs(self.window.screens.currentWidget(), self.window.wizard)
-        self.assertEqual(PARAMS.api.llm_model_id, "from-file")
+        self.assertEqual(PARAMS.llm.model_id, "from-file")
 
     def test_skip_goes_on_as_next_does(self):
         self.window.importer.skip_button.click()

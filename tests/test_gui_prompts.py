@@ -39,7 +39,7 @@ class PromptEditorTest(WindowTest):
                 self.assertTrue(editor.save_button.isEnabled())
                 self.assertEqual(editor.tabs.count(), 6)
                 editor.accept()
-                self.assertEqual(PARAMS.prompts.model_dump(), {})
+                self.assertEqual(PARAMS.llm.prompts.model_dump(), {})
 
     def test_cells(self):
         editor = self.editor("blocks")
@@ -60,7 +60,7 @@ class PromptEditorTest(WindowTest):
         self.assertTrue(editor.save_button.isEnabled())
         editor.accept()
         self.assertEqual(
-            PARAMS.prompts.note_compression[-1],
+            PARAMS.llm.prompts.note_compression[-1],
             {"role": "assistant", "content": "Hi"},
         )
 
@@ -77,7 +77,7 @@ class PromptEditorTest(WindowTest):
         editor = self.editor("blocks")
         editor.templates["supertype"].cells[1].optional.setChecked(True)
         editor.accept()
-        self.assertIs(PARAMS.prompts.supertype[1]["only_if_filled"], True)
+        self.assertIs(PARAMS.llm.prompts.supertype[1]["only_if_filled"], True)
         tab = self.editor("blocks").templates["supertype"]
         self.assertTrue(tab.cells[1].optional.isChecked())
 
@@ -109,13 +109,13 @@ class PromptEditorTest(WindowTest):
         self.assertEqual(first.mark.accessibleDescription(), first_note)
 
     def test_what_cells_can_not_show_is_kept(self):
-        PARAMS.prompts = PromptParameters(note_compression=PARTS)
+        PARAMS.llm.prompts = PromptParameters(note_compression=PARTS)
         editor = self.editor("blocks")
         tab = editor.templates["note_compression"]
         self.assertFalse(tab.notice.isHidden())
         self.assertEqual(tab.cells, [])
         editor.accept()
-        self.assertEqual(PARAMS.prompts.note_compression, PARTS)
+        self.assertEqual(PARAMS.llm.prompts.note_compression, PARTS)
 
     def test_json(self):
         editor = self.editor("json")
@@ -128,13 +128,13 @@ class PromptEditorTest(WindowTest):
         tab.editor.setPlainText(json.dumps(PARTS))
         self.assertTrue(editor.save_button.isEnabled())
         editor.accept()
-        self.assertEqual(PARAMS.prompts.note_compression, PARTS)
+        self.assertEqual(PARAMS.llm.prompts.note_compression, PARTS)
 
     def test_cancel(self):
         editor = self.editor("json")
         editor.words_tab.fields["aye"].setText("YES")
         editor.reject()
-        self.assertEqual(PARAMS.prompts.model_dump(), {})
+        self.assertEqual(PARAMS.llm.prompts.model_dump(), {})
 
     def test_words(self):
         editor = self.editor("blocks")
@@ -142,10 +142,12 @@ class PromptEditorTest(WindowTest):
         self.assertFalse(editor.save_button.isEnabled())
         editor.words_tab.fields["aye"].setText("YES")
         editor.accept()
-        self.assertEqual(PARAMS.prompts.model_dump(), {"words": {"aye": "YES"}})
+        self.assertEqual(
+            PARAMS.llm.prompts.model_dump(), {"words": {"aye": "YES"}}
+        )
 
     def test_reset_is_confirmed(self):
-        PARAMS.prompts = PromptParameters(
+        PARAMS.llm.prompts = PromptParameters(
             note_compression=PARTS, words={"aye": "YES"}
         )
         editor = self.editor("blocks")
@@ -160,7 +162,7 @@ class PromptEditorTest(WindowTest):
             tab.template(), list(DEFAULT_TEMPLATES["note_compression"])
         )
         editor.accept()
-        self.assertEqual(PARAMS.prompts.model_dump(), {})
+        self.assertEqual(PARAMS.llm.prompts.model_dump(), {})
 
     def test_examples(self):
         editor = self.editor("blocks")

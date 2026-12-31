@@ -300,12 +300,12 @@ class TestRefusals(RunCase):
         self.assert_refused("Could not read the input")
 
     async def test_recorded_settings_are_applied(self):
-        PARAMS.api.llm_model_id = "recorded"
+        PARAMS.llm.model_id = "recorded"
         await self.run_job(bad=("bad",))
         source = PARAMS.read.file
         PARAMS.update(RunParameters().model_dump())
         load_resume(str(self.directory)).apply()
-        self.assertEqual(PARAMS.api.llm_model_id, "recorded")
+        self.assertEqual(PARAMS.llm.model_id, "recorded")
         self.assertEqual(PARAMS.read.file, source)
 
     async def test_another_snomed_release(self):

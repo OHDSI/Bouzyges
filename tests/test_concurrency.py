@@ -38,7 +38,7 @@ class TestWorkerConcurrency(IsolatedAsyncioTestCase):
         with (
             mock.patch.object(PARAMS.history, "enabled", False),
             mock.patch("bouzyges.core.bouzyges.BouzygesWorker", FakeWorker),
-            mock.patch.object(PARAMS.api, "max_concurrent_workers", 2),
+            mock.patch.object(PARAMS.run, "max_concurrent_workers", 2),
         ):
             self.assertTrue(await bouzyges._run(lambda *_: None))
 

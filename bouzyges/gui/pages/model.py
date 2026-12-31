@@ -102,16 +102,16 @@ class ModelPage(StepPage):
 
     def _load(self) -> None:
         self.prompter_options.setCurrentIndex(
-            list(AVAILABLE_PROMPTERS).index(PARAMS.api.prompter)
+            list(AVAILABLE_PROMPTERS).index(PARAMS.llm.prompter)
         )
-        self.model_input.setText(PARAMS.api.llm_model_id)
+        self.model_input.setText(PARAMS.llm.model_id)
         for prompter, edit in self.endpoints.items():
             setting, _ = ENDPOINTS[prompter]
-            edit.setText(getattr(PARAMS.api, setting) or "")
+            edit.setText(getattr(PARAMS.llm, setting) or "")
         self._show_relevant()
 
     def _show_relevant(self) -> None:
-        prompter = PARAMS.api.prompter
+        prompter = PARAMS.llm.prompter
         for name, box in self.endpoint_boxes.items():
             box.setVisible(name == prompter)
         azure = prompter == "azure"
@@ -130,32 +130,32 @@ class ModelPage(StepPage):
     def show_problems(self, problems: list[Problem]) -> None:
         super().show_problems(problems)
         # Whether it is set, never what it is
-        if name := CREDENTIALS.get(PARAMS.api.prompter):
+        if name := CREDENTIALS.get(PARAMS.llm.prompter):
             state = "set" if self._variable(name) else "not set"
             self.credential_status.setText(f"{name}: {state}")
 
     def prompter_changed(self, index: int) -> None:
-        PARAMS.api.prompter = list(AVAILABLE_PROMPTERS)[index]
+        PARAMS.llm.prompter = list(AVAILABLE_PROMPTERS)[index]
         self._show_relevant()
-        self.logger.debug(f"Prompter changed to: {PARAMS.api.prompter}")
+        self.logger.debug(f"Prompter changed to: {PARAMS.llm.prompter}")
 
     def model_id_changed(self, text: str) -> None:
-        PARAMS.api.llm_model_id = text or DEFAULT_MODEL
-        self.logger.debug(f"LLM model_id set to: {PARAMS.api.llm_model_id}")
+        PARAMS.llm.model_id = text or DEFAULT_MODEL
+        self.logger.debug(f"LLM model_id set to: {PARAMS.llm.model_id}")
 
     def endpoint_changed(self, prompter: str, text: str) -> None:
         setting, _ = ENDPOINTS[prompter]
-        setattr(PARAMS.api, setting, text.strip() or None)
+        setattr(PARAMS.llm, setting, text.strip() or None)
         self.logger.debug(f"{setting} set to: {text}")
 
     def check(self) -> list[Problem]:
-        prompter = PARAMS.api.prompter
+        prompter = PARAMS.llm.prompter
         problems: list[Problem] = []
         setting, variable = ENDPOINTS[prompter]
         # The OpenAI API has an address of its own, Azure resources do not
         if (
             prompter == "azure"
-            and not getattr(PARAMS.api, setting)
+            and not getattr(PARAMS.llm, setting)
             and not self._variable(variable)
         ):
             message = f"Set the endpoint here or in {variable}."
@@ -163,7 +163,7 @@ class ModelPage(StepPage):
         name = CREDENTIALS[prompter]
         if not self._variable(name):
             message = f"{name} is not set."
-            if prompter == "openai" and PARAMS.api.openai_endpoint:
+            if prompter == "openai" and PARAMS.llm.openai_endpoint:
                 message += (
                     " It is required with your own endpoint too: enter any "
                     "value if the server does not check it."
@@ -175,15 +175,15 @@ class ModelPage(StepPage):
         self.connection.reset()
 
     def summary(self) -> str:
-        repeats = PARAMS.api.repeat_prompts or DEFAULT_REPEAT_PROMPTS
-        kind = "deployment" if PARAMS.api.prompter == "azure" else "model"
+        repeats = PARAMS.llm.repeat_prompts or DEFAULT_REPEAT_PROMPTS
+        kind = "deployment" if PARAMS.llm.prompter == "azure" else "model"
         parts = [
-            f"{AVAILABLE_PROMPTERS[PARAMS.api.prompter]}: {kind} "
-            f"{PARAMS.api.llm_model_id}"
+            f"{AVAILABLE_PROMPTERS[PARAMS.llm.prompter]}: {kind} "
+            f"{PARAMS.llm.model_id}"
         ]
-        if PARAMS.api.prompter in ENDPOINTS:
-            setting, variable = ENDPOINTS[PARAMS.api.prompter]
-            if endpoint := getattr(PARAMS.api, setting):
+        if PARAMS.llm.prompter in ENDPOINTS:
+            setting, variable = ENDPOINTS[PARAMS.llm.prompter]
+            if endpoint := getattr(PARAMS.llm, setting):
                 parts.append(endpoint)
             elif self._variable(variable):
                 parts.append(f"endpoint from {variable}")

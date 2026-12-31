@@ -139,10 +139,10 @@ class ValidationTest(WindowTest):
         self.assertFalse(openai.isVisibleTo(model))
         self.assertTrue(azure.isVisibleTo(model))
         azure.setText("https://a.example/")
-        self.assertEqual(PARAMS.api.azure_endpoint, "https://a.example/")
-        self.assertEqual(PARAMS.api.openai_endpoint, "http://local:1/v1")
+        self.assertEqual(PARAMS.llm.azure_endpoint, "https://a.example/")
+        self.assertEqual(PARAMS.llm.openai_endpoint, "http://local:1/v1")
         azure.setText("")
-        self.assertIsNone(PARAMS.api.azure_endpoint)
+        self.assertIsNone(PARAMS.llm.azure_endpoint)
 
     def test_azure_endpoint_from_the_field_is_enough(self):
         model = self.window.model

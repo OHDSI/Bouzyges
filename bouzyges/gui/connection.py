@@ -14,7 +14,7 @@ import httpx2
 import qasync
 from PyQt6 import QtGui, QtWidgets
 
-from bouzyges.parameters import PARAMS, APIParameters, EnvironmentParameters
+from bouzyges.parameters import PARAMS, EnvironmentParameters, LLMParameters
 from bouzyges.parameters.defaults import DEFAULT_S1_ENDPOINT
 from bouzyges.prompt import OpenAIPromptFormat
 from bouzyges.prompter import OpenAIAzurePrompter, OpenAIPrompter
@@ -36,15 +36,15 @@ RF2_TIMEOUT = 600.0
 
 
 def snomed_timeout() -> float:
-    if PARAMS.api.snomed_api_schema == "rf2":
+    if PARAMS.snomed.api_schema == "rf2":
         return RF2_TIMEOUT
     return SERVER_TIMEOUT
 
 
 async def ping_snomed() -> str:
-    schema = PARAMS.api.snomed_api_schema
+    schema = PARAMS.snomed.api_schema
     async with httpx2.AsyncClient(timeout=httpx2.Timeout(60.0)) as client:
-        await AVAILABLE_SCHEMAS[schema](PARAMS.api.snomed_url, client).ping()
+        await AVAILABLE_SCHEMAS[schema](PARAMS.snomed.url, client).ping()
     if schema == "rf2":
         return "The release was loaded."
     return f"{AVAILABLE_SNOMED_SCHEMAS[schema]} answered."
@@ -52,9 +52,9 @@ async def ping_snomed() -> str:
 
 async def look_up_entry_domains(sctids: list[int]):
     """What the configured SNOMED source says about these SCTIDs."""
-    schema = PARAMS.api.snomed_api_schema
+    schema = PARAMS.snomed.api_schema
     async with httpx2.AsyncClient(timeout=httpx2.Timeout(60.0)) as client:
-        api = AVAILABLE_SCHEMAS[schema](PARAMS.api.snomed_url, client)
+        api = AVAILABLE_SCHEMAS[schema](PARAMS.snomed.url, client)
         await api.ping()
         found, problems = await api.find_entry_domains(sctids)
         warnings = await api.entry_domain_warnings(found.values())
@@ -62,8 +62,8 @@ async def look_up_entry_domains(sctids: list[int]):
 
 
 async def ping_guide() -> str:
-    repository = PARAMS.api.editorial_guide_repo
-    tag = PARAMS.api.editorial_guide_tag
+    repository = PARAMS.eg.repo
+    tag = PARAMS.eg.tag
     async with httpx2.AsyncClient(timeout=httpx2.Timeout(60.0)) as client:
         tags = await list_editions(client, repository)
     if tag:
@@ -80,16 +80,18 @@ async def ping_guide() -> str:
 
 
 def _create_prompter(
-    params: APIParameters,
+    params: LLMParameters,
     env: EnvironmentParameters,
     http_client: httpx2.AsyncClient,
 ) -> OpenAIPrompter:
     """The prompter that a run would use."""
     common = {
         "prompt_format": OpenAIPromptFormat(),
-        "api_parameters": params,
+        "llm_parameters": params,
+        # A test must not create the prompt cache
+        "cache_db": None,
         "http_client": http_client,
-        "model": params.llm_model_id,
+        "model": params.model_id,
     }
     match params.prompter:
         case "openai":
@@ -106,8 +108,7 @@ def _create_prompter(
 
 async def ping_model() -> str:
     """The check that a run starts with."""
-    # A test must not create the prompt cache
-    params = PARAMS.api.model_copy(update={"cache_db": None})
+    params = PARAMS.llm.model_copy()
     env = PARAMS.env.model_copy()
     async with httpx2.AsyncClient(
         limits=httpx2.Limits(max_keepalive_connections=0),
@@ -119,7 +120,7 @@ async def ping_model() -> str:
         )
         unchecked = await prompter.check_connection()
     if unchecked is None:
-        return f"The API answered and lists the model {params.llm_model_id}."
+        return f"The API answered and lists the model {params.model_id}."
     return f"The connection works. {unchecked}"
 
 

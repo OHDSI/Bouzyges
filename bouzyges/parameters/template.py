@@ -45,26 +45,33 @@ def _setting(name: str, value, indent: str) -> str:
     return textwrap.indent(dumped.rstrip("\n"), indent)
 
 
+def _entry(
+    name: str, field: pydantic.fields.FieldInfo, value, indent: str
+) -> list[str]:
+    """The lines of one setting, or of a section and all that is in it."""
+    lines = _comment(field, indent)
+    if not isinstance(value, pydantic.BaseModel):
+        lines.append(_setting(name, value, indent))
+    elif not value.model_dump():
+        # Nothing is set by default
+        lines.append(f"{indent}{name}: {{}}")
+    else:
+        lines.append(f"{indent}{name}:")
+        for key, sub in type(value).model_fields.items():
+            lines += _entry(key, sub, getattr(value, key), indent + "  ")
+    return lines
+
+
 def config_template() -> str:
     defaults = RunParameters()
     lines = [HEADER]
     for name, field in RunParameters.model_fields.items():
         if name == "env":
             continue
-        value = getattr(defaults, name)
-        lines += _comment(field, "")
-        if isinstance(value, pydantic.BaseModel) and not value.model_dump():
-            # Nothing is set by default
-            lines.append(f"{name}: {{}}")
-        elif isinstance(value, pydantic.BaseModel):
-            lines.append(f"{name}:")
-            for key, sub in type(value).model_fields.items():
-                lines += _comment(sub, "  ")
-                lines.append(_setting(key, getattr(value, key), "  "))
-        elif name == "out_dir":
+        if name == "out_dir":
             # Writing out the current directory would pin it
-            lines.append(f"# {name}: /path/to/output")
+            lines += [*_comment(field, ""), f"# {name}: /path/to/output"]
         else:
-            lines.append(_setting(name, value, ""))
+            lines += _entry(name, field, getattr(defaults, name), "")
         lines.append("")
     return "\n".join(lines)

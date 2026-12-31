@@ -18,7 +18,7 @@ import httpx2
 import tenacity
 
 from bouzyges.core.bouzyges import Bouzyges
-from bouzyges.parameters import PARAMS
+from bouzyges.parameters import PARAMS, RunParameters
 from bouzyges.parameters.defaults import DEFAULT_GUIDE_CACHE_DIR
 from bouzyges.prompt import OpenAIPromptFormat
 from bouzyges.prompter import OpenAIPrompter
@@ -504,8 +504,8 @@ class TestCompressedNotes(unittest.IsolatedAsyncioTestCase):
     async def test_answers_are_kept_in_the_prompt_cache(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.addCleanup(setattr, PARAMS.api, "cache_db", PARAMS.api.cache_db)
-        PARAMS.api.cache_db = os.path.join(directory.name, "prompts.db")
+        self.addCleanup(setattr, PARAMS.run, "cache_db", PARAMS.run.cache_db)
+        PARAMS.run.cache_db = os.path.join(directory.name, "prompts.db")
 
         async def ask(content, model="m", instruction=None):
             usage = mock.Mock(total_tokens=1)
@@ -517,7 +517,8 @@ class TestCompressedNotes(unittest.IsolatedAsyncioTestCase):
             async with httpx2.AsyncClient() as client:
                 with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "none"}):
                     prompter = OpenAIPrompter(
-                        PARAMS.api,
+                        PARAMS.llm,
+                        cache_db=PARAMS.run.cache_db,
                         prompt_format=OpenAIPromptFormat(),
                         http_client=client,
                         model=model,
@@ -555,46 +556,42 @@ class TestCompressedNotes(unittest.IsolatedAsyncioTestCase):
 
 class SettingsCase(unittest.TestCase):
     def setUp(self):
-        saved = PARAMS.api.editorial_guide, PARAMS.api.editorial_guide_tag
+        saved = PARAMS.eg.enabled, PARAMS.eg.tag
         self.addCleanup(
             setattr,
-            PARAMS.api,
-            "editorial_guide_compress",
-            PARAMS.api.editorial_guide_compress,
+            PARAMS.eg,
+            "compress",
+            PARAMS.eg.compress,
         )
-        PARAMS.api.editorial_guide_compress = False
+        PARAMS.eg.compress = False
         self.addCleanup(self.restore, saved)
-        PARAMS.api.editorial_guide = True
-        PARAMS.api.editorial_guide_tag = None
+        PARAMS.eg.enabled = True
+        PARAMS.eg.tag = None
 
     @staticmethod
     def restore(saved):
-        PARAMS.api.editorial_guide, PARAMS.api.editorial_guide_tag = saved
+        PARAMS.eg.enabled, PARAMS.eg.tag = saved
 
 
 class TestSettings(SettingsCase):
     def test_on_by_default_in_older_configs(self):
-        old = PARAMS.api.model_dump()
-        del old["editorial_guide"], old["editorial_guide_tag"]
-        del old["editorial_guide_compress"], old["editorial_guide_dir"]
-        del old["editorial_guide_repo"]
-        api = type(PARAMS.api).model_validate(old)
-        self.assertTrue(api.editorial_guide)
-        self.assertIsNone(api.editorial_guide_tag)
-        self.assertFalse(api.editorial_guide_compress)
-        self.assertIsNone(api.editorial_guide_dir)
+        eg = RunParameters.model_validate({"llm": {}}).eg
+        self.assertTrue(eg.enabled)
+        self.assertIsNone(eg.tag)
+        self.assertFalse(eg.compress)
+        self.assertIsNone(eg.dir)
 
     def get_guide(self, snomed):
         return asyncio.run(Bouzyges.get_guide(LOGGER, mock.sentinel.c, snomed))
 
     def test_turned_off(self):
-        PARAMS.api.editorial_guide = False
+        PARAMS.eg.enabled = False
         with mock.patch.object(EditorialGuide, "load") as load:
             self.assertIsNone(self.get_guide(mock.Mock()))
         load.assert_not_called()
 
     def test_turned_on_with_a_forced_tag(self):
-        PARAMS.api.editorial_guide_tag = "2026-11-02"
+        PARAMS.eg.tag = "2026-11-02"
         snomed = mock.Mock(get_release_date=mock.AsyncMock())
         with mock.patch.object(EditorialGuide, "load") as load:
             self.get_guide(snomed)
@@ -603,22 +600,22 @@ class TestSettings(SettingsCase):
             mock.sentinel.c,
             DEFAULT_GUIDE_CACHE_DIR,
             "2026-11-02",
-            PARAMS.api.editorial_guide_repo,
+            PARAMS.eg.repo,
         )
 
     def test_directory_can_be_set(self):
         self.addCleanup(
             setattr,
-            PARAMS.api,
-            "editorial_guide_dir",
-            PARAMS.api.editorial_guide_dir,
+            PARAMS.eg,
+            "dir",
+            PARAMS.eg.dir,
         )
         snomed = mock.Mock(get_release_date=mock.AsyncMock())
         for setting, used in (
             (None, DEFAULT_GUIDE_CACHE_DIR),
             ("elsewhere/guide", "elsewhere/guide"),
         ):
-            PARAMS.api.editorial_guide_dir = setting
+            PARAMS.eg.dir = setting
             with mock.patch.object(EditorialGuide, "load") as load:
                 self.get_guide(snomed)
             self.assertEqual(load.await_args.args[2], used)
@@ -652,35 +649,35 @@ class TestGuideOptions(SettingsCase):
         self.assertTrue(compress.isEnabled())
         self.assertFalse(compress.isChecked())
         compress.setChecked(True)
-        self.assertTrue(PARAMS.api.editorial_guide_compress)
+        self.assertTrue(PARAMS.eg.compress)
 
         window.guide.enabled.setChecked(False)
         self.assertFalse(compress.isEnabled())
         window.guide.tag_input.setText(" 2026-11-02 ")
-        self.assertFalse(PARAMS.api.editorial_guide)
-        self.assertEqual(PARAMS.api.editorial_guide_tag, "2026-11-02")
+        self.assertFalse(PARAMS.eg.enabled)
+        self.assertEqual(PARAMS.eg.tag, "2026-11-02")
         window.guide.tag_input.setText("")
-        self.assertIsNone(PARAMS.api.editorial_guide_tag)
+        self.assertIsNone(PARAMS.eg.tag)
 
         self.addCleanup(
             setattr,
-            PARAMS.api,
-            "editorial_guide_dir",
-            PARAMS.api.editorial_guide_dir,
+            PARAMS.eg,
+            "dir",
+            PARAMS.eg.dir,
         )
         window.guide.dir_input.setText(" elsewhere ")
-        self.assertEqual(PARAMS.api.editorial_guide_dir, "elsewhere")
+        self.assertEqual(PARAMS.eg.dir, "elsewhere")
         with mock.patch.object(
             QtWidgets.QFileDialog, "getExistingDirectory", return_value=""
         ):
             window.guide.dir_row.select()
-        self.assertEqual(PARAMS.api.editorial_guide_dir, "elsewhere")
+        self.assertEqual(PARAMS.eg.dir, "elsewhere")
         window.guide.dir_input.setText("")
-        self.assertIsNone(PARAMS.api.editorial_guide_dir)
+        self.assertIsNone(PARAMS.eg.dir)
 
         # A loaded configuration is shown
-        PARAMS.api.editorial_guide = True
-        PARAMS.api.editorial_guide_tag = "draft"
+        PARAMS.eg.enabled = True
+        PARAMS.eg.tag = "draft"
         window.load_pages()
         self.assertTrue(window.guide.enabled.isChecked())
         self.assertEqual(window.guide.tag_input.text(), "draft")

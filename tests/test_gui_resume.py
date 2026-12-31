@@ -33,7 +33,7 @@ class ResumeScreenTest(WindowTest):
             encoding="utf-8",
         )
         config = PARAMS.model_dump()
-        config["api"]["llm_model_id"] = "recorded-model"
+        config["llm"]["model_id"] = "recorded-model"
         history = History(str(self.run_dir / HISTORY_FILE))
         history.write(
             "run",
@@ -87,7 +87,7 @@ class ResumeScreenTest(WindowTest):
         with mock.patch.object(EnvironmentDialog, "exec", save):
             self.window.edit_environment()
         self.window.go_to(3)
-        PARAMS.api.llm_model_id = "entered-model"
+        PARAMS.llm.model_id = "entered-model"
         self.window.model.load()
 
     def test_start_screen_discards_after_asking(self):
@@ -109,7 +109,7 @@ class ResumeScreenTest(WindowTest):
         self.assertEqual(self.window.stack.currentIndex(), 0)
         self.assertEqual(self.window.visited, {self.window.steps[0]})
         self.assertEqual(
-            self.window.model.model_input.text(), fresh["api"]["llm_model_id"]
+            self.window.model.model_input.text(), fresh["llm"]["model_id"]
         )
 
     def test_refusing_to_discard_stays_put(self):
@@ -117,7 +117,7 @@ class ResumeScreenTest(WindowTest):
         self.leave("No")
         self.assertIs(self.window.screens.currentWidget(), self.window.wizard)
         self.assertEqual(self.window.stack.currentIndex(), 3)
-        self.assertEqual(PARAMS.api.llm_model_id, "entered-model")
+        self.assertEqual(PARAMS.llm.model_id, "entered-model")
         self.assertEqual(os.environ["OPENAI_API_KEY"], "entered")
 
     def test_start_screen_is_out_of_reach_during_a_run(self):
@@ -143,11 +143,11 @@ class ResumeScreenTest(WindowTest):
         self.assertIn("1 done, 1 failed, 1 pending", screen.overview.text())
         self.window.loop.call_soon.assert_called_once_with(screen.resume_now)
         self.assertFalse(self.window.load_action.isEnabled())
-        self.assertEqual(screen.config["api"]["llm_model_id"], "recorded-model")
+        self.assertEqual(screen.config["llm"]["model_id"], "recorded-model")
 
         self.leave_run().assert_not_called()
         self.assertIs(self.window.screens.currentWidget(), self.window.welcome)
-        self.assertNotEqual(PARAMS.api.llm_model_id, "recorded-model")
+        self.assertNotEqual(PARAMS.llm.model_id, "recorded-model")
 
     def leave_run(self) -> mock.Mock:
         with mock.patch.object(QtWidgets.QMessageBox, "question") as question:

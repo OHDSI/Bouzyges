@@ -544,7 +544,7 @@ class WordsTab(Tab):
 
 class PromptEditor(QtWidgets.QDialog):
     """\
-Edits a copy of PARAMS.prompts, which Save puts back. Save is disabled while
+Edits a copy of PARAMS.llm.prompts, which Save puts back. Save is disabled while
 anything is wrong.
 """
 
@@ -552,7 +552,7 @@ anything is wrong.
         super().__init__(parent)
         as_json = mode == "json"
         self.setWindowTitle(f"Prompts as {'JSON' if as_json else 'blocks'}")
-        custom = PARAMS.prompts
+        custom = PARAMS.llm.prompts
         self.words_tab = WordsTab(custom.words)
         tab_type = JsonTab if as_json else BlocksTab
         self.templates: dict[str, TemplateTab] = {}
@@ -604,5 +604,5 @@ anything is wrong.
         return PromptParameters(**changed, words=self.words_tab.parameters())
 
     def accept(self) -> None:
-        PARAMS.prompts = self.parameters()
+        PARAMS.llm.prompts = self.parameters()
         super().accept()

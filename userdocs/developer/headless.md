@@ -14,7 +14,7 @@ uv run bouzyges --headless --config run.yaml
 
 API keys are not part of the config file. Put them in the environment or a [`.env` file](../guide/language-models.md#api-keys-and-the-env-file).
 
-Put sensitive endpoints there too, as `AZURE_API_ENDPOINT` or `OPENAI_BASE_URL`, and leave `azure_endpoint` and `openai_endpoint` unset. A config file is easily shared or committed.
+Put sensitive endpoints there too, as `AZURE_API_ENDPOINT` or `OPENAI_BASE_URL`, and leave `llm.azure_endpoint` and `llm.openai_endpoint` unset. A config file is easily shared or committed.
 
 ## Command line
 

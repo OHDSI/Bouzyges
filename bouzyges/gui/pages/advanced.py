@@ -135,10 +135,10 @@ class AdvancedPage(StepPage):
         )[0]
 
     def _load(self) -> None:
-        self.workers.setValue(PARAMS.api.max_concurrent_workers)
-        self.repeats.setValue(PARAMS.api.repeat_prompts or 0)
-        self.timeout.setValue(PARAMS.api.request_timeout)
-        self.cache_input.setText(PARAMS.api.cache_db or "")
+        self.workers.setValue(PARAMS.run.max_concurrent_workers)
+        self.repeats.setValue(PARAMS.llm.repeat_prompts or 0)
+        self.timeout.setValue(PARAMS.llm.request_timeout)
+        self.cache_input.setText(PARAMS.run.cache_db or "")
         self.level_options.setCurrentIndex(
             list(LOG_LEVELS.values()).index(PARAMS.log.logging_level)
         )
@@ -150,19 +150,19 @@ class AdvancedPage(StepPage):
         self.history_llm.setEnabled(PARAMS.history.enabled)
 
     def workers_changed(self, value: int) -> None:
-        PARAMS.api.max_concurrent_workers = value
+        PARAMS.run.max_concurrent_workers = value
         self.logger.debug(f"Max concurrent workers set to: {value}")
 
     def repeats_changed(self, value: int) -> None:
-        PARAMS.api.repeat_prompts = value or None
+        PARAMS.llm.repeat_prompts = value or None
         self.logger.debug(f"Prompt repetition set to: {value or 'default'}")
 
     def timeout_changed(self, value: float) -> None:
-        PARAMS.api.request_timeout = value
+        PARAMS.llm.request_timeout = value
         self.logger.debug(f"LLM request timeout set to: {value}")
 
     def cache_changed(self, text: str) -> None:
-        PARAMS.api.cache_db = text or None
+        PARAMS.run.cache_db = text or None
         self.logger.debug(f"Cache database path changed to: {text or None}")
 
     def level_changed(self, index: int) -> None:
@@ -187,12 +187,12 @@ class AdvancedPage(StepPage):
 
     def check(self) -> list[Problem]:
         prompts = [
-            (self.prompts_box, p) for p in prompt_problems(PARAMS.prompts)
+            (self.prompts_box, p) for p in prompt_problems(PARAMS.llm.prompts)
         ]
         return self._check_cache() + prompts
 
     def _check_cache(self) -> list[Problem]:
-        cache = PARAMS.api.cache_db
+        cache = PARAMS.run.cache_db
         if cache is None:
             return []
         if os.path.isdir(cache):
@@ -206,8 +206,8 @@ class AdvancedPage(StepPage):
         return [(self.cache_box, message)]
 
     def summary(self) -> str:
-        cache = PARAMS.api.cache_db or "no cache"
+        cache = PARAMS.run.cache_db or "no cache"
         log = ", log file" if PARAMS.log.log_to_file else ""
-        prompts = ", custom prompts" if PARAMS.prompts.model_dump() else ""
-        workers = PARAMS.api.max_concurrent_workers
+        prompts = ", custom prompts" if PARAMS.llm.prompts.model_dump() else ""
+        workers = PARAMS.run.max_concurrent_workers
         return f"{workers} workers, {cache}{log}{prompts}"

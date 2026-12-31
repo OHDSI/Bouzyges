@@ -73,21 +73,21 @@ class SnomedPage(StepPage):
 
     def _load(self) -> None:
         self.schema_options.setCurrentIndex(
-            list(AVAILABLE_SNOMED_SCHEMAS).index(PARAMS.api.snomed_api_schema)
+            list(AVAILABLE_SNOMED_SCHEMAS).index(PARAMS.snomed.api_schema)
         )
         self._show_url_hints()
-        self.url_input.setText(PARAMS.api.snomed_url)
-        self.entry_domains.set_values(PARAMS.api.entry_domain_sctid)
+        self.url_input.setText(PARAMS.snomed.url)
+        self.entry_domains.set_values(PARAMS.snomed.entry_domain_sctid)
 
     def entry_domains_changed(self) -> None:
-        PARAMS.api.entry_domain_sctid = self.entry_domains.values()
+        PARAMS.snomed.entry_domain_sctid = self.entry_domains.values()
         self.logger.debug(
-            f"Entry domains changed to: {PARAMS.api.entry_domain_sctid}"
+            f"Entry domains changed to: {PARAMS.snomed.entry_domain_sctid}"
         )
 
     def _show_url_hints(self) -> None:
         """Label the URL field: the "rf2" schema takes a directory."""
-        schema = PARAMS.api.snomed_api_schema
+        schema = PARAMS.snomed.api_schema
         if schema == "rf2":
             label = "RF2 Snapshot directory"
             placeholder = "/path/to/SnomedCT_..._.../Snapshot"
@@ -100,13 +100,13 @@ class SnomedPage(StepPage):
 
     def url_changed(self, text: str) -> None:
         if not text:
-            text = DEFAULT_SNOMED_URLS[PARAMS.api.snomed_api_schema]
-        PARAMS.api.snomed_url = Url(text)
+            text = DEFAULT_SNOMED_URLS[PARAMS.snomed.api_schema]
+        PARAMS.snomed.url = Url(text)
         self.logger.debug(f"SNOMED server URL changed to: {text}")
 
     def schema_changed(self, index: int) -> None:
         schema = list(AVAILABLE_SNOMED_SCHEMAS)[index]
-        PARAMS.api.snomed_api_schema = schema
+        PARAMS.snomed.api_schema = schema
         self.logger.debug(f"SNOMED schema changed to: {schema}")
         # The placeholder always follows the schema. The field is filled with
         # the new default only if it is empty or still holds another schema's
@@ -131,8 +131,8 @@ class SnomedPage(StepPage):
         return []
 
     def _check_url(self) -> list[Problem]:
-        url = PARAMS.api.snomed_url.strip()
-        if PARAMS.api.snomed_api_schema == "rf2":
+        url = PARAMS.snomed.url.strip()
+        if PARAMS.snomed.api_schema == "rf2":
             if not url:
                 return [(self.url_box, "Select the RF2 Snapshot directory.")]
             if not os.path.isdir(os.path.expanduser(url)):
@@ -147,9 +147,9 @@ class SnomedPage(StepPage):
         self.entry_domains.reset()
 
     def summary(self) -> str:
-        schema = SOURCE_NAMES[PARAMS.api.snomed_api_schema]
-        summary = f"{schema}: {PARAMS.api.snomed_url}"
-        if sorted(PARAMS.api.entry_domain_sctid) != DEFAULT_ENTRY_DOMAINS:
-            listed = ", ".join(map(str, PARAMS.api.entry_domain_sctid))
+        schema = SOURCE_NAMES[PARAMS.snomed.api_schema]
+        summary = f"{schema}: {PARAMS.snomed.url}"
+        if sorted(PARAMS.snomed.entry_domain_sctid) != DEFAULT_ENTRY_DOMAINS:
+            listed = ", ".join(map(str, PARAMS.snomed.entry_domain_sctid))
             summary += f", from {listed}"
         return summary

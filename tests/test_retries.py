@@ -10,7 +10,7 @@ import httpx2
 import openai
 
 from bouzyges.core.bouzyges import _is_server_failure, _refuses_everything
-from bouzyges.parameters import APIParameters
+from bouzyges.parameters import LLMParameters
 from bouzyges.prompt import OpenAIPromptFormat, Prompt
 from bouzyges.prompter import OpenAIAzurePrompter, OpenAIPrompter
 from bouzyges.prompter.openai import is_transient_api_error
@@ -273,7 +273,8 @@ class TestCheckConnection(unittest.IsolatedAsyncioTestCase):
         client = httpx2.AsyncClient(transport=httpx2.MockTransport(answer))
         self.addAsyncCleanup(client.aclose)
         return cls(
-            api_parameters=APIParameters(cache_db=None),
+            llm_parameters=LLMParameters(),
+            cache_db=None,
             prompt_format=OpenAIPromptFormat(),
             http_client=client,
             model=model,
@@ -344,7 +345,7 @@ class TestCheckConnection(unittest.IsolatedAsyncioTestCase):
 
     async def test_unlisted_azure_deployment_stops_the_run(self):
         with self.assertRaisesRegex(
-            PrompterInitError, "no deployment named 'my-deployment'.*other"
+            PrompterInitError, r"no deployment named 'my-deployment'.*other"
         ):
             await self.azure(self.deployments("other")).check_connection()
 
@@ -353,7 +354,7 @@ class TestCheckConnection(unittest.IsolatedAsyncioTestCase):
         prompter = self.azure(lambda r: httpx2.Response(404, json=body))
         with self.assertRaisesRegex(
             PrompterError,
-            "no deployment named 'my-deployment'.*llm_model_id",
+            r"no deployment named 'my-deployment'.*llm\.model_id",
         ) as raised:
             await prompter._prompt_answer(Prompt(()), str, 1)
         self.assertTrue(_is_server_failure(raised.exception))

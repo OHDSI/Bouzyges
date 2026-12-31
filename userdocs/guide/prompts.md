@@ -15,13 +15,14 @@ A message marked `only_if_filled: true` is left out when any of its placeholders
 `words` sets the answers that are looked for, `aye`, `nay` and `none` (written `[AYE]`, `[NAY]` and `[NONE]` in prompts, where `{yes}` and `{no}` stand for the first two), the `escape_instruction`, which must contain `{none}` to stand for the third, and the `none_of_the_above` text of the list of options. In YAML, quote texts with braces:
 
 ```yaml
-prompts:
-  words:
-    aye: "YES"
-    nay: "NO"
-  note_compression:
-    - {role: developer, content: "Define the attribute in one sentence."}
-    - {role: user, content: "{section}"}
+llm:
+  prompts:
+    words:
+      aye: "YES"
+      nay: "NO"
+    note_compression:
+      - {role: developer, content: "Define the attribute in one sentence."}
+      - {role: user, content: "{section}"}
 ```
 
 The prompts are checked before every run.

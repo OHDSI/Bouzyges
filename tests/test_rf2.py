@@ -229,7 +229,7 @@ class TestErrors(ReleaseCase):
             await self.assert_fails("uv sync --extra rf2")
 
     async def test_no_path(self):
-        await self.assert_fails("snomed_url", " ")
+        await self.assert_fails(r"snomed\.url", " ")
 
 
 @unittest.skipUnless(HAVE_RUSTWORKX, "the 'rf2' extra is not installed")

@@ -3,11 +3,11 @@
 Bouzyges works with two providers:
 
 - [OpenAI](https://platform.openai.com/docs/api-reference/introduction), or any server with a compatible API. Set `OPENAI_API_KEY`.
-- [Azure OpenAI](https://platform.openai.com/docs/libraries/azure-openai-libraries). Set `AZURE_API_KEY` and `AZURE_API_ENDPOINT`, and give the name of your deployment as `llm_model_id`.
+- [Azure OpenAI](https://platform.openai.com/docs/libraries/azure-openai-libraries). Set `AZURE_API_KEY` and `AZURE_API_ENDPOINT`, and give the name of your deployment as `llm.model_id`.
 
 ## Endpoints
 
-In the config file, `openai_endpoint` overrides `OPENAI_BASE_URL`, for an OpenAI-compatible server, and `azure_endpoint` overrides `AZURE_API_ENDPOINT`.
+In the config file, `llm.openai_endpoint` overrides `OPENAI_BASE_URL`, for an OpenAI-compatible server, and `llm.azure_endpoint` overrides `AZURE_API_ENDPOINT`.
 
 ## API keys and the `.env` file
 

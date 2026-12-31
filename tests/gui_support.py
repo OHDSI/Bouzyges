@@ -63,7 +63,7 @@ and no keys in the environment.
         PARAMS.read.file = str(self.input)
         PARAMS.out_dir = directory.name
         PARAMS.log.log_to_file = False
-        PARAMS.api.cache_db = None
+        PARAMS.run.cache_db = None
 
     @staticmethod
     def _restore(settings, env):

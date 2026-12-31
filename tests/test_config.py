@@ -31,7 +31,7 @@ class ConfigFileTest(unittest.TestCase):
         path = str(self.directory / "run.yaml")
         PARAMS.save(path)
         text = Path(path).read_text(encoding="utf-8")
-        self.assertIn("\napi:\n", "\n" + text)
+        self.assertIn("\nllm:\n", "\n" + text)
         self.assertNotIn("AZURE", text)
         self.assertEqual(yaml.safe_load(text), PARAMS.model_dump())
         self.assertEqual(
@@ -51,7 +51,7 @@ class ConfigFileTest(unittest.TestCase):
                 RunParameters.from_file(self.write("bad.yaml", text))
 
     def test_omitted_settings_take_defaults(self):
-        for text in ("", "# nothing\n", "api:\n  # prompter: azure\n"):
+        for text in ("", "# nothing\n", "llm:\n  # prompter: azure\n"):
             with self.subTest(text=text):
                 params = RunParameters.from_file(self.write("a.yaml", text))
                 self.assertEqual(
@@ -65,8 +65,8 @@ class ConfigFileTest(unittest.TestCase):
 
     def test_omitted_url_follows_the_schema(self):
         for schema, url in DEFAULT_SNOMED_URLS.items():
-            path = self.write("a.yaml", f"api:\n  snomed_api_schema: {schema}")
-            self.assertEqual(RunParameters.from_file(path).api.snomed_url, url)
+            path = self.write("a.yaml", f"snomed:\n  api_schema: {schema}")
+            self.assertEqual(RunParameters.from_file(path).snomed.url, url)
 
     def test_mistakes_fail(self):
         for text in (
@@ -74,9 +74,9 @@ class ConfigFileTest(unittest.TestCase):
             "apy:\n",
             "prof:\n  enabled: false\n",
             "prof:\n",
-            "api:\n  modle: x\n",
+            "llm:\n  modle: x\n",
             "log:\n  logging_level: 15\n",
-            "api:\n  max_concurrent_workers: 0\n",
+            "run:\n  max_concurrent_workers: 0\n",
         ):
             with (
                 self.subTest(text=text),

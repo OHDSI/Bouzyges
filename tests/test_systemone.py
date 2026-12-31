@@ -595,7 +595,7 @@ class TestSettings(unittest.IsolatedAsyncioTestCase):
 
     async def test_endpoint_and_key_from_the_environment(self):
         PARAMS.s1.enabled = True
-        PARAMS.api.cache_db = None
+        PARAMS.run.cache_db = None
         server = Server()
         env = {"S1_API_KEY": "k", "S1_ENDPOINT": "http://env.test/s1"}
         async with httpx2.AsyncClient(

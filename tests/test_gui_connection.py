@@ -102,7 +102,7 @@ class ModelTest(ServerTest):
         self.assertIn("was not checked", self.test.status.text())
 
     def test_testing_does_not_create_the_prompt_cache(self):
-        PARAMS.api.cache_db = str(self.directory / "cache.db")
+        PARAMS.run.cache_db = str(self.directory / "cache.db")
         asyncio.run(self.test.run())
         self.assertFalse((self.directory / "cache.db").exists())
 

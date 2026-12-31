@@ -95,7 +95,7 @@ def load_resume(run_dir: str, allow_finished: bool = False) -> Resume:
 
     try:
         params = RunParameters(**header["config"])
-        if problems := prompt_problems(params.prompts):
+        if problems := prompt_problems(params.llm.prompts):
             raise ValueError(" ".join(problems))
     except (KeyError, TypeError, ValueError) as e:
         raise ResumeError(

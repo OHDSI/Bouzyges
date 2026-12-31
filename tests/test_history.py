@@ -15,7 +15,7 @@ from bouzyges.core.bouzyges import Bouzyges
 from bouzyges.core.worker import BouzygesWorker
 from bouzyges.history import HISTORY_FILE, SCHEMA_VERSION, History
 from bouzyges.models import SemanticPortrait, WrappedResult
-from bouzyges.parameters import PARAMS, APIParameters, OutputParameters
+from bouzyges.parameters import PARAMS, LLMParameters, OutputParameters
 from bouzyges.prompt import OpenAIPromptFormat
 from bouzyges.prompter import OpenAIPrompter
 from bouzyges.utils.exceptions import OutputError
@@ -185,7 +185,8 @@ class TestLlmDetail(HistoryCase):
     def prompter(self) -> OpenAIPrompter:
         with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "key"}):
             prompter = OpenAIPrompter(
-                api_parameters=APIParameters(cache_db=None),
+                llm_parameters=LLMParameters(),
+                cache_db=None,
                 prompt_format=OpenAIPromptFormat(),
                 http_client=httpx2.AsyncClient(),
                 repeat_prompts=1,
@@ -283,7 +284,7 @@ class TestTerminalEvents(HistoryCase):
         async def hang(worker, report_progress):
             await asyncio.Event().wait()
 
-        with mock.patch.object(PARAMS.api, "max_concurrent_workers", 1):
+        with mock.patch.object(PARAMS.run, "max_concurrent_workers", 1):
             running = asyncio.create_task(
                 self.run_job(self.job("a", "b"), hang)
             )

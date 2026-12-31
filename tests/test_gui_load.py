@@ -16,12 +16,11 @@ class LoadConfigTest(WindowTest):
         self.window = self.open_window()
         self.load(
             {
-                "api": {
+                "llm": {
                     "prompter": "azure",
-                    "llm_model_id": "loaded-model",
-                    "max_concurrent_workers": 3,
-                    "cache_db": "loaded.db",
+                    "model_id": "loaded-model",
                 },
+                "run": {"max_concurrent_workers": 3, "cache_db": "loaded.db"},
                 "log": {"log_to_file": False, "logging_level": 30},
                 "read": {"file": "loaded.tsv", "sep": ","},
                 "write": {"file": "loaded.json", "quoting": 1},
@@ -72,10 +71,10 @@ class LoadConfigTest(WindowTest):
 
     def test_showing_settings_does_not_rewrite_them(self):
         # More digits than the field shows
-        self.load({"api": {"request_timeout": 0.125}})
+        self.load({"llm": {"request_timeout": 0.125}})
         self.window.load_pages()
-        self.assertEqual(PARAMS.api.request_timeout, 0.125)
-        self.assertIsNone(PARAMS.api.repeat_prompts)
+        self.assertEqual(PARAMS.llm.request_timeout, 0.125)
+        self.assertIsNone(PARAMS.llm.repeat_prompts)
 
     def test_later_edits_reach_the_parameters(self):
         for page, parameters in (
@@ -87,7 +86,7 @@ class LoadConfigTest(WindowTest):
             )
             self.assertEqual(parameters().sep, ";")
         self.window.advanced.repeats.setValue(5)
-        self.assertEqual(PARAMS.api.repeat_prompts, 5)
+        self.assertEqual(PARAMS.llm.repeat_prompts, 5)
 
     def test_cancelled_dialogs_change_nothing(self):
         before = PARAMS.model_dump()
@@ -121,7 +120,7 @@ class LoadConfigTest(WindowTest):
             return_value=("chosen.db", ""),
         ):
             self.window.advanced.cache_row.select()
-        self.assertEqual(PARAMS.api.cache_db, "chosen.db")
+        self.assertEqual(PARAMS.run.cache_db, "chosen.db")
         self.assertEqual(self.window.advanced.cache_input.text(), "chosen.db")
 
     def test_saved_file_has_the_settings_and_no_secrets(self):

@@ -26,11 +26,11 @@ All four kinds of question go to System One first: the starting concept, the pre
 - Where every value may be refused, System One is also asked whether any option fits. If it is sure that none does, that stands; if it is not sure either way, the language model is asked.
 - A choice between more than 255 options goes to the language model in full, and so does a question that does not fit in the 32,000 tokens it may take.
 
-The vote of `repeat_prompts` applies to the language model only: System One is asked once.
+The vote of `llm.repeat_prompts` applies to the language model only: System One is asked once.
 
 ## Records
 
-The [history](../developer/history.md) says who decided each question, and keeps the probabilities of System One. The run screen tells the two apart. With a `cache_db`, the answers of System One are cached question by question, so new thresholds apply to them without asking again.
+The [history](../developer/history.md) says who decided each question, and keeps the probabilities of System One. The run screen tells the two apart. With a `run.cache_db`, the answers of System One are cached question by question, so new thresholds apply to them without asking again.
 
 ## When it can not be reached
 

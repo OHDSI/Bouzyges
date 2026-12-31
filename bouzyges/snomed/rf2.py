@@ -51,7 +51,7 @@ directory. Attribute suggestions follow `HermesAPI`'s upstream-only logic.
         """Load the release."""
         if not self.url.strip():
             raise RF2Error(
-                "Set `snomed_url` to the path of an RF2 Snapshot directory"
+                "Set `snomed.url` to the path of an RF2 Snapshot directory"
             )
         path = Path(self.url.strip()).expanduser()
         self.logger.info(f"Loading RF2 release from {path}")

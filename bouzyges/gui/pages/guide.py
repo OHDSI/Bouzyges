@@ -87,14 +87,14 @@ class GuidePage(StepPage):
         )
 
     def _load(self) -> None:
-        self.enabled.setChecked(PARAMS.api.editorial_guide)
-        self.compress.setChecked(PARAMS.api.editorial_guide_compress)
-        repository = PARAMS.api.editorial_guide_repo
+        self.enabled.setChecked(PARAMS.eg.enabled)
+        self.compress.setChecked(PARAMS.eg.compress)
+        repository = PARAMS.eg.repo
         self.repo_input.setText(
             "" if repository == DEFAULT_GUIDE_REPOSITORY else repository
         )
-        self.tag_input.setText(PARAMS.api.editorial_guide_tag or "")
-        self.dir_input.setText(PARAMS.api.editorial_guide_dir or "")
+        self.tag_input.setText(PARAMS.eg.tag or "")
+        self.dir_input.setText(PARAMS.eg.dir or "")
         self._enable_dependents()
 
     def _enable_dependents(self) -> None:
@@ -105,41 +105,41 @@ class GuidePage(StepPage):
             self.dir_row,
             self.connection,
         ):
-            widget.setEnabled(PARAMS.api.editorial_guide)
+            widget.setEnabled(PARAMS.eg.enabled)
 
     def enabled_changed(self, checked: bool) -> None:
-        PARAMS.api.editorial_guide = checked
+        PARAMS.eg.enabled = checked
         self._enable_dependents()
         self.logger.debug(f"Editorial Guide changed to: {checked}")
 
     def compress_changed(self, checked: bool) -> None:
-        PARAMS.api.editorial_guide_compress = checked
+        PARAMS.eg.compress = checked
         self.logger.debug(f"Definition compression changed to: {checked}")
 
     def repo_changed(self, text: str) -> None:
         repository = text.strip()
         if address := _GITHUB_URL.match(repository):
             repository = address[1]
-        PARAMS.api.editorial_guide_repo = repository or DEFAULT_GUIDE_REPOSITORY
+        PARAMS.eg.repo = repository or DEFAULT_GUIDE_REPOSITORY
         self.logger.debug(f"Editorial Guide repository set to: {repository}")
 
     def tag_changed(self, text: str) -> None:
-        PARAMS.api.editorial_guide_tag = text.strip() or None
+        PARAMS.eg.tag = text.strip() or None
         self.logger.debug(f"Editorial Guide tag set to: {text}")
 
     def dir_changed(self, text: str) -> None:
-        PARAMS.api.editorial_guide_dir = text.strip() or None
+        PARAMS.eg.dir = text.strip() or None
         self.logger.debug(f"Editorial Guide directory set to: {text}")
 
     def check(self) -> list[Problem]:
-        if not PARAMS.api.editorial_guide:
+        if not PARAMS.eg.enabled:
             return []
         problems: list[Problem] = []
-        repository = PARAMS.api.editorial_guide_repo
+        repository = PARAMS.eg.repo
         if not _REPOSITORY.fullmatch(repository):
             message = f"{repository} is not a GitHub repository (owner/name)."
             problems.append((self.repo_box, message))
-        directory = PARAMS.api.editorial_guide_dir
+        directory = PARAMS.eg.dir
         if (
             directory
             and os.path.exists(directory)
@@ -153,13 +153,11 @@ class GuidePage(StepPage):
         self.connection.reset()
 
     def summary(self) -> str:
-        if not PARAMS.api.editorial_guide:
+        if not PARAMS.eg.enabled:
             return "No definitions"
-        tag = PARAMS.api.editorial_guide_tag or "matching the release"
-        compressed = (
-            ", compressed" if PARAMS.api.editorial_guide_compress else ""
-        )
-        repository = PARAMS.api.editorial_guide_repo
+        tag = PARAMS.eg.tag or "matching the release"
+        compressed = ", compressed" if PARAMS.eg.compress else ""
+        repository = PARAMS.eg.repo
         source = (
             ""
             if repository == DEFAULT_GUIDE_REPOSITORY

@@ -8,7 +8,7 @@ from unittest import mock
 import httpx2
 
 from bouzyges.core.bouzyges import Bouzyges
-from bouzyges.parameters import PARAMS, APIParameters
+from bouzyges.parameters import PARAMS, LLMParameters
 from bouzyges.prompt import OpenAIPromptFormat
 from bouzyges.prompter import OpenAIAzurePrompter
 from bouzyges.snomed import AVAILABLE_SCHEMAS, RF2API, HermesAPI, SnowstormAPI
@@ -41,10 +41,10 @@ def fake_backend(name: str) -> type:
 class ParamsCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         saved = (
-            PARAMS.api.snomed_api_schema,
-            PARAMS.api.snomed_url,
-            PARAMS.api.prompter,
-            PARAMS.api.cache_db,
+            PARAMS.snomed.api_schema,
+            PARAMS.snomed.url,
+            PARAMS.llm.prompter,
+            PARAMS.run.cache_db,
             PARAMS.read.file,
         )
         self.addCleanup(self.restore, saved)
@@ -52,10 +52,10 @@ class ParamsCase(unittest.IsolatedAsyncioTestCase):
     @staticmethod
     def restore(saved) -> None:
         (
-            PARAMS.api.snomed_api_schema,
-            PARAMS.api.snomed_url,
-            PARAMS.api.prompter,
-            PARAMS.api.cache_db,
+            PARAMS.snomed.api_schema,
+            PARAMS.snomed.url,
+            PARAMS.llm.prompter,
+            PARAMS.run.cache_db,
             PARAMS.read.file,
         ) = saved
 
@@ -74,8 +74,8 @@ class TestSchemaSelection(ParamsCase):
         fakes = {"snowstorm": fake_backend("S"), "hermes": fake_backend("H")}
         for fake in fakes.values():
             fake.inits = []
-        PARAMS.api.snomed_api_schema = schema
-        PARAMS.api.snomed_url = url
+        PARAMS.snomed.api_schema = schema
+        PARAMS.snomed.url = url
         prep, ready, client = {}, mock.Mock(), object()
         with mock.patch.dict(AVAILABLE_SCHEMAS, fakes):
             await Bouzyges.get_snomed(LOGGER, client, prep, ready)  # type: ignore[arg-type]
@@ -110,7 +110,7 @@ class TestSchemaSelection(ParamsCase):
             async def init(cls, url, http_client):
                 raise ConnectionError("down")
 
-        PARAMS.api.snomed_api_schema = "hermes"
+        PARAMS.snomed.api_schema = "hermes"
         prep, ready = {}, mock.Mock()
         with (
             mock.patch.dict(AVAILABLE_SCHEMAS, {"hermes": Broken}),
@@ -123,7 +123,7 @@ class TestSchemaSelection(ParamsCase):
 
 class TestPrompterSelection(ParamsCase):
     async def test_unknown_prompter_is_refused(self):
-        PARAMS.api.prompter = "carrier pigeon"  # type: ignore[assignment]
+        PARAMS.llm.prompter = "carrier pigeon"  # type: ignore[assignment]
         prep, ready = {}, mock.Mock()
         with self.assertRaises(ValueError):
             await Bouzyges.get_prompter(LOGGER, object(), prep, ready)  # type: ignore[arg-type]
@@ -134,7 +134,8 @@ class TestAzurePrompter(unittest.TestCase):
     def test_can_be_constructed(self):
         prompter = OpenAIAzurePrompter(
             prompt_format=OpenAIPromptFormat(),
-            api_parameters=APIParameters(cache_db=None),
+            llm_parameters=LLMParameters(),
+            cache_db=None,
             http_client=httpx2.AsyncClient(),
             repeat_prompts=1,
             api_key="key",

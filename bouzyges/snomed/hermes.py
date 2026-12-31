@@ -106,7 +106,7 @@ no branches. PPP is resolved by the base class walking parents client-side.
         self.__limit = asyncio.Semaphore(self.MAX_CONCURRENT_REQUESTS)
         # Use only routes of upstream Hermes, not of the fork
         self.upstream_only = (
-            PARAMS.api.hermes_upstream_only
+            PARAMS.snomed.hermes_upstream_only
             if upstream_only is None
             else upstream_only
         )

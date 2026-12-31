@@ -4,8 +4,8 @@ Questions about attributes can carry their definitions from the [SNOMED CT Edito
 
 Settings in the `api` section of the config file:
 
-- `editorial_guide` (default `true`)
-- `editorial_guide_repo`: `owner/name` of the repository. The editions of a fork are kept in a subdirectory of their own.
-- `editorial_guide_tag`
-- `editorial_guide_dir` (default `editorial_guide_cache/`): the text of the guide has no licence, so keep it out of version control.
-- `editorial_guide_compress` (default `false`): without it, the first sentence of a definition is used. Compressed definitions are kept in the prompt cache (`cache_db`); without one, this is done again every run.
+- `eg.enabled` (default `true`)
+- `eg.repo`: `owner/name` of the repository. The editions of a fork are kept in a subdirectory of their own.
+- `eg.tag`
+- `eg.dir` (default `editorial_guide_cache/`): the text of the guide has no licence, so keep it out of version control.
+- `eg.compress` (default `false`): without it, the first sentence of a definition is used. Compressed definitions are kept in the prompt cache (`run.cache_db`); without one, this is done again every run.

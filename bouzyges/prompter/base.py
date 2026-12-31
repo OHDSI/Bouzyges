@@ -6,7 +6,7 @@ from functools import wraps
 from typing import Any, TypeVar
 
 from bouzyges.history import current_history
-from bouzyges.parameters import APIParameters
+from bouzyges.parameters import LLMParameters
 from bouzyges.prompt import Prompt, PromptFormat
 from bouzyges.parameters.defaults import DEFAULT_REPEAT_PROMPTS
 from bouzyges.utils.constants import NULL_ANSWER
@@ -65,17 +65,18 @@ Interfaces prompts to the LLM agent and parses answers.
 
     def __init__(
         self,
-        api_parameters: APIParameters,
+        llm_parameters: LLMParameters,
         *args,
+        cache_db: str | None,
         prompt_format: PromptFormat,
         **kwargs,
     ):
         _ = args, kwargs
         self.prompt_format = prompt_format
         self.logger = LOGGER.getChild(self.__class__.__name__)
-        if api_parameters.cache_db is not None:
+        if cache_db is not None:
             try:
-                self.cache = PromptCache.use_db(api_parameters.cache_db)
+                self.cache = PromptCache.use_db(cache_db)
             except Exception as e:
                 self.logger.error(
                     "Could not connect (create) to the cache DB", exc_info=e

@@ -198,13 +198,13 @@ Initialize the SnomedAPI object for the configured schema.
 """
         logger.info("Initializing SNOMED server connection...")
         try:
-            snomed = await AVAILABLE_SCHEMAS[PARAMS.api.snomed_api_schema].init(
-                PARAMS.api.snomed_url, http_client
+            snomed = await AVAILABLE_SCHEMAS[PARAMS.snomed.api_schema].init(
+                PARAMS.snomed.url, http_client
             )
         except Exception as e:
             logger.error("Could not connect to SNOMED server", exc_info=e)
             raise
-        await snomed.load_entry_domains(PARAMS.api.entry_domain_sctid)
+        await snomed.load_entry_domains(PARAMS.snomed.entry_domain_sctid)
         prep_dict["snomed"] = snomed
         logger.info("SNOMED SERVER INITIALIZED")
         ready_callback()
@@ -218,7 +218,7 @@ Initialize the SnomedAPI object for the configured schema.
         """\
 Load the Editorial Guide for the release of the SNOMED server, if enabled.
 """
-        if not PARAMS.api.editorial_guide:
+        if not PARAMS.eg.enabled:
             logger.info("Editorial Guide definitions are turned off")
             return None
         logger.info("Loading SNOMED CT Editorial Guide...")
@@ -226,14 +226,14 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             guide = await EditorialGuide.load(
                 await snomed.get_release_date(),
                 http_client,
-                PARAMS.api.editorial_guide_dir or DEFAULT_GUIDE_CACHE_DIR,
-                PARAMS.api.editorial_guide_tag,
-                PARAMS.api.editorial_guide_repo,
+                PARAMS.eg.dir or DEFAULT_GUIDE_CACHE_DIR,
+                PARAMS.eg.tag,
+                PARAMS.eg.repo,
             )
         except Exception as e:
             logger.error(
                 "Could not load the Editorial Guide. It can be turned off "
-                'with the "editorial_guide" option.',
+                'with the "eg.enabled" option.',
                 exc_info=e,
             )
             raise
@@ -250,30 +250,32 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         logger.info("Initializing prompter...")
         repeat_prompts = (
             DEFAULT_REPEAT_PROMPTS
-            if PARAMS.api.repeat_prompts is None
-            else PARAMS.api.repeat_prompts
+            if PARAMS.llm.repeat_prompts is None
+            else PARAMS.llm.repeat_prompts
         )
         prompter: Prompter
-        match PARAMS.api.prompter:
+        match PARAMS.llm.prompter:
             case "openai":
                 prompter = OpenAIPrompter(
-                    prompt_format=OpenAIPromptFormat(PARAMS.prompts),
-                    api_parameters=PARAMS.api,
+                    prompt_format=OpenAIPromptFormat(PARAMS.llm.prompts),
+                    llm_parameters=PARAMS.llm,
+                    cache_db=PARAMS.run.cache_db,
                     http_client=http_client,
                     repeat_prompts=repeat_prompts,
-                    model=PARAMS.api.llm_model_id,
+                    model=PARAMS.llm.model_id,
                 )
 
             case "azure":
                 prompter = OpenAIAzurePrompter(
-                    prompt_format=OpenAIPromptFormat(PARAMS.prompts),
-                    api_parameters=PARAMS.api,
+                    prompt_format=OpenAIPromptFormat(PARAMS.llm.prompts),
+                    llm_parameters=PARAMS.llm,
+                    cache_db=PARAMS.run.cache_db,
                     http_client=http_client,
                     repeat_prompts=repeat_prompts,
                     api_key=PARAMS.env.AZURE_API_KEY,
-                    azure_endpoint=PARAMS.api.azure_endpoint
+                    azure_endpoint=PARAMS.llm.azure_endpoint
                     or PARAMS.env.AZURE_API_ENDPOINT,
-                    model=PARAMS.api.llm_model_id,
+                    model=PARAMS.llm.model_id,
                 )
 
             case _:
@@ -294,8 +296,8 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         if not api_key:
             raise BouzygesError("Can not use System One without S1_API_KEY")
         cache = None
-        if PARAMS.api.cache_db is not None:
-            cache = AnswerCache(PARAMS.api.cache_db)
+        if PARAMS.run.cache_db is not None:
+            cache = AnswerCache(PARAMS.run.cache_db)
         client = SystemOneClient(
             PARAMS.s1.endpoint
             or os.getenv("S1_ENDPOINT")
@@ -315,7 +317,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         cls, progress_callback, run_dir: str, resume: Resume | None = None
     ) -> Self:
         logger = LOGGER.getChild(cls.__name__)
-        if problems := prompt_problems(PARAMS.prompts):
+        if problems := prompt_problems(PARAMS.llm.prompts):
             raise BouzygesError(f"Invalid prompts. {' '.join(problems)}")
         progress_callback(0, 3)
 
@@ -340,7 +342,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         if resume:
             await resume.check_release(prep_dict["snomed"])
         guide = await cls.get_guide(logger, http_client, prep_dict["snomed"])
-        if guide and PARAMS.api.editorial_guide_compress:
+        if guide and PARAMS.eg.compress:
             prompter = prep_dict["prompter"]
             guide.compress_with(prompter.compress_note)
 
@@ -451,7 +453,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
 
         progress_callback(len(finished), len(self.portraits))
 
-        semaphore = asyncio.Semaphore(PARAMS.api.max_concurrent_workers)
+        semaphore = asyncio.Semaphore(PARAMS.run.max_concurrent_workers)
         writer = FileWriter(
             os.path.join(self.run_dir, PARAMS.write.file),
             write_parameters=PARAMS.write,

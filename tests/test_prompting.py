@@ -245,7 +245,8 @@ class ScriptedPrompter(Prompter):
 
     def __init__(self, script):
         super().__init__(
-            PARAMS.api.model_copy(update={"cache_db": None}),
+            PARAMS.llm.model_copy(),
+            cache_db=None,
             prompt_format=OpenAIPromptFormat(),
         )
         self.script = list(script)
@@ -365,12 +366,13 @@ class OpenAIPrompterConstruction(unittest.IsolatedAsyncioTestCase):
 
         from bouzyges.prompter.openai import OpenAIPrompter
 
-        api = PARAMS.api.model_copy(update={"cache_db": None})
+        api = PARAMS.llm.model_copy()
         with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test"}):
             async with httpx2.AsyncClient() as client:
                 prompter = OpenAIPrompter(
                     prompt_format=OpenAIPromptFormat(),
-                    api_parameters=api,
+                    llm_parameters=api,
+                    cache_db=None,
                     http_client=client,
                     model="test-model",
                 )
@@ -384,7 +386,7 @@ class OpenAIPrompterConstruction(unittest.IsolatedAsyncioTestCase):
 
         from bouzyges.prompter.openai import OpenAIPrompter
 
-        api = PARAMS.api.model_copy(
+        api = PARAMS.llm.model_copy(
             update={
                 "cache_db": None,
                 "openai_endpoint": "http://localhost:1234/v1",
@@ -394,7 +396,8 @@ class OpenAIPrompterConstruction(unittest.IsolatedAsyncioTestCase):
             async with httpx2.AsyncClient() as client:
                 prompter = OpenAIPrompter(
                     prompt_format=OpenAIPromptFormat(),
-                    api_parameters=api,
+                    llm_parameters=api,
+                    cache_db=None,
                     http_client=client,
                     model="test-model",
                 )
@@ -425,13 +428,14 @@ class OpenAIRetryPolicy(unittest.IsolatedAsyncioTestCase):
 
         from bouzyges.prompter.openai import OpenAIPrompter
 
-        api = PARAMS.api.model_copy(update={"cache_db": None})
+        api = PARAMS.llm.model_copy()
         with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test"}):
             client = httpx2.AsyncClient()
             self.addAsyncCleanup(client.aclose)
             prompter = OpenAIPrompter(
                 prompt_format=OpenAIPromptFormat(),
-                api_parameters=api,
+                llm_parameters=api,
+                cache_db=None,
                 http_client=client,
                 model="test-model",
             )
