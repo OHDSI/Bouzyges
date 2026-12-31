@@ -47,7 +47,7 @@ The unambiguous **Concept name**, ending in a tag for its hierarchy, such as "(p
 
 **Supertype**:
 A **Concept** that covers everything another concept or a **Predicate** means. A **Subtype** is the reverse, and subsumption is the relation between the two.
-_Avoid_: Parent (unless direct), ancestor, superclass
+_Avoid_: Parent (unless direct), superclass
 
 **Child**:
 A direct **Subtype** of a **Concept**; the concept is its parent.
@@ -107,12 +107,12 @@ A broad **Concept** that a **Predicate** can start from, by default Clinical fin
 _Avoid_: Starting concept, domain, supertype question
 
 **Anchor**:
-A **Concept** established as a **Supertype** of the **Predicate**, from which the search goes on to its **Children**. In the result, only the most specific anchors remain.
+The traversal's word for a **Concept** established as a **Supertype** of the **Predicate**, from which the search goes on to its **Children**.
 _Avoid_: Ancestor anchor, parent anchor
 
-**Proximal supertype**:
-An **Anchor** that remains in the result: no other one is more specific.
-_Avoid_: Proximal ancestor (the JSON and CSV output still say so), proximal parent, focus concept
+**Proximal ancestor**:
+The ontology's word for a most specific **Supertype** in the result: no other one found lies below it. It is what remains of the **Anchors** when the traversal ends.
+_Avoid_: Proximal supertype, proximal parent, focus concept, anchor (for the result)
 
 **Candidate**:
 A **Child** of an **Anchor** that is about to be judged as a **Supertype** of the **Predicate**.
@@ -121,19 +121,19 @@ A **Child** of an **Anchor** that is about to be judged as a **Supertype** of th
 An **Anchor** left out of the result because a more specific one covers it.
 
 **Pruned concept**:
-A **Candidate** dropped without a question, because it lies under a **Rejected concept**.
+A **Candidate** dropped without a question, because it lies under a **Rejected** one.
 
 **Accepted concept**:
 A **Concept** that a model or a **Rule** judged to be a **Supertype** of the **Predicate**.
 
-**Rejected concept**:
-A **Concept** that a model or a **Rule** judged not to be a **Supertype** of the **Predicate**. Say the whole phrase: **Rejected** alone is about results.
+**Rejected**:
+The traversal's judgement that a **Concept** is not a **Supertype** of the **Predicate**, made by a model or a **Rule**. A result that the user turns down is a **Failure (rejected)** instead.
 
 **Present attribute**:
 An **Attribute** that the **Predicate** is judged to state or necessarily imply. Its value is asked separately.
 
 **Expression**:
-The result for a **Predicate** written in SNOMED CT Compositional Grammar: its **Proximal supertypes** and attribute-value pairs, read as "a subtype of all of this".
+The result for a **Predicate** written in SNOMED CT Compositional Grammar: its **Proximal ancestors** and attribute-value pairs, read as "a subtype of all of this".
 _Avoid_: SCG (which names the grammar and an **Output format**), post-coordination
 
 ### Questions and deciders
@@ -205,12 +205,12 @@ _Avoid_: Special words, words
 Asking the **LLM** the same **Question** repeatedly until one answer has been given often enough. **System One** is asked once.
 _Avoid_: Repeat prompts, prompt repetition. One asking within a vote is not an **Attempt**.
 
-**Answer cache**:
-The stored model answers that are reused when the same question is put again, in any **Run**. It holds answers of both the **LLM** and **System One**.
-_Avoid_: Prompt cache, cache
+**Prompt cache**:
+The stored model answers that are reused when the same **Prompt** is put again, in any **Run**. It holds answers of both the **LLM** and **System One**, which takes prompts too.
+_Avoid_: Answer cache, cache
 
 **Replayed answer**:
-An answer that a **Resume** takes from the **Run history** of the same run instead of asking. It is not an answer from the **Answer cache**.
+An answer that a **Resume** takes from the **Run history** of the same run instead of asking. It is not an answer from the **Prompt cache**.
 
 ### Runs and outcomes
 
@@ -235,18 +235,19 @@ The **Outcome** of a **Predicate** that has no **Result**, with the reason. Fail
 An **Attempt**, or a **Run**, ended before finishing, by the user or because the run could not go on. It is not an **Outcome**: a predicate never finished is just stopped, while a stopped **Retry** leaves the predicate **Failed** with the reason that led to the retry.
 _Avoid_: Cancelled, aborted (these say why it stopped)
 
-**Unfinished predicate**:
+**Pending predicate**:
 A **Predicate** with no **Outcome**.
-_Avoid_: Pending
+_Avoid_: Unfinished
 
 **Result**:
-What a **Done** predicate ends with: its **Proximal supertypes**, attribute-value pairs and **Expression**.
+What a **Done** predicate ends with: its **Proximal ancestors**, attribute-value pairs and **Expression**.
 
-**Rejected**:
-A **Failed** outcome that the user imposed on a **Result**. It is unrelated to a **Rejected concept**, and to a service turning down a request or an API key.
+**Failure (rejected)**:
+A **Failed** outcome that the user imposed on a **Result** after seeing it. It is unrelated to **Rejected**, and to a service turning down a request or an API key.
+_Avoid_: Rejected (which is the traversal's judgement)
 
 **Retry**:
-A new **Attempt** at a **Failed** or **Rejected** predicate.
+A new **Attempt** at a **Failed** predicate, including a **Failure (rejected)**.
 _Avoid_: Re-run. The automatic repeating of a request after a short outage is a request retry, not this.
 
 **Resume**:
@@ -261,10 +262,10 @@ The record, in order of happening, of what was asked, decided and finished in a 
 _Avoid_: History file, records, log (the log is a separate diagnostic text)
 
 **Statistics**:
-Figures on a finished **Run**: requests and tokens, who decided, and **Disagreements**. They are not an account of costs.
+Figures on a finished **Run**: requests and tokens, who decided, and **Disagreements**. Decisions of every **Predicate** count, from one **Attempt** each: the one that gave its **Outcome**, else the latest. Requests and tokens count all attempts. They are not an account of costs.
 
 **Output format**:
-The layout of **Results**: JSON, SCG (a table of **Expressions**), CRS (OMOP Concept Relationship Stage, "Is a" rows from code to **Proximal supertype**), or none during the run ("Decide later", `history_only`).
+The layout of **Results**: JSON, SCG (a table of **Expressions**), CRS (OMOP Concept Relationship Stage, "Is a" rows from code to **Proximal ancestor**), or none during the run ("Decide later", `history_only`).
 
 **Export**:
 Producing output from the **Run history** after a **Run**, in any **Output format**.
@@ -284,7 +285,7 @@ What the **Run screen** says about the run as a whole, such as ready, under way,
 The **Run status** of a run under way, shown as "Status: Bouzy (stage)". The spelling is intentional, a play on the program's name: do not "fix" it to "Busy".
 
 **Predicate status**:
-Where a **Predicate** stands in the window: waiting, running, done, failed or stopped, and "unfinished" for a waiting or running one in a run that is not under way.
+Where a **Predicate** stands in the window: waiting, running, done, failed or stopped, and pending for a waiting or running one in a run that is not under way, which the window labels "unfinished".
 _Avoid_: State
 
 **Step**:
