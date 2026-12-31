@@ -157,6 +157,87 @@ text of the guide has no licence, so keep it out of version control
 """
 
 
+class _CustomText(ConfigModel):
+    """Settings that are only written out where they were changed."""
+
+    @pydantic.model_serializer(mode="wrap")
+    def only_what_is_set(self, handler):
+        return {
+            key: value
+            for key, value in handler(self).items()
+            if value is not None and value != {}
+        }
+
+
+class S1ChoicePrompt(_CustomText):
+    """\
+The text of a System One choice; the options are added by Bouzyges. Null is the
+default.
+"""
+
+    instructions: str | None = None
+    """What is asked"""
+
+
+class S1NoulPrompt(S1ChoicePrompt):
+    """The text of a System One yes-or-no question. Null is the default."""
+
+    when_true: str | None = None
+    """What a "yes" means"""
+    when_false: str | None = None
+    """What a "no" means"""
+
+
+_EG_BACKGROUND = """\
+Appended to the instructions when the Editorial Guide defines the attribute,
+with {eg_attribute_context}
+"""
+
+
+class S1AttributeChoicePrompt(S1ChoicePrompt):
+    """A System One choice about an attribute. Null is the default."""
+
+    eg_background: str | None = pydantic.Field(None, description=_EG_BACKGROUND)
+
+
+class S1AttributeNoulPrompt(S1NoulPrompt):
+    """\
+A System One yes-or-no question about an attribute. Null is the default.
+"""
+
+    eg_background: str | None = pydantic.Field(None, description=_EG_BACKGROUND)
+
+
+class S1PromptParameters(_CustomText):
+    """\
+Texts of the System One questions that replace the default ones. Null is the
+default.
+"""
+
+    supertype: S1ChoicePrompt | None = None
+    """Choice of a supertype, with {term}"""
+    attr_presence: S1AttributeNoulPrompt | None = None
+    """Presence of an attribute, with {term} and {attribute}"""
+    subsumption: S1NoulPrompt | None = None
+    """Whether the term is a subtype of a concept, with {term} and {supertype}"""
+    attr_value: S1AttributeChoicePrompt | None = None
+    """Choice of an attribute value, with {term} and {attribute}"""
+    attr_value_narrow: S1AttributeChoicePrompt | None = None
+    """\
+Choice of a narrower value than the one found, with {term}, {attribute} and
+{current}
+"""
+    any_value_fits: S1AttributeNoulPrompt | None = None
+    """\
+Whether any value fits at all, with {term}, {attribute} and {options}
+"""
+    any_value_fits_narrow: S1AttributeNoulPrompt | None = None
+    """\
+Whether any narrower value is justified, with {term}, {attribute}, {current} and
+{options}
+"""
+
+
 class SystemOneParameters(ConfigModel):
     """\
 A System One decision model that answers the questions first, to spend less on
@@ -197,24 +278,16 @@ starting concept of a term, where it is offered all
         DEFAULT_S1_CHOICE_MIN_PROBABILITY, ge=0, le=1
     )
     """A choice whose leading option is less probable goes to the LLM too"""
+    prompts: S1PromptParameters = pydantic.Field(
+        default_factory=S1PromptParameters
+    )
+    """Custom prompts, only those that differ from the default ones"""
 
     @pydantic.model_validator(mode="after")
     def thresholds_in_order(self):
         if self.noul_reject > self.noul_accept:
             raise ValueError("noul_reject must not exceed noul_accept")
         return self
-
-
-class _CustomText(ConfigModel):
-    """Settings that are only written out where they were changed."""
-
-    @pydantic.model_serializer(mode="wrap")
-    def only_what_is_set(self, handler):
-        return {
-            key: value
-            for key, value in handler(self).items()
-            if value is not None and value != {}
-        }
 
 
 class WordParameters(_CustomText):
@@ -253,12 +326,12 @@ Choice of a supertype, with {term}, {term_context}, {options} and
     attr_presence: list[Any] | None = None
     """\
 Presence of an attribute, with {term}, {attribute}, {term_context},
-{attribute_context}, {yes} and {no}
+{eg_attribute_context}, {yes} and {no}
 """
     attr_value: list[Any] | None = None
     """\
 Choice of an attribute value, with {term}, {attribute}, {term_context},
-{attribute_context}, {options} and {escape_instruction}
+{eg_attribute_context}, {options} and {escape_instruction}
 """
     subsumption: list[Any] | None = None
     """\

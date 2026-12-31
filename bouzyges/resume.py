@@ -17,7 +17,7 @@ from bouzyges.history import (
     read_history,
 )
 from bouzyges.parameters import PARAMS, RunParameters
-from bouzyges.prompt.validation import prompt_problems
+from bouzyges.prompt.validation import run_prompt_problems
 from bouzyges.snomed import SnomedAPI
 from bouzyges.utils.exceptions import BouzygesError
 
@@ -95,7 +95,7 @@ def load_resume(run_dir: str, allow_finished: bool = False) -> Resume:
 
     try:
         params = RunParameters(**header["config"])
-        if problems := prompt_problems(params.llm.prompts):
+        if problems := run_prompt_problems(params):
             raise ValueError(" ".join(problems))
     except (KeyError, TypeError, ValueError) as e:
         raise ResumeError(

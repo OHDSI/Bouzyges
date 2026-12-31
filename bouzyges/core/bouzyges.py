@@ -43,7 +43,7 @@ import openai
 from bouzyges.prompt import (
     OpenAIPromptFormat,
 )
-from bouzyges.prompt.validation import prompt_problems
+from bouzyges.prompt.validation import run_prompt_problems
 from bouzyges.parameters.defaults import (
     DEFAULT_GUIDE_CACHE_DIR,
     DEFAULT_REPEAT_PROMPTS,
@@ -317,7 +317,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         cls, progress_callback, run_dir: str, resume: Resume | None = None
     ) -> Self:
         logger = LOGGER.getChild(cls.__name__)
-        if problems := prompt_problems(PARAMS.llm.prompts):
+        if problems := run_prompt_problems(PARAMS):
             raise BouzygesError(f"Invalid prompts. {' '.join(problems)}")
         progress_callback(0, 3)
 

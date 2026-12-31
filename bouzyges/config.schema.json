@@ -323,7 +323,7 @@
             }
           ],
           "default": null,
-          "description": "Presence of an attribute, with {term}, {attribute}, {term_context},\n{attribute_context}, {yes} and {no}",
+          "description": "Presence of an attribute, with {term}, {attribute}, {term_context},\n{eg_attribute_context}, {yes} and {no}",
           "title": "Attr Presence"
         },
         "attr_value": {
@@ -337,7 +337,7 @@
             }
           ],
           "default": null,
-          "description": "Choice of an attribute value, with {term}, {attribute}, {term_context},\n{attribute_context}, {options} and {escape_instruction}",
+          "description": "Choice of an attribute value, with {term}, {attribute}, {term_context},\n{eg_attribute_context}, {options} and {escape_instruction}",
           "title": "Attr Value"
         },
         "subsumption": {
@@ -382,6 +382,260 @@
         }
       },
       "title": "PromptParameters",
+      "type": "object"
+    },
+    "S1AttributeChoicePrompt": {
+      "additionalProperties": false,
+      "description": "A System One choice about an attribute. Null is the default.",
+      "properties": {
+        "instructions": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is asked",
+          "title": "Instructions"
+        },
+        "eg_background": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Appended to the instructions when the Editorial Guide defines the attribute,\nwith {eg_attribute_context}\n",
+          "title": "Eg Background"
+        }
+      },
+      "title": "S1AttributeChoicePrompt",
+      "type": "object"
+    },
+    "S1AttributeNoulPrompt": {
+      "additionalProperties": false,
+      "description": "A System One yes-or-no question about an attribute. Null is the default.",
+      "properties": {
+        "instructions": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is asked",
+          "title": "Instructions"
+        },
+        "when_true": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a \"yes\" means",
+          "title": "When True"
+        },
+        "when_false": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a \"no\" means",
+          "title": "When False"
+        },
+        "eg_background": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Appended to the instructions when the Editorial Guide defines the attribute,\nwith {eg_attribute_context}\n",
+          "title": "Eg Background"
+        }
+      },
+      "title": "S1AttributeNoulPrompt",
+      "type": "object"
+    },
+    "S1ChoicePrompt": {
+      "additionalProperties": false,
+      "description": "The text of a System One choice; the options are added by Bouzyges. Null is the\ndefault.",
+      "properties": {
+        "instructions": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is asked",
+          "title": "Instructions"
+        }
+      },
+      "title": "S1ChoicePrompt",
+      "type": "object"
+    },
+    "S1NoulPrompt": {
+      "additionalProperties": false,
+      "description": "The text of a System One yes-or-no question. Null is the default.",
+      "properties": {
+        "instructions": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is asked",
+          "title": "Instructions"
+        },
+        "when_true": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a \"yes\" means",
+          "title": "When True"
+        },
+        "when_false": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a \"no\" means",
+          "title": "When False"
+        }
+      },
+      "title": "S1NoulPrompt",
+      "type": "object"
+    },
+    "S1PromptParameters": {
+      "additionalProperties": false,
+      "description": "Texts of the System One questions that replace the default ones. Null is the\ndefault.",
+      "properties": {
+        "supertype": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/S1ChoicePrompt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Choice of a supertype, with {term}"
+        },
+        "attr_presence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/S1AttributeNoulPrompt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Presence of an attribute, with {term} and {attribute}"
+        },
+        "subsumption": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/S1NoulPrompt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the term is a subtype of a concept, with {term} and {supertype}"
+        },
+        "attr_value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/S1AttributeChoicePrompt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Choice of an attribute value, with {term} and {attribute}"
+        },
+        "attr_value_narrow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/S1AttributeChoicePrompt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Choice of a narrower value than the one found, with {term}, {attribute} and\n{current}"
+        },
+        "any_value_fits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/S1AttributeNoulPrompt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether any value fits at all, with {term}, {attribute} and {options}"
+        },
+        "any_value_fits_narrow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/S1AttributeNoulPrompt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether any narrower value is justified, with {term}, {attribute}, {current} and\n{options}"
+        }
+      },
+      "title": "S1PromptParameters",
       "type": "object"
     },
     "SnomedParameters": {
@@ -492,6 +746,10 @@
           "minimum": 0,
           "title": "Choice Min Probability",
           "type": "number"
+        },
+        "prompts": {
+          "$ref": "#/$defs/S1PromptParameters",
+          "description": "Custom prompts, only those that differ from the default ones"
         }
       },
       "title": "SystemOneParameters",

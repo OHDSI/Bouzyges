@@ -7,9 +7,14 @@ from PyQt6 import QtGui, QtWidgets
 
 from bouzyges.parameters import PARAMS
 from bouzyges.parameters.defaults import DEFAULT_REPEAT_PROMPTS
-from bouzyges.prompt.validation import prompt_problems
+from bouzyges.prompt.validation import prompt_problems, s1_prompt_problems
 
-from ..prompt_editor import Mode, PromptEditor
+from ..prompt_editor import (
+    LLMPromptDialog,
+    Mode,
+    PromptDialog,
+    S1PromptDialog,
+)
 from ..widgets import PathEdit, set_icon
 from .base import Problem, StepPage
 
@@ -94,23 +99,25 @@ class AdvancedPage(StepPage):
             "Also records the messages and raw answers. Takes much more space.",
         )
 
-        buttons = QtWidgets.QWidget()
-        row = QtWidgets.QHBoxLayout(buttons)
-        row.setContentsMargins(0, 0, 0, 0)
-        self.blocks_button = QtWidgets.QPushButton("Edit as blocks")
-        self.json_button = QtWidgets.QPushButton("Edit as JSON")
-        set_icon(self.blocks_button, QtGui.QIcon.ThemeIcon.DocumentProperties)
-        set_icon(self.json_button, QtGui.QIcon.ThemeIcon.DocumentProperties)
-        row.addWidget(self.blocks_button)
-        row.addWidget(self.json_button)
-        row.addStretch()
-        self.blocks_button.clicked.connect(lambda: self.edit_prompts("blocks"))
-        self.json_button.clicked.connect(lambda: self.edit_prompts("json"))
-        self.prompts_box = self.add_field(
-            "Prompts",
-            buttons,
+        (
+            self.llm_prompts_box,
+            self.blocks_button,
+            self.json_button,
+        ) = self._add_prompts(
+            "LLM prompts",
+            LLMPromptDialog,
             "What the OpenAI and Azure models are asked, and the words their "
             "answers are recognised by. Kept by File > Save configuration.",
+        )
+        (
+            self.s1_prompts_box,
+            self.s1_blocks_button,
+            self.s1_json_button,
+        ) = self._add_prompts(
+            "System One prompts",
+            S1PromptDialog,
+            "What System One is asked, if it is used. Kept by File > Save "
+            "configuration.",
         )
 
         self.load()
@@ -124,8 +131,30 @@ class AdvancedPage(StepPage):
         self.on(self.history_rules.toggled, self.history_rules_changed)
         self.on(self.history_llm.toggled, self.history_llm_changed)
 
-    def edit_prompts(self, mode: Mode) -> None:
-        if PromptEditor(self, mode).exec():
+    def _add_prompts(
+        self, label: str, dialog: type[PromptDialog], note: str
+    ) -> tuple[QtWidgets.QWidget, QtWidgets.QPushButton, ...]:
+        """A field with the two buttons that open the editor of prompts."""
+        row_widget = QtWidgets.QWidget()
+        row = QtWidgets.QHBoxLayout(row_widget)
+        row.setContentsMargins(0, 0, 0, 0)
+        buttons = []
+        for text, mode in (
+            ("Edit as blocks", "blocks"),
+            ("Edit as JSON", "json"),
+        ):
+            button = QtWidgets.QPushButton(text)
+            set_icon(button, QtGui.QIcon.ThemeIcon.DocumentProperties)
+            button.clicked.connect(
+                lambda _, mode=mode: self.edit_prompts(dialog, mode)
+            )
+            row.addWidget(button)
+            buttons.append(button)
+        row.addStretch()
+        return (self.add_field(label, row_widget, note), *buttons)
+
+    def edit_prompts(self, dialog: type[PromptDialog], mode: Mode) -> None:
+        if dialog(self, mode).exec():
             self.logger.info("Prompts changed")
             self.changed.emit()
 
@@ -187,7 +216,11 @@ class AdvancedPage(StepPage):
 
     def check(self) -> list[Problem]:
         prompts = [
-            (self.prompts_box, p) for p in prompt_problems(PARAMS.llm.prompts)
+            (self.llm_prompts_box, p)
+            for p in prompt_problems(PARAMS.llm.prompts)
+        ] + [
+            (self.s1_prompts_box, p)
+            for p in s1_prompt_problems(PARAMS.s1.prompts)
         ]
         return self._check_cache() + prompts
 
@@ -208,6 +241,9 @@ class AdvancedPage(StepPage):
     def summary(self) -> str:
         cache = PARAMS.run.cache_db or "no cache"
         log = ", log file" if PARAMS.log.log_to_file else ""
-        prompts = ", custom prompts" if PARAMS.llm.prompts.model_dump() else ""
+        custom = (
+            PARAMS.llm.prompts.model_dump() or PARAMS.s1.prompts.model_dump()
+        )
+        prompts = ", custom prompts" if custom else ""
         workers = PARAMS.run.max_concurrent_workers
         return f"{workers} workers, {cache}{log}{prompts}"

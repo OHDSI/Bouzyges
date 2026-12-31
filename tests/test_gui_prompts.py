@@ -13,14 +13,18 @@ if QtWidgets is not None:
     from PyQt6 import QtGui
 
     from bouzyges.gui import prompt_editor
-    from bouzyges.gui.prompt_editor import PromptEditor, irc_html
+    from bouzyges.gui.prompt_editor import (
+        LLMPromptDialog,
+        S1PromptDialog,
+        irc_html,
+    )
 
 PARTS = [{"role": "user", "content": [{"type": "text", "text": "{section}"}]}]
 
 
 class PromptEditorTest(WindowTest):
     def editor(self, mode):
-        editor = PromptEditor(None, mode)
+        editor = LLMPromptDialog(None, mode)
         self.addCleanup(editor.deleteLater)
         return editor
 
@@ -167,10 +171,10 @@ class PromptEditorTest(WindowTest):
     def test_examples(self):
         editor = self.editor("blocks")
         editor.words_tab.fields["aye"].setText("YES")
-        said = editor.templates["attr_presence"].example()
-        self.assertIn("[YES]", said[-1]["content"])
+        said = editor.templates["attr_presence"].example_html()
+        self.assertIn("[YES]", said)
         for tab in (*editor.templates.values(), editor.words_tab):
-            text = irc_html(tab.example())
+            text = tab.example_html()
             self.assertIn("&lt;system&gt;", text)
             self.assertNotIn("{", text)
         shown = []
@@ -211,13 +215,66 @@ class PromptEditorTest(WindowTest):
         window = self.open_window()
         opened = []
         with mock.patch.object(
-            PromptEditor,
+            QtWidgets.QDialog,
             "exec",
             lambda editor: opened.append(editor.windowTitle()),
         ):
             window.advanced.blocks_button.click()
             window.advanced.json_button.click()
-        self.assertEqual(opened, ["Prompts as blocks", "Prompts as JSON"])
+            window.advanced.s1_blocks_button.click()
+            window.advanced.s1_json_button.click()
+        self.assertEqual(
+            opened,
+            [
+                "LLM prompts as blocks",
+                "LLM prompts as JSON",
+                "System One prompts as blocks",
+                "System One prompts as JSON",
+            ],
+        )
+
+
+class S1PromptDialogTest(WindowTest):
+    def dialog(self, mode):
+        dialog = S1PromptDialog(None, mode)
+        self.addCleanup(dialog.deleteLater)
+        return dialog
+
+    def test_untouched_prompts_stay_default(self):
+        for mode in ("blocks", "json"):
+            with self.subTest(mode=mode):
+                dialog = self.dialog(mode)
+                self.assertEqual(dialog.tabs.count(), 7)
+                self.assertTrue(dialog.save_button.isEnabled())
+                dialog.accept()
+                self.assertEqual(PARAMS.s1.prompts.model_dump(), {})
+
+    def test_only_changed_fields_are_saved_and_shown_again(self):
+        dialog = self.dialog("blocks")
+        editors = dialog.templates["attr_presence"].editors
+        editors["when_true"].setPlainText("Present.")
+        dialog.accept()
+        self.assertEqual(
+            PARAMS.s1.prompts.model_dump(),
+            {"attr_presence": {"when_true": "Present."}},
+        )
+        shown = self.dialog("json").templates["attr_presence"].fields()
+        self.assertEqual(shown["when_true"], "Present.")
+
+    def test_mistakes_block_saving(self):
+        dialog = self.dialog("blocks")
+        editor = dialog.templates["supertype"].editors["instructions"]
+        editor.setPlainText("Which one for {attribute}?")
+        self.assertFalse(dialog.save_button.isEnabled())
+        self.assertIn("{term}", dialog.templates["supertype"].error.text())
+
+    def test_example_is_the_request(self):
+        dialog = self.dialog("blocks")
+        for name, tab in dialog.templates.items():
+            with self.subTest(name=name):
+                text = tab.example_html()
+                self.assertIn("information_about_the_term", text)
+                self.assertNotIn("{term}", text)
 
 
 if __name__ == "__main__":

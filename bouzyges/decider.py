@@ -185,6 +185,7 @@ fit in, and asks the LLM only those that it is not sure about.
         self.s1 = s1
         self.llm = llm
         self.parameters = parameters
+        self.prompts = s1_prompts.S1PromptFormat(parameters.prompts)
 
     async def decide(
         self,
@@ -267,29 +268,30 @@ System One can not be asked are added to `unfit`.
         if batch:
             yield batch, requests
 
-    @staticmethod
-    def _requests(name: str, term: str, question: Question) -> dict[str, dict]:
+    def _requests(
+        self, name: str, term: str, question: Question
+    ) -> dict[str, dict]:
         """The System One questions that one question takes."""
         subject, note = str(question.subject), question.note
         options = set(question.options)
         match question.kind:
             case "supertype":
-                return {name: s1_prompts.supertype(term, options)}
+                return {name: self.prompts.supertype(term, options)}
             case "attribute":
                 return {
-                    name: s1_prompts.attribute_presence(term, subject, note)
+                    name: self.prompts.attribute_presence(term, subject, note)
                 }
             case "value":
                 return {
-                    name: s1_prompts.attribute_value(
+                    name: self.prompts.attribute_value(
                         term, subject, options, note, question.current
                     ),
-                    f"{name}_fits": s1_prompts.any_value_fits(
+                    f"{name}_fits": self.prompts.any_value_fits(
                         term, subject, options, note, question.current
                     ),
                 }
             case "subsumption":
-                return {name: s1_prompts.subsumption(term, subject)}
+                return {name: self.prompts.subsumption(term, subject)}
             case _:
                 raise ValueError(f"Unknown kind of question: {question.kind}")
 
@@ -343,4 +345,8 @@ to ask the LLM if it is not.
         await self.s1.check_connection()
 
     def describe(self) -> dict:
-        return {"endpoint": self.s1.endpoint, "model": self.s1.model}
+        return {
+            "endpoint": self.s1.endpoint,
+            "model": self.s1.model,
+            "prompts": self.prompts.templates,
+        }

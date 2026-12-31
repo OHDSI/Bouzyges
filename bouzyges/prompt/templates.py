@@ -59,7 +59,7 @@ _TERM_CONTEXT = _optional(
     "Following information is provided about the term: {term_context}"
 )
 _ATTRIBUTE_CONTEXT = _optional(
-    PromptFormat.ATTRIBUTE_BACKGROUND + "{attribute_context}"
+    PromptFormat.ATTRIBUTE_BACKGROUND + "{eg_attribute_context}"
 )
 _OPTIONS = _user("Options, in no particular order:\n{options}")
 

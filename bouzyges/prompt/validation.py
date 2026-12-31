@@ -1,7 +1,8 @@
 """\
 Whether custom prompts can be used: the messages are what the openai library
 declares, and each template has the placeholders of the default one, no more and
-no less.
+no less. System One prompts have the fields and the placeholders of the default
+ones.
 """
 
 from collections.abc import Iterable, Mapping
@@ -10,8 +11,18 @@ from typing import Any, get_args, get_type_hints
 import pydantic
 from openai.types.chat import ChatCompletionMessageParam
 
-from bouzyges.parameters import PromptParameters, WordParameters
+from bouzyges.parameters import (
+    PromptParameters,
+    RunParameters,
+    S1PromptParameters,
+    WordParameters,
+)
 from bouzyges.prompt.base import Words
+from bouzyges.prompt.systemone import (
+    DEFAULT_S1_PROMPTS,
+    EG_BACKGROUND,
+    S1PromptFormat,
+)
 from bouzyges.prompt.templates import (
     DEFAULT_TEMPLATES,
     ONLY_IF_FILLED,
@@ -27,6 +38,15 @@ LABELS = {
     "note_compression": "Note compression",
 }
 WORDS_LABEL = "Special words"
+S1_LABELS = {
+    "supertype": "Supertype",
+    "attr_presence": "Attribute presence",
+    "subsumption": "Subsumption",
+    "attr_value": "Attribute value",
+    "attr_value_narrow": "Narrower value",
+    "any_value_fits": "Any value fits",
+    "any_value_fits_narrow": "Any narrower value fits",
+}
 
 # The message types of the library, by the role that each declares
 _MESSAGE_TYPES = {
@@ -154,3 +174,46 @@ def prompt_problems(custom: PromptParameters) -> list[str]:
         f"{WORDS_LABEL}: {problem}"
         for problem in check_words(words_from(custom.words))
     ]
+
+
+def check_s1_prompt(name: str, fields: Any) -> list[str]:
+    """Why the fields of one System One question can not be used."""
+    default = DEFAULT_S1_PROMPTS[name]
+    if not isinstance(fields, dict) or fields.keys() != default.keys():
+        return [f"The fields have to be {', '.join(default)}."]
+    if empty := [
+        key
+        for key, text in fields.items()
+        if not isinstance(text, str) or not text.strip()
+    ]:
+        return [f"{key} needs a text." for key in empty]
+
+    def texts(of: dict) -> list[str]:
+        return [text for key, text in of.items() if key != EG_BACKGROUND]
+
+    # Placeholders may move between the fields of one question
+    problems = _check_placeholders(texts(fields), placeholders(texts(default)))
+    if EG_BACKGROUND in default:
+        problems += [
+            f"{EG_BACKGROUND}: {problem}"
+            for problem in _check_placeholders(
+                fields[EG_BACKGROUND], placeholders(default[EG_BACKGROUND])
+            )
+        ]
+    return problems
+
+
+def s1_prompt_problems(custom: S1PromptParameters) -> list[str]:
+    """Why the custom System One prompts can not be used, each naming where."""
+    return [
+        f"System One {S1_LABELS[name]} prompt: {problem}"
+        for name, fields in S1PromptFormat(custom).templates.items()
+        for problem in check_s1_prompt(name, fields)
+    ]
+
+
+def run_prompt_problems(params: RunParameters) -> list[str]:
+    """All that keeps the prompts of a run from being used."""
+    return prompt_problems(params.llm.prompts) + s1_prompt_problems(
+        params.s1.prompts
+    )

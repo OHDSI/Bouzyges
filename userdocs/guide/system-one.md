@@ -19,7 +19,7 @@ Before a run, and on "Test connection", Bouzyges checks that the server lists th
 
 ## What goes to the language model
 
-All four kinds of question go to System One first: the starting concept, the presence of an attribute, the value of an attribute and whether the term is a subtype of a concept. It gets the same context of the term and [Editorial Guide](editorial-guide.md) definitions, but not your [custom prompts](prompts.md). Questions that do not depend on each other are sent in one request, split into several where one would exceed the 64,000 tokens that a request may hold. Compressing the Editorial Guide is left to the language model.
+All four kinds of question go to System One first: the starting concept, the presence of an attribute, the value of an attribute and whether the term is a subtype of a concept. It gets the same context of the term and [Editorial Guide](editorial-guide.md) definitions, and has [prompts of its own](prompts.md#system-one-prompts), apart from those of the language model. Questions that do not depend on each other are sent in one request, split into several where one would exceed the 64,000 tokens that a request may hold. Compressing the Editorial Guide is left to the language model.
 
 - A yes-or-no question is settled if the probability of "yes" is at most `noul_reject` (0.2) or at least `noul_accept` (0.8). Anything between goes to the language model.
 - A choice is settled if no other option is within `choice_band` (0.2) of the leading one, and the leader has at least `choice_min_probability` (0.6). Otherwise the language model is offered only the options within the band, without their probabilities, and may refuse them all. For the starting concept it is offered all of them, and can not refuse.

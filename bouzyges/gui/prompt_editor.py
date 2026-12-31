@@ -1,17 +1,29 @@
 """\
-The dialog that edits the custom prompts, as cells or as JSON, and shows what
-they look like when sent.
+The dialogs that edit the custom prompts of the LLM and of System One, as
+blocks or as JSON, and show what they look like when sent.
 """
 
 import html
 import json
+from abc import ABCMeta, abstractmethod
 from typing import Any, Literal
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from bouzyges.parameters import PARAMS, PromptParameters, WordParameters
+from bouzyges.parameters import (
+    PARAMS,
+    PromptParameters,
+    S1PromptParameters,
+    WordParameters,
+)
 from bouzyges.prompt import OpenAIPromptFormat, Prompt
 from bouzyges.prompt.base import Words
+from bouzyges.prompt.systemone import (
+    DEFAULT_S1_PROMPTS,
+    EG_BACKGROUND,
+    S1PromptFormat,
+    state,
+)
 from bouzyges.prompt.templates import (
     DEFAULT_TEMPLATES,
     ONLY_IF_FILLED,
@@ -20,8 +32,10 @@ from bouzyges.prompt.templates import (
 from bouzyges.prompt.validation import (
     LABELS,
     ROLES,
+    S1_LABELS,
     WORDS_LABEL,
     check_message,
+    check_s1_prompt,
     check_template,
     check_words,
     words_from,
@@ -66,6 +80,17 @@ _TERM = "laparoscopic appendectomy"
 _TERM_CONTEXT = "Removal of the appendix through small incisions."
 _ATTRIBUTE = "Procedure site - Direct"
 _ATTRIBUTE_CONTEXT = "The body structure that the procedure acts on."
+_OPTIONS = ["Appendix structure", "Cecum structure"]
+_CURRENT = "Intestinal structure"
+
+S1_FIELD_LABELS = {
+    "instructions": "What is asked (instructions)",
+    "when_true": 'What a "yes" means (when_true)',
+    "when_false": 'What a "no" means (when_false)',
+    EG_BACKGROUND: (
+        "Added when the Editorial Guide defines the attribute (eg_background)"
+    ),
+}
 
 
 class PlaceholderHighlighter(QtGui.QSyntaxHighlighter):
@@ -114,7 +139,7 @@ def example_prompt(name: str, fmt: OpenAIPromptFormat) -> Prompt:
             return fmt.form_attr_value(
                 _TERM,
                 _ATTRIBUTE,
-                ["Appendix structure", "Cecum structure"],
+                _OPTIONS,
                 _TERM_CONTEXT,
                 _ATTRIBUTE_CONTEXT,
             )
@@ -173,7 +198,7 @@ further lines stay indented beside that name.
 
 
 class ExampleDialog(QtWidgets.QDialog):
-    def __init__(self, parent: QtWidgets.QWidget, messages: list) -> None:
+    def __init__(self, parent: QtWidgets.QWidget, content: str) -> None:
         super().__init__(parent)
         self.setWindowTitle("Example")
         self.view = QtWidgets.QTextBrowser()
@@ -182,7 +207,7 @@ class ExampleDialog(QtWidgets.QDialog):
                 QtGui.QFontDatabase.SystemFont.FixedFont
             )
         )
-        self.view.setHtml(irc_html(messages))
+        self.view.setHtml(content)
         buttons = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Close
         )
@@ -193,8 +218,44 @@ class ExampleDialog(QtWidgets.QDialog):
         self.resize(720, 520)
 
 
+def s1_example(name: str, fmt: S1PromptFormat) -> dict:
+    """The request that asks the question of the given kind."""
+    match name:
+        case "supertype":
+            question = fmt.supertype(
+                _TERM, ["Appendectomy", "Laparoscopic procedure"]
+            )
+        case "attr_presence":
+            question = fmt.attribute_presence(
+                _TERM, _ATTRIBUTE, _ATTRIBUTE_CONTEXT
+            )
+        case "subsumption":
+            question = fmt.subsumption(_TERM, "Excision of appendix")
+        case _:
+            form = (
+                fmt.any_value_fits
+                if name.startswith("any_value_fits")
+                else fmt.attribute_value
+            )
+            question = form(
+                _TERM,
+                _ATTRIBUTE,
+                _OPTIONS,
+                _ATTRIBUTE_CONTEXT,
+                _CURRENT if name.endswith("_narrow") else None,
+            )
+    return {
+        "state": state(_TERM, _TERM_CONTEXT),
+        "questions": {name: question},
+    }
+
+
+class _QtABCMeta(ABCMeta, type(QtWidgets.QWidget)):
+    """Lets a Qt widget be an abstract base class."""
+
+
 ## Tabs
-class Tab(QtWidgets.QWidget):
+class Tab(QtWidgets.QWidget, metaclass=_QtABCMeta):
     """One tab of the editor: its fields, their problems and two buttons."""
 
     changed = QtCore.pyqtSignal()
@@ -223,8 +284,9 @@ class Tab(QtWidgets.QWidget):
         layout.addWidget(self.error)
         layout.addLayout(buttons)
 
+    @abstractmethod
     def problems(self) -> list[str]:
-        raise NotImplementedError
+        """Why what was edited can not be saved."""
 
     def check(self) -> bool:
         """Say what is wrong. Return whether nothing is."""
@@ -247,14 +309,16 @@ class Tab(QtWidgets.QWidget):
             self.reset()
             self.changed.emit()
 
+    @abstractmethod
     def reset(self) -> None:
-        raise NotImplementedError
+        """Put the default back."""
 
-    def example(self) -> list:
-        raise NotImplementedError
+    @abstractmethod
+    def example_html(self) -> str:
+        """What is sent about a sample term, as rich text."""
 
     def show_example(self) -> None:
-        ExampleDialog(self, self.example()).exec()
+        ExampleDialog(self, self.example_html()).exec()
 
 
 class TemplateTab(Tab):
@@ -270,12 +334,13 @@ class TemplateTab(Tab):
         self.words_tab = words_tab
         self.show_template(template)
 
+    @abstractmethod
     def show_template(self, template: Any) -> None:
-        raise NotImplementedError
+        """Fill the fields in."""
 
+    @abstractmethod
     def template(self) -> Any:
         """What was edited, or ValueError if it can not be read."""
-        raise NotImplementedError
 
     def problems(self) -> list[str]:
         try:
@@ -287,14 +352,14 @@ class TemplateTab(Tab):
     def reset(self) -> None:
         self.show_template(list(DEFAULT_TEMPLATES[self.name]))
 
-    def example(self) -> list:
+    def example_html(self) -> str:
         # With the words as they are being edited, if they can be used
         words = self.words_tab.words()
         custom = PromptParameters(**{self.name: self.template()})
         if not check_words(words):
             custom.words = self.words_tab.parameters()
         fmt = OpenAIPromptFormat(custom)
-        return list(example_prompt(self.name, fmt).prompt_message)
+        return irc_html(example_prompt(self.name, fmt).prompt_message)
 
 
 class JsonTab(TemplateTab):
@@ -532,41 +597,111 @@ class WordsTab(Tab):
     def reset(self) -> None:
         self.show_words(Words())
 
-    def example(self) -> list:
+    def example_html(self) -> str:
         fmt = OpenAIPromptFormat(PromptParameters(words=self.parameters()))
         # A choice and a yes-or-no question show every word
-        return [
-            message
-            for name in ("supertype", "attr_presence")
-            for message in example_prompt(name, fmt).prompt_message
-        ]
+        return irc_html(
+            [
+                message
+                for name in ("supertype", "attr_presence")
+                for message in example_prompt(name, fmt).prompt_message
+            ]
+        )
 
 
-class PromptEditor(QtWidgets.QDialog):
+class S1Tab(Tab):
+    """The texts of one System One question."""
+
+    reset_question = TemplateTab.reset_question
+
+    def __init__(self, name: str, fields: dict[str, str]) -> None:
+        super().__init__()
+        self.name = name
+        self.show_fields(fields)
+
+    @abstractmethod
+    def show_fields(self, fields: dict[str, str]) -> None:
+        """Fill the editors in."""
+
+    @abstractmethod
+    def fields(self) -> Any:
+        """What was edited, or ValueError if it can not be read."""
+
+    def problems(self) -> list[str]:
+        try:
+            fields = self.fields()
+        except ValueError as e:
+            return [f"Not valid JSON: {e}"]
+        return check_s1_prompt(self.name, fields)
+
+    def reset(self) -> None:
+        self.show_fields(DEFAULT_S1_PROMPTS[self.name])
+
+    def example_html(self) -> str:
+        custom = S1PromptParameters(**{self.name: self.fields()})
+        request = s1_example(self.name, S1PromptFormat(custom))
+        text = json.dumps(request, indent=2, ensure_ascii=False)
+        return f'<pre style="white-space: pre-wrap;">{html.escape(text)}</pre>'
+
+
+class S1BlocksTab(S1Tab):
+    def __init__(self, *args) -> None:
+        self.editors: dict[str, QtWidgets.QPlainTextEdit] = {}
+        super().__init__(*args)
+        self.body.addStretch()
+
+    def show_fields(self, fields: dict[str, str]) -> None:
+        for name, text in fields.items():
+            if name in self.editors:
+                self.editors[name].setPlainText(text)
+                continue
+            editor = self.editors[name] = _editor(text)
+            editor.textChanged.connect(self.changed)
+            self.body.addWidget(QtWidgets.QLabel(S1_FIELD_LABELS[name]))
+            self.body.addWidget(editor)
+
+    def fields(self) -> Any:
+        return {
+            name: editor.toPlainText() for name, editor in self.editors.items()
+        }
+
+
+class S1JsonTab(S1Tab):
+    def __init__(self, *args) -> None:
+        self.editor = None
+        super().__init__(*args)
+
+    def show_fields(self, fields: dict[str, str]) -> None:
+        text = json.dumps(fields, indent=2, ensure_ascii=False)
+        if self.editor is None:
+            self.editor = _editor(text)
+            self.editor.textChanged.connect(self.changed)
+            self.body.addWidget(self.editor)
+        else:
+            self.editor.setPlainText(text)
+
+    def fields(self) -> Any:
+        return json.loads(self.editor.toPlainText())
+
+
+## Dialogs
+class PromptDialog(QtWidgets.QDialog, metaclass=_QtABCMeta):
     """\
-Edits a copy of PARAMS.llm.prompts, which Save puts back. Save is disabled while
-anything is wrong.
+A tab for each prompt. It edits a copy of the settings, which Save puts back.
+Save is disabled while anything is wrong.
 """
+
+    subject: str
 
     def __init__(self, parent: QtWidgets.QWidget | None, mode: Mode) -> None:
         super().__init__(parent)
-        as_json = mode == "json"
-        self.setWindowTitle(f"Prompts as {'JSON' if as_json else 'blocks'}")
-        custom = PARAMS.llm.prompts
-        self.words_tab = WordsTab(custom.words)
-        tab_type = JsonTab if as_json else BlocksTab
-        self.templates: dict[str, TemplateTab] = {}
-        for name in DEFAULT_TEMPLATES:
-            template = getattr(custom, name)
-            if template is None:
-                template = list(DEFAULT_TEMPLATES[name])
-            self.templates[name] = tab_type(name, template, self.words_tab)
+        shown = "JSON" if mode == "json" else "blocks"
+        self.setWindowTitle(f"{self.subject} as {shown}")
 
         self.tabs = QtWidgets.QTabWidget()
-        self.titles = [*LABELS.values(), WORDS_LABEL]
-        for page, title in zip(
-            [*self.templates.values(), self.words_tab], self.titles
-        ):
+        self.titles = []
+        for title, page in self.pages(mode):
+            self.titles.append(title)
             self.tabs.addTab(page, title)
             page.changed.connect(self.validate)
 
@@ -586,6 +721,14 @@ anything is wrong.
         self.resize(760, 640)
         self.validate()
 
+    @abstractmethod
+    def pages(self, mode: Mode) -> list[tuple[str, Tab]]:
+        """The title and the tab of each prompt."""
+
+    @abstractmethod
+    def save(self) -> None:
+        """Put what was edited into PARAMS."""
+
     def validate(self) -> None:
         valid = True
         for index, title in enumerate(self.titles):
@@ -593,6 +736,29 @@ anything is wrong.
             self.tabs.setTabText(index, title if good else f"{title} (!)")
             valid &= good
         self.save_button.setEnabled(valid)
+
+    def accept(self) -> None:
+        self.save()
+        super().accept()
+
+
+class LLMPromptDialog(PromptDialog):
+    subject = "LLM prompts"
+
+    def pages(self, mode: Mode) -> list[tuple[str, Tab]]:
+        custom = PARAMS.llm.prompts
+        self.words_tab = WordsTab(custom.words)
+        tab_type = JsonTab if mode == "json" else BlocksTab
+        self.templates: dict[str, TemplateTab] = {}
+        for name in DEFAULT_TEMPLATES:
+            template = getattr(custom, name)
+            if template is None:
+                template = list(DEFAULT_TEMPLATES[name])
+            self.templates[name] = tab_type(name, template, self.words_tab)
+        return [
+            *((LABELS[name], tab) for name, tab in self.templates.items()),
+            (WORDS_LABEL, self.words_tab),
+        ]
 
     def parameters(self) -> PromptParameters:
         """What was edited, without what is as by default."""
@@ -603,6 +769,34 @@ anything is wrong.
         }
         return PromptParameters(**changed, words=self.words_tab.parameters())
 
-    def accept(self) -> None:
+    def save(self) -> None:
         PARAMS.llm.prompts = self.parameters()
-        super().accept()
+
+
+class S1PromptDialog(PromptDialog):
+    subject = "System One prompts"
+
+    def pages(self, mode: Mode) -> list[tuple[str, Tab]]:
+        tab_type = S1JsonTab if mode == "json" else S1BlocksTab
+        current = S1PromptFormat(PARAMS.s1.prompts).templates
+        self.templates: dict[str, S1Tab] = {
+            name: tab_type(name, fields) for name, fields in current.items()
+        }
+        return [(S1_LABELS[name], tab) for name, tab in self.templates.items()]
+
+    def parameters(self) -> S1PromptParameters:
+        """What was edited, without what is as by default."""
+        changed = {}
+        for name, tab in self.templates.items():
+            default = DEFAULT_S1_PROMPTS[name]
+            fields = {
+                key: text
+                for key, text in tab.fields().items()
+                if text != default[key]
+            }
+            if fields:
+                changed[name] = fields
+        return S1PromptParameters(**changed)
+
+    def save(self) -> None:
+        PARAMS.s1.prompts = self.parameters()

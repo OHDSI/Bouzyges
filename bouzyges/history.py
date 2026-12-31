@@ -36,7 +36,7 @@ HISTORY_FILE = "history.jsonl"
 # Version of what a run records and another one takes over: the events, their
 # fields and the default prompts, recorded as `format`. A history of another
 # version is not resumed
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def concept_ref(sctid: SCTID, term: str) -> dict:

@@ -1,0 +1,56 @@
+"""Custom System One prompts: what is allowed, stored and sent."""
+
+import unittest
+
+import pydantic
+
+from bouzyges.parameters import RunParameters, S1PromptParameters
+from bouzyges.prompt.systemone import S1PromptFormat
+from bouzyges.prompt.validation import s1_prompt_problems
+
+
+class S1Prompts(unittest.TestCase):
+    def test_custom_texts_are_filled_in(self):
+        custom = S1PromptParameters(
+            attr_presence={
+                "when_true": "{attribute} is there.",
+                "eg_background": "Guide: {eg_attribute_context}",
+            }
+        )
+        fmt = S1PromptFormat(custom)
+        question = fmt.attribute_presence("t", "Colour", "A {term} note.")
+        # What is filled in is not filled in again
+        self.assertTrue(
+            question["instructions"].endswith(" Guide: A {term} note.")
+        )
+        self.assertEqual(question["criteria"]["true"], "Colour is there.")
+        bare = fmt.attribute_presence("t", "Colour", None)
+        self.assertNotIn("Guide:", bare["instructions"])
+
+    def test_only_changes_are_written(self):
+        params = RunParameters.model_validate(
+            {"s1": {"prompts": {"supertype": {"instructions": "{term}?"}}}}
+        )
+        self.assertEqual(
+            params.model_dump()["s1"]["prompts"],
+            {"supertype": {"instructions": "{term}?"}},
+        )
+
+    def test_a_question_has_only_its_own_fields(self):
+        with self.assertRaises(pydantic.ValidationError):
+            S1PromptParameters(supertype={"eg_background": "x"})
+
+    def test_problems(self):
+        self.assertEqual(s1_prompt_problems(S1PromptParameters()), [])
+        for fields, message in (
+            ({"instructions": "{term}"}, "Missing {attribute}"),
+            ({"instructions": " "}, "instructions needs a text"),
+            ({"eg_background": "none"}, "Missing {eg_attribute_context}"),
+        ):
+            with self.subTest(message=message):
+                custom = S1PromptParameters(attr_value=fields)
+                self.assertIn(message, s1_prompt_problems(custom)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

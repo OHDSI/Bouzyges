@@ -407,7 +407,7 @@ class TestCascade(unittest.IsolatedAsyncioTestCase):
     async def test_long_batches_are_split(self):
         server, llm = Server(nouls={"Does any": 0.99}), Llm()
         questions = [Question(VALUE, f"site {i}", ["a", "b"]) for i in range(5)]
-        alone = CascadeDecider._requests("0", "term", questions[0])
+        alone = cascade_of(server, llm)._requests("0", "term", questions[0])
         pair = sum(estimate_tokens({k: v}) for k, v in alone.items())
         # Room for two questions with their companions, not for three
         limit = (estimate_tokens({"term": "term"}) + 2.5 * pair) / TOKEN_MARGIN

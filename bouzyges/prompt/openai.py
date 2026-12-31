@@ -131,7 +131,7 @@ templates and words replace the default ones of the instance.
                 "term": term,
                 "attribute": attribute,
                 "term_context": term_context or "",
-                "attribute_context": attribute_context or "",
+                "eg_attribute_context": attribute_context or "",
             },
             frozenset((self.words.yes, self.words.no)),
         )
@@ -153,7 +153,7 @@ templates and words replace the default ones of the instance.
                 "term": term,
                 "attribute": attribute,
                 "term_context": term_context or "",
-                "attribute_context": attribute_context or "",
+                "eg_attribute_context": attribute_context or "",
                 "options": self._list_options(
                     options, allow_escape, options_context
                 ),
