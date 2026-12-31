@@ -207,7 +207,8 @@ on that screen, to review or resume it.
 
         self.log_action = QtGui.QAction("Show run log", self)
         self.log_action.setCheckable(True)
-        self.log_action.setChecked(True)
+        self.log_action.setChecked(False)
+        self.log_panel.setVisible(False)
         self.log_action.setShortcut(QtGui.QKeySequence("Ctrl+L"))
         self.log_action.toggled.connect(self.log_panel.setVisible)
         self.log_action.setIcon(

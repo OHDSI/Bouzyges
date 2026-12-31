@@ -43,16 +43,16 @@ class NavigationTest(WindowTest):
         self.window.back_button.click()
         self.assertEqual(self.window.stack.currentIndex(), 0)
 
-    def test_log_is_shown_on_every_step_until_turned_off(self):
+    def test_log_is_hidden_on_every_step_until_turned_on(self):
         panel = self.window.log_panel
         for index in range(len(self.window.steps)):
             self.window.go_to(index)
-            self.assertTrue(panel.isVisibleTo(self.window))
+            self.assertFalse(panel.isVisibleTo(self.window))
         self.window.log_action.trigger()
         self.window.go_to(0)
-        self.assertFalse(panel.isVisibleTo(self.window))
-        self.window.log_action.trigger()
         self.assertTrue(panel.isVisibleTo(self.window))
+        self.window.log_action.trigger()
+        self.assertFalse(panel.isVisibleTo(self.window))
 
     def test_any_step_can_be_opened_while_others_are_invalid(self):
         self.window.outline.setCurrentRow(8)

@@ -48,7 +48,7 @@ Parameters to control logging.
 
     log_to_file: bool = True
     """Also write the log of each run to a file in its directory"""
-    logging_level: Literal[10, 20, 30, 40] = 10
+    logging_level: Literal[10, 20, 30, 40] = 30
     """10 for DEBUG, 20 for INFO, 30 for WARNING, 40 for ERROR"""
 
     def update(self, level):

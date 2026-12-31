@@ -249,6 +249,8 @@ class HeadlessRunTest(CliTestCase):
             },
             "eg": {"enabled": False},
             "run": {"cache_db": None},
+            # To see the progress, which is below the default level
+            "log": {"logging_level": 20},
             "read": {"file": "terms.tsv"},
             "write": {"file": "out.json"},
         }

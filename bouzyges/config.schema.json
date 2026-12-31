@@ -230,7 +230,7 @@
           "type": "boolean"
         },
         "logging_level": {
-          "default": 10,
+          "default": 30,
           "description": "10 for DEBUG, 20 for INFO, 30 for WARNING, 40 for ERROR",
           "enum": [
             10,

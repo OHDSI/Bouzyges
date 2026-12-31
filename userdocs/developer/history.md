@@ -10,4 +10,4 @@ Every run records `history.jsonl` in its directory, one JSON object to a line, a
 - `done`, `failed` or `stopped`: how a term ended, with its result, the error, or the `reason` (`cancelled` or `aborted`);
 - `llm_response` and `llm_vote`, only with `history.llm_detail: true`: the messages of a question with each raw answer to them and whether it came from the cache, then the answer that won and the votes.
 
-`history.rules: false` leaves out the decisions of rules.
+`history.enabled: false` turns it off, and `history.rules: false` leaves out the decisions of rules.

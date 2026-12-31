@@ -6,4 +6,6 @@ On the run screen, the colors tell whether the language model, [System One](syst
 
 "Stop" keeps the results written so far.
 
+The run log is hidden until you press "Show run log" or Ctrl+L.
+
 A saved configuration also serves [headless runs](../developer/headless.md).
