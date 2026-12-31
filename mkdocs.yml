@@ -60,4 +60,3 @@ nav:
       - Headless runs: developer/headless.md
       - Configuration reference: developer/configuration.md
       - Run history format: developer/history.md
-      - Adding a prompter: developer/prompters.md

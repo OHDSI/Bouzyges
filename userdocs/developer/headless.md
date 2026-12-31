@@ -37,7 +37,9 @@ uv run bouzyges --print-config > run.yaml      # a config with every default
 
 ## Exit codes
 
-`--headless` needs `--config` or `--resume`. It logs its progress, imports no Qt, and exits with:
+A headless run leaves the same [run directory](../guide/input-output.md#run-directory) as a run in the window, with its output, log and [run history](history.md). So you can [resume](../guide/resume.md) it, review its [results](../guide/gui.md#results) or retry its failed terms in the same way. At the default `log.logging_level`, only warnings and errors are logged.
+
+`--headless` needs `--config` or `--resume`. It imports no Qt, and exits with:
 
 - `0` if the run succeeded;
 - `1` if preparing or running the job failed, including a run that finished with failed terms;

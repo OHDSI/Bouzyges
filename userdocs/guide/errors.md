@@ -9,7 +9,8 @@ Bouzyges checks the SNOMED CT source, the language model and, if used, [System O
 Short outages and throttling are handled by retrying, so you do not need to do anything. A term that still gets no result is listed as failed, and the run goes on with the rest:
 
 - with `JSON` output, in the `failed` list of the output file;
-- with other formats, in a second file next to the output, with `.failed` in its name.
+- with `SCG` and `CRS`, in a second file next to the output, with `.failed` in its name;
+- with `history_only`, only in the [run history](../developer/history.md), which the [result screen](gui.md#results) shows.
 
 To try the failed terms again, [resume the run](resume.md).
 
