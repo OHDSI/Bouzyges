@@ -350,6 +350,17 @@ class HeadlessRunTest(CliTestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Could not complete the run", self.logs()[0].read_text())
 
+    def test_repeated_code_fails_before_any_request(self):
+        self.write(
+            "terms.tsv",
+            "code\tterm\tvocab\n1\tSore bellows\tx\n1\tBroken wing\tx\n",
+        )
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("vocab 'x' code '1'", result.stderr)
+        # Not even the model list was asked for
+        self.assertEqual(FakeLLM.keys, [])
+
     def assert_fails_fast(self, message: str) -> None:
         start = time.monotonic()
         result = self.headless(OPENAI_API_KEY="key")

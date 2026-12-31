@@ -298,6 +298,12 @@ class TestRefusals(RunCase):
                 self.assertIn(f"schema version {SCHEMA_VERSION}.", message)
                 self.assertIn("Start a new run", message)
 
+    async def test_input_with_repeated_codes(self):
+        await self.run_job(bad=("bad",))
+        source = Path(PARAMS.read.file)
+        source.write_text(source.read_text() + "v\t1\tother\n")
+        self.assert_refused("vocab 'v' code '1'")
+
     async def test_missing_input(self):
         await self.run_job(bad=("bad",))
         Path(PARAMS.read.file).unlink()

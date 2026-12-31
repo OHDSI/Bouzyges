@@ -9,7 +9,7 @@ The input is a CSV file with at least these columns:
 | Column | Content |
 | --- | --- |
 | `vocab` | Vocabulary or code system of the source term |
-| `code` | Unique code of the source term |
+| `code` | Code of the source term, unique in its vocabulary |
 | `term` | The term to analyze |
 
 Values of any other column are given to the model as context for the term.
@@ -22,7 +22,7 @@ Values of any other column are given to the model as context for the term.
 
 The separator is a tab by default. The separator and the quote character are settings of [`read`](../developer/configuration.md#read).
 
-Each distinct row, by `vocab`, `code`, `term` and the other columns, is processed on its own, even if rows share a term. Exact duplicates are processed once, with a warning.
+The pair of `vocab` and `code` identifies a row, so each pair has to be unique. Rows that share it but differ in `term` or any other column are an input error: the run does not start, and the error names the codes. The window shows it on the input step. Exact duplicate rows are not an error: they are processed once, with a warning. The same code in two vocabularies is fine, and so are rows that share a term.
 
 ## Run directory
 
@@ -55,5 +55,3 @@ Columns: `term`, one for each attribute, `scg`, `ancestors_json` and `ancestors_
 ### Concept Relationship Stage (`CRS`)
 
 Columns: `concept_code_1`, `vocabulary_id_1`, `concept_code_2`, `vocabulary_id_2`, `relationship_id`, `valid_start_date`, `valid_end_date` and `invalid_reason`.
-
-Duplicate codes are not handled.

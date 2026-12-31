@@ -1,9 +1,12 @@
+import io
 import unittest
 
 import pandas as pd
 from frozendict import frozendict
 
 from bouzyges.file_io import FileReader
+from bouzyges.parameters import IOParameters
+from bouzyges.utils.exceptions import InputError
 
 
 class TestFileReader(unittest.TestCase):
@@ -35,3 +38,56 @@ class TestFileReader(unittest.TestCase):
         self.assertEqual(
             portrait.metadata, frozendict(vocab="ICD-42", code="123456")
         )
+
+
+class TestUniqueCodes(unittest.TestCase):
+    def parse(self, *rows: str, header="vocab,code,term,note,other"):
+        reader = FileReader(IOParameters(file="terms.csv"))
+        text = "\n".join([header, *rows])
+        reader.content = pd.read_csv(io.StringIO(text), dtype=str)
+        return reader.parse()
+
+    def assert_refused(self, *rows: str) -> str:
+        with self.assertRaises(InputError) as refusal:
+            self.parse(*rows)
+        return str(refusal.exception)
+
+    def test_rows_differing_in_any_column_are_refused(self):
+        for second in (
+            "A,1,Cough,x,",
+            "A,1,Gout,y,",
+            "A,1,Gout,x,y",
+            # The same value, as context of another column
+            "A,1,Gout,,x",
+        ):
+            with self.subTest(second=second):
+                message = self.assert_refused("A,1,Gout,x,", second)
+                self.assertIn("vocab 'A' code '1'", message)
+                self.assertIn("terms.csv", message)
+
+    def test_each_offending_code_is_named_once(self):
+        message = self.assert_refused(
+            "A,1,a,,",
+            "A,1,b,,",
+            "A,1,c,,",
+            "A,2,d,,",
+            "B,3,e,,",
+            "B,3,f,,",
+        )
+        self.assertEqual(message.count("code '1'"), 1)
+        self.assertIn("vocab 'B' code '3'", message)
+        self.assertNotIn("code '2'", message)
+
+    def test_long_list_of_codes_is_cut(self):
+        rows = [f"A,{i},{term},," for i in range(12) for term in "ab"]
+        self.assertIn("and 2 more", self.assert_refused(*rows))
+
+    def test_rows_without_a_code_share_it(self):
+        self.assertIn("code ''", self.assert_refused("A,,a,,", "A,,b,,"))
+
+    def test_exact_duplicates_and_other_vocabularies_are_accepted(self):
+        portraits = self.parse(
+            "A,1,Gout,x,", "A,1,Gout,x,", "B,1,Gout,x,", "A,2,Gout,x,"
+        )
+        self.assertEqual(len(portraits), 4)
+        self.assertEqual(len({p.job_id for p in portraits}), 3)

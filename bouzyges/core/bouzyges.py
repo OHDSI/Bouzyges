@@ -336,7 +336,9 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         timeout = httpx2.Timeout(60.0)
         http_client = httpx2.AsyncClient(limits=limits, timeout=timeout)
         futures = []
-        for task in (cls.get_snomed, cls.get_prompter, cls.read_file):
+        # A bad input fails the run before any server or model is asked
+        await cls.read_file(logger, http_client, prep_dict, report_completion)
+        for task in (cls.get_snomed, cls.get_prompter):
             futures.append(
                 task(logger, http_client, prep_dict, report_completion)
             )

@@ -10,12 +10,13 @@ from PyQt6 import QtGui, QtWidgets
 from bouzyges.file_io import FileReader
 from bouzyges.parameters import PARAMS
 from bouzyges.utils.constants import CSV_SEPARATORS
+from bouzyges.utils.exceptions import InputError
 
 from ..widgets import CsvOptionsWidget, PathEdit, hint
 from .base import Problem, StepPage
 
 REQUIRED_COLUMNS = ("vocab", "code", "term")
-# The window never reads more of the file than the lower of these
+# The preview never reads more of the file than the lower of these
 PREVIEW_ROWS = 50
 PREVIEW_BYTES = 64 * 1024
 # Wider columns are cut short, so that the others stay in sight
@@ -85,6 +86,8 @@ class InputPage(StepPage):
         self.file_box.layout().addWidget(self.contents)
         # What was found in the file, by what it depends on
         self._inspected: tuple[tuple, Preview | str] | None = None
+        # What is wrong with the rows of the whole file, likewise
+        self._verified: tuple[tuple, str | None] | None = None
 
         self.csv_options = CsvOptionsWidget(lambda: PARAMS.read, "Read")
         self.csv_options.changed.connect(self.changed)
@@ -141,6 +144,8 @@ class InputPage(StepPage):
         if missing := self._missing(found):
             # Said by the warning over the preview
             return [(None, self._missing_message(missing))]
+        if problem := self._verify():
+            return [(self.file_box, problem)]
         return []
 
     @staticmethod
@@ -205,14 +210,7 @@ class InputPage(StepPage):
     def _inspect(self) -> Preview | str:
         """The first rows of the file, or why it can not be read."""
         read = PARAMS.read
-        stat = os.stat(read.file)
-        key = (
-            os.path.abspath(read.file),
-            stat.st_mtime_ns,
-            stat.st_size,
-            read.sep,
-            read.quotechar,
-        )
+        key = self._file_key()
         if self._inspected is None or self._inspected[0] != key:
             try:
                 found = read_preview(
@@ -222,6 +220,35 @@ class InputPage(StepPage):
                 found = f"{read.file} can not be read: {e}"
             self._inspected = key, found
         return self._inspected[1]
+
+    def _verify(self) -> str | None:
+        """Why the rows of the file can not be run, read the way the run does."""
+        key = self._file_key()
+        if self._verified is None or self._verified[0] != key:
+            reader = FileReader(PARAMS.read)
+            try:
+                reader.read()
+                reader.verify()
+                found = None
+            except InputError as e:
+                found = str(e)
+            except Exception as e:  # pandas raises many kinds
+                found = f"{PARAMS.read.file} can not be read: {e}"
+            self._verified = key, found
+        return self._verified[1]
+
+    @staticmethod
+    def _file_key() -> tuple:
+        """What reading the input file depends on."""
+        read = PARAMS.read
+        stat = os.stat(read.file)
+        return (
+            os.path.abspath(read.file),
+            stat.st_mtime_ns,
+            stat.st_size,
+            read.sep,
+            read.quotechar,
+        )
 
     def summary(self) -> str:
         path = os.path.abspath(PARAMS.read.file)

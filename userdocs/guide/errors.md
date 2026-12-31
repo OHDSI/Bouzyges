@@ -2,7 +2,7 @@
 
 ## The run does not start
 
-Bouzyges checks the SNOMED CT source, the language model and, if used, [System One](system-one.md) before processing any term. If a check fails, the message says why. Usual causes are a wrong endpoint, a missing or rejected API key, or a model name the provider does not offer. With Azure, the deployment name can not always be checked. A wrong one then stops the run at the first question.
+Bouzyges checks the SNOMED CT source, the language model and, if used, [System One](system-one.md) before processing any term. The input file is checked first: see [its requirements](input-output.md#input). If a check fails, the message says why. Usual causes are a wrong endpoint, a missing or rejected API key, or a model name the provider does not offer. With Azure, the deployment name can not always be checked. A wrong one then stops the run at the first question.
 
 ## Some terms fail
 

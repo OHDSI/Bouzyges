@@ -64,6 +64,22 @@ class PreviewTest(WindowTest):
         self.assertEqual(page.problems(), [])
         self.assertEqual(page.table.rowCount(), PREVIEW_BYTES // len(row))
 
+    def test_repeated_code_beyond_the_preview_is_a_problem(self):
+        rows = "".join(f"v\t{i}\tasthma\n" for i in range(PREVIEW_ROWS + 5))
+        self.input.write_text(
+            f"vocab\tcode\tterm\n{rows}v\t0\tgout\n", encoding="utf-8"
+        )
+        self.window.refresh()
+        page = self.window.inputs
+        [problem] = page.problems()
+        self.assertIn("vocab 'v' code '0'", problem)
+        self.assertTrue(page.preview_box.isVisibleTo(page))
+        self.assertFalse(self.window.review.run_button.isEnabled())
+
+        self.input.write_text(f"vocab\tcode\tterm\n{rows}", encoding="utf-8")
+        self.window.refresh()
+        self.assertEqual(page.problems(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

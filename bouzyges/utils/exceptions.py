@@ -35,6 +35,10 @@ class SnomedRequestError(SnomedAPIError):
         )
 
 
+class InputError(BouzygesError):
+    """Raised when the content of the input file is not acceptable."""
+
+
 class OutputError(BouzygesError):
     """Raised when the results can not be written: the run can not go on."""
 
