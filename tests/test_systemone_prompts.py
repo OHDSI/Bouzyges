@@ -5,8 +5,13 @@ import unittest
 import pydantic
 
 from bouzyges.parameters import RunParameters, S1PromptParameters
-from bouzyges.prompt.systemone import S1PromptFormat
+from bouzyges.prompt.systemone import (
+    DEFAULT_S1_PROMPTS,
+    S1PromptFormat,
+    example,
+)
 from bouzyges.prompt.validation import s1_prompt_problems
+from bouzyges.systemone import format_problems
 
 
 class S1Prompts(unittest.TestCase):
@@ -26,6 +31,29 @@ class S1Prompts(unittest.TestCase):
         self.assertEqual(question["criteria"]["true"], "Colour is there.")
         bare = fmt.attribute_presence("t", "Colour", None)
         self.assertNotIn("Guide:", bare["instructions"])
+
+    def test_default_requests_are_in_the_format(self):
+        fmt = S1PromptFormat()
+        for name in DEFAULT_S1_PROMPTS:
+            for filled in (True, False):
+                with self.subTest(name=name, filled=filled):
+                    asked = example(name, fmt, filled)
+                    self.assertEqual(format_problems(asked), [])
+
+    def test_what_is_not_in_the_format(self):
+        noul = {"type": "noul", "instructions": "x"}
+        self.assertEqual(
+            format_problems({"state": "t", "questions": {"q": noul}}), []
+        )
+        for questions in (
+            {"q": noul | {"extra": 1}},
+            {"q": {"type": "choice", "instructions": "x"}},
+            {"q": noul | {"type": "rank"}},
+            {"q": {"instructions": "x"}},
+        ):
+            with self.subTest(questions=questions):
+                asked = {"state": "t", "questions": questions}
+                self.assertTrue(format_problems(asked))
 
     def test_state(self):
         default = S1PromptFormat()

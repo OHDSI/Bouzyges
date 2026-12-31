@@ -7,9 +7,13 @@ and the options of a choice can not.
 from collections.abc import Collection, Mapping
 from typing import Any
 
+from typesafe_sdk import ChoiceModel, NoulModel
+
 from bouzyges.parameters import S1PromptParameters
 from bouzyges.prompt.base import PromptFormat
 from bouzyges.prompt.templates import PLACEHOLDER
+from bouzyges.systemone import Asked, Question
+from bouzyges.utils.types import SCTDescription
 
 # Sent only when the Editorial Guide defines the attribute
 EG_BACKGROUND = "eg_background"
@@ -45,7 +49,7 @@ DEFAULT_S1_PROMPTS: dict[str, dict[str, str]] = {
     },
     "subsumption": {
         "instructions": (
-            f"{PromptFormat.subsumption_question('{term}', '{supertype}')} "
+            f"{PromptFormat.subsumption_question('{term}', SCTDescription('{supertype}'))} "
             f"{NO_ASSUMPTIONS}"
         ),
         "when_true": "The term is a subtype of the concept.",
@@ -155,7 +159,7 @@ class S1PromptFormat:
 
     def _noul(
         self, name: str, values: Mapping[str, str], note: str | None = None
-    ) -> dict:
+    ) -> NoulModel:
         template = self.templates[name]
         return {
             "type": "noul",
@@ -172,7 +176,7 @@ class S1PromptFormat:
         values: Mapping[str, str],
         options: Collection[str],
         note: str | None = None,
-    ) -> dict:
+    ) -> ChoiceModel:
         return {
             "type": "choice",
             "instructions": self._instructions(name, values, note),
@@ -181,15 +185,15 @@ class S1PromptFormat:
 
     def attribute_presence(
         self, term: str, attribute: str, note: str | None
-    ) -> dict:
+    ) -> NoulModel:
         values = {"term": term, "attribute": attribute}
         return self._noul("attr_presence", values, note)
 
-    def subsumption(self, term: str, supertype: str) -> dict:
+    def subsumption(self, term: str, supertype: str) -> NoulModel:
         values = {"term": term, "supertype": supertype}
         return self._noul("subsumption", values)
 
-    def supertype(self, term: str, options: Collection[str]) -> dict:
+    def supertype(self, term: str, options: Collection[str]) -> ChoiceModel:
         return self._choice("supertype", {"term": term}, options)
 
     def attribute_value(
@@ -199,7 +203,7 @@ class S1PromptFormat:
         options: Collection[str],
         note: str | None,
         current: str | None = None,
-    ) -> dict:
+    ) -> ChoiceModel:
         values = {"term": term, "attribute": attribute}
         name = "attr_value"
         if current:
@@ -214,7 +218,7 @@ class S1PromptFormat:
         options: Collection[str],
         note: str | None,
         current: str | None = None,
-    ) -> dict:
+    ) -> NoulModel:
         """Asked beside a value: a choice can not refuse its options."""
         values = {
             "term": term,
@@ -226,3 +230,49 @@ class S1PromptFormat:
             values["current"] = current
             name = "any_value_fits_narrow"
         return self._noul(name, values, note)
+
+
+SAMPLE_TERM = "laparoscopic appendectomy"
+SAMPLE_TERM_CONTEXT = "Removal of the appendix through small incisions."
+SAMPLE_ATTRIBUTE = "Procedure site - Direct"
+SAMPLE_ATTRIBUTE_CONTEXT = "The body structure that the procedure acts on."
+SAMPLE_OPTIONS = ["Appendix structure", "Cecum structure"]
+_CURRENT = "Intestinal structure"
+
+
+def example(name: str, fmt: S1PromptFormat, filled: bool = True) -> Asked:
+    """\
+What is asked about a sample term by the question of the given kind, with or
+without what is only there for some terms and attributes.
+"""
+    note = SAMPLE_ATTRIBUTE_CONTEXT if filled else None
+    match name:
+        case "supertype":
+            question: Question = fmt.supertype(
+                SAMPLE_TERM, ["Appendectomy", "Laparoscopic procedure"]
+            )
+        case "attr_presence":
+            question = fmt.attribute_presence(
+                SAMPLE_TERM, SAMPLE_ATTRIBUTE, note
+            )
+        case "subsumption":
+            question = fmt.subsumption(SAMPLE_TERM, "Excision of appendix")
+        case _:
+            form = (
+                fmt.any_value_fits
+                if name.startswith("any_value_fits")
+                else fmt.attribute_value
+            )
+            question = form(
+                SAMPLE_TERM,
+                SAMPLE_ATTRIBUTE,
+                SAMPLE_OPTIONS,
+                note,
+                _CURRENT if name.endswith("_narrow") else None,
+            )
+    return {
+        "state": fmt.state(
+            SAMPLE_TERM, SAMPLE_TERM_CONTEXT if filled else None
+        ),
+        "questions": {name: question},
+    }

@@ -14,17 +14,23 @@ from collections.abc import (
     Iterator,
     Sequence,
 )
+from typing import cast
 
 from bouzyges.parameters import SystemOneParameters
 from bouzyges.prompt import systemone as s1_prompts
 from bouzyges.prompter import Prompter
 from bouzyges.systemone import (
+    MAX_CHOICES,
     QUESTION_TOKEN_LIMIT,
     REQUEST_TOKEN_LIMIT,
     TOKEN_MARGIN,
+    ChoiceAnswer,
+    NoulAnswer,
     SystemOneClient,
     estimate_tokens,
 )
+from bouzyges.systemone import Answer as S1Answer
+from bouzyges.systemone import Question as S1Question
 from bouzyges.utils.constants import NULL_ANSWER
 from bouzyges.utils.types import EscapeHatch, SCTDescription
 
@@ -43,8 +49,6 @@ LLM = "llm"
 S1 = "s1"
 # Who answers through a model, not a rule
 MODELS = frozenset({LLM, S1})
-# The most options a choice of System One can have
-MAX_CHOICES = 255
 
 
 @dataclasses.dataclass(frozen=True)
@@ -231,7 +235,7 @@ fit in, and asks the LLM only those that it is not sure about.
         term: str,
         questions: Sequence[Question],
         unfit: list[int],
-    ) -> Iterator[tuple[list[int], dict[str, dict]]]:
+    ) -> Iterator[tuple[list[int], dict[str, S1Question]]]:
         """\
 The requests to make, each with the indices of the questions in it: as many as
 fit, keeping together what one question takes. The indices of the questions that
@@ -241,7 +245,7 @@ System One can not be asked are added to `unfit`.
         question_budget = QUESTION_TOKEN_LIMIT * TOKEN_MARGIN
         base = estimate_tokens(state)
         batch: list[int] = []
-        requests: dict[str, dict] = {}
+        requests: dict[str, S1Question] = {}
         size = base
         for index, question in enumerate(questions):
             if len(set(question.options)) > MAX_CHOICES:
@@ -270,7 +274,7 @@ System One can not be asked are added to `unfit`.
 
     def _requests(
         self, name: str, term: str, question: Question
-    ) -> dict[str, dict]:
+    ) -> dict[str, S1Question]:
         """The System One questions that one question takes."""
         subject, note = str(question.subject), question.note
         options = set(question.options)
@@ -296,7 +300,7 @@ System One can not be asked are added to `unfit`.
                 raise ValueError(f"Unknown kind of question: {question.kind}")
 
     def _judge(
-        self, name: str, question: Question, answers: dict[str, dict]
+        self, name: str, question: Question, answers: dict[str, S1Answer]
     ) -> tuple[bool | SCTDescription | EscapeHatch | None, dict, Question]:
         """\
 The answer if System One is sure of it, else None; its scores; and the question
@@ -305,13 +309,13 @@ to ask the LLM if it is not.
         reject = self.parameters.noul_reject
         accept = self.parameters.noul_accept
         if question.kind in (ATTRIBUTE, SUBSUMPTION):
-            yes = answers[name]["noul"]
+            yes = cast(NoulAnswer, answers[name])["noul"]
             answer = True if yes >= accept else None
             if answer is None and yes <= reject:
                 answer = False
             return answer, {"noul": yes}, question
 
-        probabilities = answers[name]["probabilities"]
+        probabilities = cast(ChoiceAnswer, answers[name])["probabilities"]
         options = sorted(set(question.options))
         ranked = {option: probabilities.get(option, 0) for option in options}
         # A description, as a prompter answers with one
@@ -328,7 +332,7 @@ to ask the LLM if it is not.
             # One of them has to be chosen, so the LLM is offered all
             return (leader if sure else None), scores, question
 
-        fits = answers[f"{name}_fits"]["noul"]
+        fits = cast(NoulAnswer, answers[f"{name}_fits"])["noul"]
         scores["fits"] = fits
         if fits <= reject:
             return NULL_ANSWER, scores, question

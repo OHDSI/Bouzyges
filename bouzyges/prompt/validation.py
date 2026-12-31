@@ -23,6 +23,7 @@ from bouzyges.prompt.systemone import (
     DEFAULT_S1_PROMPTS,
     EG_BACKGROUND,
     S1PromptFormat,
+    example,
 )
 from bouzyges.prompt.templates import (
     DEFAULT_TEMPLATES,
@@ -30,6 +31,7 @@ from bouzyges.prompt.templates import (
     PLACEHOLDER,
     map_strings,
 )
+from bouzyges.systemone import format_problems
 
 LABELS = {
     "supertype": "Supertype",
@@ -245,9 +247,18 @@ def s1_prompt_problems(custom: S1PromptParameters) -> list[str]:
         for name, fields in fmt.templates.items()
         for problem in check_s1_prompt(name, fields)
     ]
-    return problems + [
+    problems += [
         f"System One {STATE_LABEL}: {problem}"
         for problem in check_s1_state(fmt.state_template)
+    ]
+    if problems:
+        return problems
+    # What the texts make of a term has to be in the format of a request
+    return [
+        f"System One {S1_LABELS[name]} request: {problem}"
+        for name in fmt.templates
+        for filled in (True, False)
+        for problem in format_problems(example(name, fmt, filled))
     ]
 
 

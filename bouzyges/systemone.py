@@ -9,8 +9,11 @@ import functools
 import json
 import math
 import sqlite3
+from typing import Annotated, TypedDict, cast
 
 import httpx2
+import pydantic
+from typesafe_sdk import ChoiceModel, JSONContent, NoulModel
 
 from bouzyges.utils.decorators import (
     LLM_RETRIES,
@@ -72,7 +75,7 @@ def _is_probability(value: object) -> bool:
     )
 
 
-def _answers_question(question: dict, answer: object) -> bool:
+def _answers_question(question: Question, answer: object) -> bool:
     """Is the answer one that can be read for this question?"""
     if not isinstance(answer, dict):
         return False
@@ -84,6 +87,47 @@ def _answers_question(question: dict, answer: object) -> bool:
         and bool(probabilities.keys() & question["criteria"].keys())
         and all(map(_is_probability, probabilities.values()))
     )
+
+
+# The most options of a choice, `maxProperties` in
+# https://api.typesafe.ai/openapi.json. The types of the SDK do not say
+MAX_CHOICES = 255
+Question = NoulModel | ChoiceModel
+
+
+class Asked(TypedDict):
+    """What a request asks, apart from the model that is to answer."""
+
+    state: JSONContent
+    questions: dict[
+        str, Annotated[Question, pydantic.Field(discriminator="type")]
+    ]
+
+
+_ASKED = pydantic.TypeAdapter(Asked)
+
+
+def format_problems(asked: object) -> list[str]:
+    """Why this is not what a request may ask."""
+    try:
+        _ASKED.validate_python(asked, extra="forbid")
+    except pydantic.ValidationError as e:
+        return [
+            f"{'.'.join(map(str, error['loc']))}: {error['msg']}."
+            for error in e.errors()[:3]
+        ]
+    return []
+
+
+class NoulAnswer(TypedDict):
+    noul: float  # The probability of "yes"
+
+
+class ChoiceAnswer(TypedDict):
+    probabilities: dict[str, float]
+
+
+Answer = NoulAnswer | ChoiceAnswer
 
 
 class AnswerCache:
@@ -104,10 +148,10 @@ which whatever thresholds are configured apply.
         self.logger = LOGGER.getChild("AnswerCache")
 
     @staticmethod
-    def key(state: object, question: dict) -> str:
+    def key(state: object, question: Question) -> str:
         return json.dumps([state, question], sort_keys=True)
 
-    def get(self, model: str, key: str) -> dict | None:
+    def get(self, model: str, key: str) -> Answer | None:
         try:
             row = self.connection.execute(
                 "SELECT response FROM s1_answer "
@@ -119,7 +163,7 @@ which whatever thresholds are configured apply.
             self.logger.warning(f"Cache access failed: {e}")
             return None
 
-    def remember(self, model: str, key: str, answer: dict) -> None:
+    def remember(self, model: str, key: str, answer: Answer) -> None:
         try:
             self.connection.execute(
                 "INSERT OR REPLACE INTO s1_answer VALUES (?, ?, ?)",
@@ -151,13 +195,13 @@ class SystemOneClient:
         self.logger = LOGGER.getChild(type(self).__name__)
 
     async def ask(
-        self, state: object, questions: dict[str, dict]
-    ) -> dict[str, dict]:
+        self, state: object, questions: dict[str, Question]
+    ) -> dict[str, Answer]:
         """\
 The answer to every question, by its name. Those that are not cached are sent
 in one request.
 """
-        answers: dict[str, dict] = {}
+        answers: dict[str, Answer] = {}
         keys: dict[str, str] = {}
         for name, question in questions.items():
             keys[name] = AnswerCache.key(state, question)
@@ -165,7 +209,7 @@ in one request.
                 continue
             cached = self.cache.get(self.model, keys[name])
             if _answers_question(question, cached):
-                answers[name] = cached
+                answers[name] = cast(Answer, cached)
         unknown = {
             name: question
             for name, question in questions.items()
@@ -276,8 +320,8 @@ can not be told, only warn, and return it as a sentence.
         return response
 
     async def _request(
-        self, state: object, questions: dict[str, dict]
-    ) -> dict[str, dict]:
+        self, state: object, questions: dict[str, Question]
+    ) -> dict[str, Answer]:
         body = {"model": self.model, "state": state, "questions": questions}
         try:
             response = await self._post(body)

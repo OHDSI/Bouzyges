@@ -22,7 +22,13 @@ from bouzyges.prompt.systemone import (
     DEFAULT_S1_PROMPTS,
     DEFAULT_S1_STATE,
     EG_BACKGROUND,
+    SAMPLE_ATTRIBUTE,
+    SAMPLE_ATTRIBUTE_CONTEXT,
+    SAMPLE_OPTIONS,
+    SAMPLE_TERM,
+    SAMPLE_TERM_CONTEXT,
     S1PromptFormat,
+    example,
 )
 from bouzyges.prompt.templates import (
     DEFAULT_TEMPLATES,
@@ -78,13 +84,10 @@ ESCAPE_NOTE = (
     "left out."
 )
 
-_TERM = "laparoscopic appendectomy"
-_TERM_CONTEXT = "Removal of the appendix through small incisions."
-_ATTRIBUTE = "Procedure site - Direct"
-_ATTRIBUTE_CONTEXT = "The body structure that the procedure acts on."
-_OPTIONS = ["Appendix structure", "Cecum structure"]
-_CURRENT = "Intestinal structure"
 
+# Every field has to be filled in, `instructions` included, though the API does
+# not require them and Jev answers without any: they are what tells the model the
+# term, the attribute and what is being decided
 S1_FIELD_NOTES = {
     "instructions": "What is asked.",
     "when_true": 'What a "yes" means.',
@@ -134,34 +137,37 @@ def example_prompt(name: str, fmt: OpenAIPromptFormat) -> Prompt:
     match name:
         case "supertype":
             return fmt.form_supertype(
-                _TERM,
+                SAMPLE_TERM,
                 ["Appendectomy", "Laparoscopic procedure"],
-                term_context=_TERM_CONTEXT,
+                term_context=SAMPLE_TERM_CONTEXT,
                 options_context={"Appendectomy": "Excision of the appendix."},
             )
         case "attr_presence":
             return fmt.form_attr_presence(
-                _TERM, _ATTRIBUTE, _TERM_CONTEXT, _ATTRIBUTE_CONTEXT
+                SAMPLE_TERM,
+                SAMPLE_ATTRIBUTE,
+                SAMPLE_TERM_CONTEXT,
+                SAMPLE_ATTRIBUTE_CONTEXT,
             )
         case "attr_value":
             return fmt.form_attr_value(
-                _TERM,
-                _ATTRIBUTE,
-                _OPTIONS,
-                _TERM_CONTEXT,
-                _ATTRIBUTE_CONTEXT,
+                SAMPLE_TERM,
+                SAMPLE_ATTRIBUTE,
+                SAMPLE_OPTIONS,
+                SAMPLE_TERM_CONTEXT,
+                SAMPLE_ATTRIBUTE_CONTEXT,
             )
         case "subsumption":
             return fmt.form_subsumption(
-                _TERM,
+                SAMPLE_TERM,
                 "Excision of appendix",
-                _TERM_CONTEXT,
+                SAMPLE_TERM_CONTEXT,
                 "Surgical removal of the appendix or a part of it.",
                 "Procedure",
             )
         case _:
             return fmt.form_note_compression(
-                f"{_ATTRIBUTE}\n{_ATTRIBUTE_CONTEXT} Use it for procedures "
+                f"{SAMPLE_ATTRIBUTE}\n{SAMPLE_ATTRIBUTE_CONTEXT} Use it for procedures "
                 "that act on the structure itself."
             )
 
@@ -224,38 +230,6 @@ class ExampleDialog(QtWidgets.QDialog):
         layout.addWidget(self.view)
         layout.addWidget(buttons)
         self.resize(720, 520)
-
-
-def s1_example(name: str, fmt: S1PromptFormat) -> dict:
-    """The request that asks the question of the given kind."""
-    match name:
-        case "supertype":
-            question = fmt.supertype(
-                _TERM, ["Appendectomy", "Laparoscopic procedure"]
-            )
-        case "attr_presence":
-            question = fmt.attribute_presence(
-                _TERM, _ATTRIBUTE, _ATTRIBUTE_CONTEXT
-            )
-        case "subsumption":
-            question = fmt.subsumption(_TERM, "Excision of appendix")
-        case _:
-            form = (
-                fmt.any_value_fits
-                if name.startswith("any_value_fits")
-                else fmt.attribute_value
-            )
-            question = form(
-                _TERM,
-                _ATTRIBUTE,
-                _OPTIONS,
-                _ATTRIBUTE_CONTEXT,
-                _CURRENT if name.endswith("_narrow") else None,
-            )
-    return {
-        "state": fmt.state(_TERM, _TERM_CONTEXT),
-        "questions": {name: question},
-    }
 
 
 class _QtABCMeta(ABCMeta, type(QtWidgets.QWidget)):
@@ -690,7 +664,7 @@ class S1StateTab(Tab):
 
     def example_html(self) -> str:
         fmt = S1PromptFormat(S1PromptParameters(state=self.template()))
-        return request_html(s1_example("supertype", fmt))
+        return request_html(example("supertype", fmt))
 
 
 class KeyCell(Cell):
@@ -820,7 +794,7 @@ class S1Tab(Tab):
         # With the state as it is being edited, if it can be used
         if not self.state_tab.problems():
             custom.state = self.state_tab.template()
-        return request_html(s1_example(self.name, S1PromptFormat(custom)))
+        return request_html(example(self.name, S1PromptFormat(custom)))
 
 
 class FieldCell(Cell):
