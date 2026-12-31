@@ -87,17 +87,17 @@ def _why(node: history.Node) -> str:
 
 
 def hierarchy_boxes(
-    term: history.TermState, view: history.RunHistory, expanded: set[Hashable]
+    attempt: history.Attempt,
+    view: history.RunHistory,
+    expanded: set[Hashable],
 ) -> tuple[list[Box], dict[Hashable, Hashable]]:
     """\
-The boxes of the hierarchy of a term, and for every box that expands or
+The boxes of the hierarchy of one attempt at a term, and for every box that expands or
 collapses a group when clicked, the key of that group.
 """
-    with_children = {
-        p for node in term.latest.nodes.values() for p in node.parents
-    }
+    with_children = {p for node in attempt.nodes.values() for p in node.parents}
     groups: dict[tuple, list[history.Node]] = {}
-    for node in term.latest.nodes.values():
+    for node in attempt.nodes.values():
         if (
             node.state in history.REJECTED_CONCEPTS
             and node.sctid not in with_children
@@ -130,7 +130,7 @@ collapses a group when clicked, the key of that group.
             )
         )
 
-    for node in term.latest.nodes.values():
+    for node in attempt.nodes.values():
         if node.sctid in collapsed:
             continue
         name = view.name(node.sctid)
@@ -154,18 +154,18 @@ collapses a group when clicked, the key of that group.
 
 
 def attribute_boxes(
-    term: history.TermState, view: history.RunHistory
+    term: str, attempt: history.Attempt, view: history.RunHistory
 ) -> list[Box]:
     """The term, its anchors, and its attributes with their values."""
-    anchors = [a.sctid for a in term.latest.anchors] or sorted(
+    anchors = [a.sctid for a in attempt.anchors] or sorted(
         node.sctid
-        for node in term.latest.nodes.values()
+        for node in attempt.nodes.values()
         if node.state in history.ACCEPTED
     )
     root = "term"
-    boxes = [Box(root, (term.term,), color=COLORS[history.ASKING])]
+    boxes = [Box(root, (term,), color=COLORS[history.ASKING])]
     for sctid in sorted(anchors, key=lambda a: view.name(a).casefold()):
-        node = term.latest.nodes.get(sctid)
+        node = attempt.nodes.get(sctid)
         by_s1 = node is not None and node.state == history.ACCEPTED_S1
         boxes.append(
             Box(
@@ -180,10 +180,10 @@ def attribute_boxes(
         )
     # Who decided is only worth saying if it was not always the LLM
     cascade = any(
-        "s1" in (a.by, a.value_by) for a in term.latest.attributes.values()
+        "s1" in (a.by, a.value_by) for a in attempt.attributes.values()
     ) or any(
         node.state in (history.ACCEPTED_S1, history.REJECTED_S1)
-        for node in term.latest.nodes.values()
+        for node in attempt.nodes.values()
     )
 
     def lines(name: str, by: str | None) -> tuple[str, ...]:
@@ -191,7 +191,7 @@ def attribute_boxes(
             return (name, f"by {DECIDERS[by]}")
         return (name,)
 
-    for attribute in term.latest.attributes.values():
+    for attribute in attempt.attributes.values():
         key = ("attribute", attribute.sctid)
         boxes.append(
             Box(

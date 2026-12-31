@@ -394,8 +394,8 @@ class RunScreen(QtWidgets.QWidget):
             term.term,
             status,
             shown.step,
-            str(term.latest.count(history.ACCEPTED)),
-            str(term.latest.count(history.REJECTED_CONCEPTS)),
+            str(shown.count(history.ACCEPTED)),
+            str(shown.count(history.REJECTED_CONCEPTS)),
         )
         for column, value in enumerate(values):
             item = self.table.item(row, column)
@@ -419,11 +419,11 @@ class RunScreen(QtWidgets.QWidget):
         term = self.view.terms.get(self.selected_job())
         if term is None:
             return
-        boxes, self._toggles = hierarchy_boxes(term, self.view, self._expanded)
+        shown = term.shown(self.running)
+        boxes, self._toggles = hierarchy_boxes(shown, self.view, self._expanded)
         self.hierarchy.show_boxes(boxes)
         self.hierarchy.set_collapsible(bool(self._expanded))
-        self.attributes.show_boxes(attribute_boxes(term, self.view))
-        shown = term.shown(self.running)
+        self.attributes.show_boxes(attribute_boxes(term.term, shown, self.view))
         note = shown.error or ""
         if shown.status == history.DONE:
             note = recorded_portrait(term, shown).to_scg()

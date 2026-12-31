@@ -175,5 +175,68 @@ class RunScreenTest(WindowTest):
         self.assertEqual(clipboard.text(), "format: SCG\n")
 
 
+class GraphsTest(WindowTest):
+    """What the table and graphs of a term show."""
+
+    def setUp(self):
+        super().setUp()
+        self.window = self.open_window()
+        self.screen = self.window.run_screen
+        self.path = str(self.directory / HISTORY_FILE)
+        self.history = History(self.path)
+        start_run(self.history, {"format": "SCG"})
+        self.job = self.start()
+
+    def start(self):
+        job = self.history.for_job("job")
+        job.term_started(vocab=None, code=None, term="Some term")
+        return job
+
+    def chain(self, length: int) -> None:
+        """Concepts 1 to `length`, each accepted under the one before."""
+        for number in range(1, length + 1):
+            self.job.decision(
+                "llm",
+                "supertype",
+                True,
+                concept=Ref(number, f"Concept {number}"),
+                parents=[number - 1] if number > 1 else [],
+            )
+
+    def show(self) -> None:
+        self.window.open_view(str(self.directory))
+        self.window.resize(980, 800)
+        self.window.show()
+        QtWidgets.QApplication.processEvents()
+
+    def follow(self) -> None:
+        """Read on, as during a run."""
+        self.screen.running = True
+        self.screen.poll()
+        QtWidgets.QApplication.processEvents()
+
+    def row(self) -> list[str]:
+        return [self.screen.table.item(0, c).text() for c in (1, 3, 4)]
+
+    def test_stopped_retry_shows_the_attempt_that_failed(self):
+        self.chain(2)
+        self.job.decision("llm", "supertype", False, concept=Ref(9, "No"))
+        self.job.failed("boom")
+        self.start().decision("llm", "supertype", True, concept=Ref(5, "New"))
+        self.job.stopped(cancelled=True)
+        self.show()
+        self.assertEqual(self.row(), ["failed", "2", "1"])
+        self.assertEqual(set(self.screen.hierarchy.boxes), {1, 2, 9})
+
+    def test_retry_under_way_is_shown_live(self):
+        self.chain(2)
+        self.job.failed("boom")
+        self.show()
+        self.start().decision("llm", "supertype", True, concept=Ref(5, "New"))
+        self.follow()
+        self.assertEqual(self.row(), ["running", "1", "0"])
+        self.assertEqual(set(self.screen.hierarchy.boxes), {5})
+
+
 if __name__ == "__main__":
     unittest.main()
