@@ -5,7 +5,7 @@ from collections.abc import Callable, Collection, Coroutine
 from functools import wraps
 from typing import Any, TypeVar
 
-from bouzyges.history import current_history
+from bouzyges.history import current_history, record_usage
 from bouzyges.parameters import LLMParameters
 from bouzyges.prompt import Prompt, PromptFormat
 from bouzyges.parameters.defaults import DEFAULT_REPEAT_PROMPTS
@@ -346,6 +346,7 @@ Return what could not be checked, if anything.
         if answer := self.cache.get(self._model_id, prompt, attempt):
             # Every answer found is used: record it here, for all questions
             self._record_answer(prompt, answer, attempt, cached=True)
+            record_usage("llm", self._model_id, cached=True)
         return answer
 
     # Following methods are abstract and represent common queries to the model

@@ -15,6 +15,7 @@ import httpx2
 import pydantic
 from typesafe_sdk import ChoiceModel, JSONContent, NoulModel
 
+from bouzyges.history import record_usage
 from bouzyges.utils.decorators import (
     LLM_RETRIES,
     bounded_retry,
@@ -210,6 +211,7 @@ in one request.
             cached = self.cache.get(self.model, keys[name])
             if _answers_question(question, cached):
                 answers[name] = cast(Answer, cached)
+                record_usage("s1", self.model, cached=True)
         unknown = {
             name: question
             for name, question in questions.items()
@@ -355,8 +357,10 @@ can not be told, only warn, and return it as a sentence.
 
         self.requests += 1
         usage = data.get("usage")
-        if isinstance(usage, dict):
-            self.input_tokens += usage.get("input_tokens") or 0
+        if not isinstance(usage, dict):
+            usage = {}
+        self.input_tokens += usage.get("input_tokens") or 0
+        record_usage("s1", self.model, usage.get("input_tokens") or 0)
         self.logger.debug(f"System One answers: {answers}")
         return answers
 

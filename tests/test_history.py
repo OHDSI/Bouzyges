@@ -208,7 +208,7 @@ class TestLlmDetail(HistoryCase):
             self.assertTrue(
                 await self.prompter().prompt_attr_presence("term", "Site")
             )
-        return self.events()
+        return [e for e in self.events() if e["event"] != "usage"]
 
     async def test_every_answer_and_the_vote(self):
         first, second, vote = await self.ask(llm_detail=True)

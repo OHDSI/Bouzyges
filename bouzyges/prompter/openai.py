@@ -4,6 +4,7 @@ import itertools
 import json
 
 import httpx2
+from bouzyges.history import record_usage
 from bouzyges.parameters import LLMParameters
 from bouzyges.prompt import OpenAIPromptFormat, Prompt
 from bouzyges.utils.exceptions import PrompterError, PrompterInitError
@@ -296,6 +297,13 @@ not be checked, if anything.
                 f"Estimated token usage for answer: {token_count}"
             )
 
+        usage = brain_answer.usage
+        record_usage(
+            "llm",
+            self._model_id,
+            (usage and usage.prompt_tokens) or 0,
+            (usage and usage.completion_tokens) or 0,
+        )
         # Optional: some OpenAI-compatible servers omit it
         if brain_answer.usage:
             self._actual_token_usage[prompt] = (

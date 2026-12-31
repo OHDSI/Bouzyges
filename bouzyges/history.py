@@ -43,6 +43,39 @@ def concept_ref(sctid: SCTID, term: str) -> dict:
     return {"id": sctid, "term": term}
 
 
+_QUESTION: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "question", default="other"
+)
+
+
+@contextlib.contextmanager
+def asking_about(kind: str) -> Iterator[None]:
+    """Count the requests made meanwhile for questions of this kind."""
+    token = _QUESTION.set(kind)
+    try:
+        yield
+    finally:
+        _QUESTION.reset(token)
+
+
+def record_usage(
+    by: str,
+    model: str,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    cached: bool = False,
+) -> None:
+    current_history().write(
+        "usage",
+        by=by,
+        question=_QUESTION.get(),
+        model=model,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cached=cached,
+    )
+
+
 @dataclasses.dataclass(frozen=True)
 class History:
     """\

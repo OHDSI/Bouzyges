@@ -16,6 +16,7 @@ from collections.abc import (
 )
 from typing import cast
 
+from bouzyges.history import asking_about
 from bouzyges.parameters import SystemOneParameters
 from bouzyges.prompt import systemone as s1_prompts
 from bouzyges.prompter import Prompter
@@ -136,6 +137,12 @@ class LLMDecider(Decider):
     async def ask(
         self, term: str, context: str | None, question: Question
     ) -> bool | SCTDescription | EscapeHatch:
+        with asking_about(question.kind):
+            return await self._ask(term, context, question)
+
+    async def _ask(
+        self, term: str, context: str | None, question: Question
+    ) -> bool | SCTDescription | EscapeHatch:
         match question.kind:
             case "supertype":
                 return await self.prompter.prompt_supertype(
@@ -204,7 +211,9 @@ fit in, and asks the LLM only those that it is not sure about.
         for batch, requests in self._batches(state, term, questions, unfit):
             for index in batch:
                 asking(index)
-            answers = await self.s1.ask(state, requests)
+            # One call is about questions of one kind
+            with asking_about(questions[0].kind):
+                answers = await self.s1.ask(state, requests)
 
             # For the LLM: the question to put, and the scores there are
             doubtful: list[tuple[int, Question, dict]] = []
