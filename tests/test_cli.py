@@ -23,6 +23,7 @@ from bouzyges.history import read_history, reject_terms
 from bouzyges.parameters import PARAMS, OutputParameters
 from bouzyges.utils.logger import LOGGER
 from tests import rf2_fixture as fx
+from tests.env_support import VARIABLES
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -138,7 +139,7 @@ class CliTestCase(unittest.TestCase):
         environment = {
             k: v
             for k, v in os.environ.items()
-            if not k.startswith(("OPENAI_", "AZURE_"))
+            if not k.startswith(("OPENAI_", "AZURE_")) and k not in VARIABLES
         }
         environment |= {"PYTHONPATH": str(ROOT_DIR)} | env
         return subprocess.run(

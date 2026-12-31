@@ -46,6 +46,7 @@ from bouzyges.utils.exceptions import (
     SystemOneUnavailableError,
 )
 from bouzyges.utils.types import EscapeHatch
+from tests.env_support import isolate_environment
 from tests.test_worker_attribute_refresh import FakePrompter
 from tests.test_resume import primitive_snomed
 
@@ -582,6 +583,7 @@ class TestRun(unittest.IsolatedAsyncioTestCase):
 class TestSettings(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.addCleanup(PARAMS.update, PARAMS.model_dump())
+        isolate_environment(self)
         PARAMS.update(RunParameters().model_dump())
 
     async def test_off_by_default(self):
@@ -589,9 +591,8 @@ class TestSettings(unittest.IsolatedAsyncioTestCase):
 
     async def test_key_is_required(self):
         PARAMS.s1.enabled = True
-        with mock.patch.dict(os.environ, {}, clear=True):
-            with self.assertRaisesRegex(BouzygesError, "S1_API_KEY"):
-                await Bouzyges.get_decider(None, Llm())
+        with self.assertRaisesRegex(BouzygesError, "S1_API_KEY"):
+            await Bouzyges.get_decider(None, Llm())
 
     async def test_endpoint_and_key_from_the_environment(self):
         PARAMS.s1.enabled = True

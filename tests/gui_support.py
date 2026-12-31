@@ -4,7 +4,8 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
+
+from env_support import isolate_environment
 
 from bouzyges.parameters import PARAMS, RunParameters
 from bouzyges.utils.logger import LOGGER
@@ -17,17 +18,6 @@ try:
     from bouzyges.gui import BouzygesWindow
 except ImportError:  # pragma: no cover
     QtWidgets = None
-
-SECRETS = (
-    "OPENAI_API_KEY",
-    "AZURE_API_KEY",
-    "AZURE_API_ENDPOINT",
-    "AZURE_OPENAI_API_KEY",
-    "AZURE_OPENAI_ENDPOINT",
-    "OPENAI_BASE_URL",
-    "S1_API_KEY",
-    "S1_ENDPOINT",
-)
 
 
 @unittest.skipIf(QtWidgets is None, "PyQt6 is not installed")
@@ -44,13 +34,8 @@ and no keys in the environment.
         )
 
     def setUp(self):
-        environment = mock.patch.dict(os.environ)
-        environment.start()
-        self.addCleanup(environment.stop)
-        for name in SECRETS:
-            os.environ.pop(name, None)
-
-        self.addCleanup(self._restore, PARAMS.model_dump(), PARAMS.env)
+        self.addCleanup(PARAMS.update, PARAMS.model_dump())
+        isolate_environment(self)
 
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -58,17 +43,11 @@ and no keys in the environment.
         self.input = self.directory / "terms.tsv"
         self.input.write_text("vocab\tcode\tterm\n", encoding="utf-8")
 
-        PARAMS.env = type(PARAMS.env)()
         PARAMS.update(RunParameters().model_dump())
         PARAMS.read.file = str(self.input)
         PARAMS.out_dir = directory.name
         PARAMS.log.log_to_file = False
         PARAMS.run.cache_db = None
-
-    @staticmethod
-    def _restore(settings, env):
-        PARAMS.update(settings)
-        PARAMS.env = env
 
     def open_window(self):
         window = BouzygesWindow(loop=None)
