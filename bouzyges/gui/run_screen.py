@@ -160,11 +160,13 @@ class RunScreen(QtWidgets.QWidget):
         header.setSectionResizeMode(
             QtWidgets.QHeaderView.ResizeMode.ResizeToContents
         )
-        for column in (COLUMNS.index("Term"), COLUMNS.index("Step")):
-            header.setSectionResizeMode(
-                column, QtWidgets.QHeaderView.ResizeMode.Interactive
-            )
-            self.table.setColumnWidth(column, 190)
+        header.setSectionResizeMode(
+            COLUMNS.index("Term"), QtWidgets.QHeaderView.ResizeMode.Interactive
+        )
+        self.table.setColumnWidth(COLUMNS.index("Term"), 330)
+        header.setSectionResizeMode(
+            COLUMNS.index("Step"), QtWidgets.QHeaderView.ResizeMode.Stretch
+        )
         self.table.itemSelectionChanged.connect(self._term_selected)
 
         self.hierarchy = GraphView(legend=True)
@@ -184,11 +186,12 @@ class RunScreen(QtWidgets.QWidget):
         self.tabs.addTab(self.hierarchy, "Hierarchy")
         self.tabs.addTab(attributes, "Attributes")
 
-        self.terms = QtWidgets.QSplitter()
+        # Above the graphs, not beside them: its columns need the whole width
+        self.terms = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
         self.terms.addWidget(self.table)
         self.terms.addWidget(self.tabs)
         self.terms.setChildrenCollapsible(False)
-        self.terms.setSizes([310, 650])
+        self.terms.setSizes([210, 400])
         self.terms.setStretchFactor(1, 1)
         top = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(top)
