@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import warnings
+from typing import IO
+
 import pandas as pd
 from frozendict import frozendict
 
@@ -9,8 +12,23 @@ from bouzyges.utils.constants import CSV_SEPARATORS
 from bouzyges.utils.exceptions import BouzygesError, InputError
 from bouzyges.utils.logger import LOGGER
 
-# Codes named in an error, so that it stays readable
+# Codes or rows named in an error, so that it stays readable
 NAMED_CODES = 10
+
+
+def read_table(source: str | IO[bytes], **options) -> pd.DataFrame:
+    """\
+Read CSV as text. Codes are taken as written, so that an empty one is not
+mistaken for the code "nan", nor a code such as "NA" for an empty one.
+"""
+    with warnings.catch_warnings():
+        # The converter takes the place of the type, which is meant here
+        warnings.filterwarnings(
+            "ignore", "Both a converter and dtype", pd.errors.ParserWarning
+        )
+        return pd.read_csv(
+            source, dtype=str, converters={"code": str}, **options
+        )
 
 
 class FileReader:
@@ -42,9 +60,8 @@ Read the file
 """
 
         try:
-            df = pd.read_csv(
+            df = read_table(
                 self.read_parameters.file,
-                dtype=str,
                 sep=CSV_SEPARATORS[self.read_parameters.sep],
                 quotechar=self.read_parameters.quotechar,
             )
@@ -71,11 +88,14 @@ Parse the file into a list of SemanticPortrait objects
 
     def verify(self) -> None:
         """\
-Raise InputError if different rows share a vocabulary and a code. Exact
-duplicates are one row.
+Raise InputError if a row has no code, or if different rows share a
+vocabulary and a code. Exact duplicates are one row.
 """
         if self.content is None:
             raise BouzygesError("No content to verify")
+
+        if "code" in self.content.columns:
+            self._verify_codes_given(self.content["code"])
 
         key = ["vocab", "code"]
         # Missing columns are reported by whoever needs them
@@ -97,6 +117,23 @@ duplicates are one row.
         raise InputError(
             "Each code must be unique in its vocabulary, but different rows of "
             f"{self.read_parameters.file} share: {named}"
+        )
+
+    def _verify_codes_given(self, codes: pd.Series) -> None:
+        # Numbered from the first row after the header; blank lines are not rows
+        empty = [
+            str(number)
+            for number, code in enumerate(codes, start=1)
+            if pd.isna(code) or not str(code).strip()
+        ]
+        if not empty:
+            return
+        named = ", ".join(empty[:NAMED_CODES])
+        if (more := len(empty) - NAMED_CODES) > 0:
+            named += f" and {more} more"
+        raise InputError(
+            f"Every row needs a code, but in {self.read_parameters.file} the "
+            f"code is empty in data row(s) {named}"
         )
 
     @staticmethod

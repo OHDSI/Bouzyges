@@ -16,6 +16,7 @@ from bouzyges.file_io import create_run_directory
 from bouzyges.history import HISTORY_FILE, REJECTED, RunHistory
 from bouzyges.parameters import PARAMS, config_yaml
 from bouzyges.resume import Resume, ResumeError, load_resume
+from bouzyges.utils.exceptions import InputError
 from bouzyges.utils.logger import LOGGER, run_log_file
 
 from .graph import GraphView, attribute_boxes, hierarchy_boxes
@@ -486,6 +487,10 @@ class RunScreen(QtWidgets.QWidget):
                     # Not ours to swallow if the whole program is stopping
                     if asyncio.current_task().cancelling():
                         raise
+                except InputError as e:
+                    # The message is for the user to act on, not the log only
+                    outcome = str(e)
+                    self.logger.error(outcome)
                 except Exception:
                     self.logger.exception("Could not complete the run")
         except OSError:

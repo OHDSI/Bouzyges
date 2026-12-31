@@ -50,6 +50,37 @@ class RunTest(WindowTest):
         self.run_job(side_effect=ValueError("no server"))
         self.assert_back_to_review()
 
+    def test_bad_input_is_explained_when_the_run_starts(self):
+        for rows, expected in (
+            ("v\t1\tasthma\nv\t1\tgout\n", "vocab 'v' code '1'"),
+            ("v\t\tasthma\n", "code is empty in data row(s) 1"),
+        ):
+            with self.subTest(expected=expected):
+                self.input.write_text(
+                    f"vocab\tcode\tterm\n{rows}", encoding="utf-8"
+                )
+                self.window.refresh()
+                # The file is read by the run, not while it is set up
+                self.assertEqual(self.window.inputs.problems(), [])
+                self.assertTrue(self.review.run_button.isEnabled())
+
+                untouched = mock.AsyncMock(side_effect=AssertionError)
+                with mock.patch.multiple(
+                    Bouzyges, get_snomed=untouched, get_prompter=untouched
+                ):
+                    asyncio.run(self.window.run_new())
+
+                untouched.assert_not_called()
+                self.assertIs(
+                    self.window.screens.currentWidget(), self.window.wizard
+                )
+                self.assertIs(
+                    self.window.stack.currentWidget().widget(), self.review
+                )
+                status = self.review.run_status.text()
+                self.assertIn(expected, status)
+                self.assertIn(str(self.input), status)
+
     def test_finished_run_leaves_the_window_usable(self):
         job = mock.Mock(run=mock.AsyncMock(return_value=True))
         self.run_job(new=mock.AsyncMock(return_value=job))

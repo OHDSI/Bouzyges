@@ -22,7 +22,7 @@ Values of any other column are given to the model as context for the term.
 
 The separator is a tab by default. The separator and the quote character are settings of [`read`](../developer/configuration.md#read).
 
-The pair of `vocab` and `code` identifies a row, so each pair has to be unique. Rows that share it but differ in `term` or any other column are an input error: the run does not start, and the error names the codes. The window shows it on the input step. Exact duplicate rows are not an error: they are processed once, with a warning. The same code in two vocabularies is fine, and so are rows that share a term.
+Every row needs a code, and the pair of `vocab` and `code` identifies the row, so each pair has to be unique. An empty code is an input error, and so are rows that share a pair but differ in `term` or any other column. The input is checked when a run reads it: the run does not start, and the error names the rows or codes. Exact duplicate rows are not an error: they are processed once, with a warning. The same code in two vocabularies is fine, and so are rows that share a term.
 
 ## Run directory
 

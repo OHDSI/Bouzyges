@@ -5,6 +5,7 @@ import pandas as pd
 from frozendict import frozendict
 
 from bouzyges.file_io import FileReader
+from bouzyges.file_io.reader import read_table
 from bouzyges.parameters import IOParameters
 from bouzyges.utils.exceptions import InputError
 
@@ -44,7 +45,7 @@ class TestUniqueCodes(unittest.TestCase):
     def parse(self, *rows: str, header="vocab,code,term,note,other"):
         reader = FileReader(IOParameters(file="terms.csv"))
         text = "\n".join([header, *rows])
-        reader.content = pd.read_csv(io.StringIO(text), dtype=str)
+        reader.content = read_table(io.BytesIO(text.encode()))
         return reader.parse()
 
     def assert_refused(self, *rows: str) -> str:
@@ -82,8 +83,16 @@ class TestUniqueCodes(unittest.TestCase):
         rows = [f"A,{i},{term},," for i in range(12) for term in "ab"]
         self.assertIn("and 2 more", self.assert_refused(*rows))
 
-    def test_rows_without_a_code_share_it(self):
-        self.assertIn("code ''", self.assert_refused("A,,a,,", "A,,b,,"))
+    def test_empty_code_is_refused(self):
+        for row in ("A,,a,,", "A,  ,a,,", 'A,"",a,,', "A"):
+            with self.subTest(row=row):
+                message = self.assert_refused("A,1,b,,", row)
+                self.assertIn("code is empty in data row(s) 2", message)
+
+    def test_codes_that_read_as_missing_values_are_kept(self):
+        codes = ["NA", "nan", "null", "None", "007"]
+        portraits = self.parse(*(f"A,{code},a,," for code in codes))
+        self.assertEqual([p.metadata["code"] for p in portraits], codes)
 
     def test_exact_duplicates_and_other_vocabularies_are_accepted(self):
         portraits = self.parse(
