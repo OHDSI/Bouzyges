@@ -423,13 +423,11 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         start_time = datetime.datetime.now()
         self.logger.info(f"Started at: {start_time}")
 
-        if PARAMS.history.enabled:
-            path = os.path.join(self.run_dir, HISTORY_FILE)
-            self.history = History(
-                path,
-                rules=PARAMS.history.rules,
-                llm_detail=PARAMS.history.llm_detail,
-            )
+        self.history = History(
+            os.path.join(self.run_dir, HISTORY_FILE),
+            rules=PARAMS.history.rules,
+            llm_detail=PARAMS.history.llm_detail,
+        )
         # Terms that a resumed run has finished already are left alone
         finished = self.resume.done if self.resume else set()
         failed_before = self.resume.failed if self.resume else set()

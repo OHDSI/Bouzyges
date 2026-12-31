@@ -78,14 +78,6 @@ class AdvancedPage(StepPage):
             self.log_to_file,
             "Writes a bouzyges-<time>.log to the directory of each run.",
         )
-        self.history = QtWidgets.QCheckBox("Record run history")
-        self.add_field(
-            "",
-            self.history,
-            "Writes the decisions about every term to history.jsonl in the "
-            "directory of each run. Without it there is no live view of the "
-            "terms and graphs, and the run can not be resumed or viewed.",
-        )
         self.history_rules = QtWidgets.QCheckBox("Include rule decisions")
         self.add_field(
             "",
@@ -127,7 +119,6 @@ class AdvancedPage(StepPage):
         self.on(self.cache_input.textChanged, self.cache_changed)
         self.on(self.level_options.currentIndexChanged, self.level_changed)
         self.on(self.log_to_file.toggled, self.log_to_file_changed)
-        self.on(self.history.toggled, self.history_changed)
         self.on(self.history_rules.toggled, self.history_rules_changed)
         self.on(self.history_llm.toggled, self.history_llm_changed)
 
@@ -172,11 +163,8 @@ class AdvancedPage(StepPage):
             list(LOG_LEVELS.values()).index(PARAMS.log.logging_level)
         )
         self.log_to_file.setChecked(PARAMS.log.log_to_file)
-        self.history.setChecked(PARAMS.history.enabled)
         self.history_rules.setChecked(PARAMS.history.rules)
-        self.history_rules.setEnabled(PARAMS.history.enabled)
         self.history_llm.setChecked(PARAMS.history.llm_detail)
-        self.history_llm.setEnabled(PARAMS.history.enabled)
 
     def workers_changed(self, value: int) -> None:
         PARAMS.run.max_concurrent_workers = value
@@ -202,11 +190,6 @@ class AdvancedPage(StepPage):
     def log_to_file_changed(self, checked: bool) -> None:
         PARAMS.log.log_to_file = checked
         self.logger.debug(f"Logging to file changed to: {checked}")
-
-    def history_changed(self, checked: bool) -> None:
-        PARAMS.history.enabled = checked
-        self.history_rules.setEnabled(checked)
-        self.history_llm.setEnabled(checked)
 
     def history_rules_changed(self, checked: bool) -> None:
         PARAMS.history.rules = checked

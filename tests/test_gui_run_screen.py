@@ -170,16 +170,6 @@ class RunScreenTest(WindowTest):
         for row in range(len(self.window.steps) - 1):
             self.assertFalse(outline.item(row).icon().isNull(), row)
 
-    def test_history_off_leaves_only_the_progress(self):
-        PARAMS.history.enabled = False
-        job = mock.Mock(run=mock.AsyncMock(return_value=True))
-        with mock.patch.object(
-            Bouzyges, "prepare", mock.AsyncMock(return_value=job)
-        ):
-            asyncio.run(self.screen.run())
-        self.assertTrue(self.screen.terms.isHidden())
-        self.assertFalse(self.screen.no_history.isHidden())
-
     def test_configuration_can_be_read_and_copied(self):
         dialog = ConfigDialog({"format": "SCG"}, self.window)
         self.addCleanup(dialog.deleteLater)

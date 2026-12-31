@@ -61,8 +61,6 @@ class HistoryParameters(ConfigModel):
 Parameters of the history of each run, `history.jsonl` in its directory.
 """
 
-    enabled: bool = True
-    """Record the decisions about every term as they are made"""
     rules: bool = True
     """Also record what is decided by rules, without asking the LLM"""
     llm_detail: bool = False

@@ -26,7 +26,7 @@ Each distinct row, by `vocab`, `code`, `term` and the other columns, is processe
 
 ## Run directory
 
-Each run makes a directory of its own in `out_dir`, named like `brave-otter-20261227`, with the results and the failed terms. The log and the [run history](../developer/history.md) go there too, unless turned off. The window and headless runs do the same.
+Each run makes a directory of its own in `out_dir`, named like `brave-otter-20261227`, with the results and the failed terms. The log and the [run history](../developer/history.md) go there too. The log can be turned off. The window and headless runs do the same.
 
 `out_dir` has to exist. The output file name is a name, not a path.
 

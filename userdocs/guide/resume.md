@@ -1,6 +1,6 @@
 # Resuming a run
 
-If a run failed, was stopped or crashed, you can continue it instead of starting over. Resuming needs the run history, which is on by default.
+If a run failed, was stopped or crashed, you can continue it instead of starting over. Resuming reads the run history.
 
 - Terms that are already done are kept and not processed again.
 - Failed and unfinished terms are processed again.

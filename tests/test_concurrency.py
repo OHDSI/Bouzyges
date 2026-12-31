@@ -1,4 +1,5 @@
 import asyncio
+import tempfile
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, TestCase, mock
 
@@ -29,14 +30,17 @@ class TestWorkerConcurrency(IsolatedAsyncioTestCase):
 
         bouzyges = Bouzyges.__new__(Bouzyges)
         bouzyges.logger = mock.Mock()
-        bouzyges.run_dir = ""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        bouzyges.run_dir = directory.name
         bouzyges.history = History()
+        bouzyges._record_start = mock.AsyncMock()
+        bouzyges._record_done = mock.AsyncMock()
         bouzyges.resume = None
         bouzyges.portraits = {i: i for i in range(5)}
         bouzyges.snomed = SimpleNamespace(async_client=mock.AsyncMock())
 
         with (
-            mock.patch.object(PARAMS.history, "enabled", False),
             mock.patch("bouzyges.core.bouzyges.BouzygesWorker", FakeWorker),
             mock.patch.object(PARAMS.run, "max_concurrent_workers", 2),
         ):

@@ -187,11 +187,6 @@ class RunScreen(QtWidgets.QWidget):
         self.terms.setChildrenCollapsible(False)
         self.terms.setSizes([310, 650])
         self.terms.setStretchFactor(1, 1)
-        self.no_history = hint(
-            "Run history is off, so terms and graphs are not shown."
-        )
-        self.no_history.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
-
         top = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(top)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -201,7 +196,7 @@ class RunScreen(QtWidgets.QWidget):
         layout.addWidget(self.run_status)
         layout.addWidget(self.progress_bar)
         layout.addWidget(self.terms, 1)
-        layout.addWidget(self.no_history, 1)
+        self._terms_layout = layout
 
         # The window puts the run log below
         self.split = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
@@ -227,8 +222,6 @@ class RunScreen(QtWidgets.QWidget):
         self.hierarchy.set_collapsible(False)
         self.attributes.show_boxes([])
         self.term_note.clear()
-        self.terms.setVisible(True)
-        self.no_history.setVisible(False)
         self.reset_progress()
 
     def open_new(self) -> None:
@@ -428,9 +421,6 @@ class RunScreen(QtWidgets.QWidget):
 
         self._stopping = False
         self._set_running(True)
-        recording = PARAMS.history.enabled
-        self.terms.setVisible(recording)
-        self.no_history.setVisible(not recording)
         self._job_started = False
         outcome = "Error occurred"
         run_dir = None

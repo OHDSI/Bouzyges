@@ -85,12 +85,6 @@
       "additionalProperties": false,
       "description": "Parameters of the history of each run, `history.jsonl` in its directory.",
       "properties": {
-        "enabled": {
-          "default": true,
-          "description": "Record the decisions about every term as they are made",
-          "title": "Enabled",
-          "type": "boolean"
-        },
         "rules": {
           "default": true,
           "description": "Also record what is decided by rules, without asking the LLM",

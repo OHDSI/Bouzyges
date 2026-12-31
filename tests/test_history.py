@@ -305,14 +305,6 @@ class TestTerminalEvents(HistoryCase):
         self.assertEqual(len(stopped), 2)
         self.assertEqual({e["reason"] for e in stopped}, {"aborted"})
 
-    async def test_turned_off(self):
-        async def run(worker, report_progress):
-            raise ValueError("no")
-
-        with mock.patch.object(PARAMS.history, "enabled", False):
-            await self.run_job(self.job("a"), run)
-        self.assertFalse(self.path.exists())
-
 
 if __name__ == "__main__":
     unittest.main()
