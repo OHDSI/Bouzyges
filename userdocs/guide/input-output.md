@@ -50,7 +50,7 @@ A `failed` list is added if a term [fails](errors.md#some-terms-fail). The CSV o
 
 ### SNOMED CT Compositional Grammar (`SCG`)
 
-Columns: `term`, one for each attribute, `scg`, `ancestors_json` and `ancestors_scg`. Grouping rules are not applied.
+Columns: `vocab`, `code`, `term`, one for each attribute, `scg`, `ancestors_json` and `ancestors_scg`. An attribute first met after the table was started gets its column at the end. Grouping rules are not applied.
 
 ### Concept Relationship Stage (`CRS`)
 

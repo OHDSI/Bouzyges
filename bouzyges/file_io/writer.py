@@ -154,9 +154,7 @@ another attempt takes its place.
             return
         self._replace_rows(path, rows, options)
 
-    def remove_result(
-        self, portrait: SemanticPortrait, previous_scg: str | None
-    ) -> None:
+    def remove_result(self, portrait: SemanticPortrait) -> None:
         """\
 Drop what was written about `portrait` as a result since rejected, before the
 outcome of another attempt takes its place.
@@ -179,16 +177,15 @@ outcome of another attempt takes its place.
 
         options = self._csv_options(escapechar=None)
         rows = self._read_rows(self.path, options)
-        if self.format == "CRS":
-            # Without them it was not written
-            matches = (
-                rows["vocabulary_id_1"] == str(portrait.metadata.get("vocab"))
-            ) & (rows["concept_code_1"] == str(portrait.metadata.get("code")))
-        else:
-            # The table has no codes to tell equal terms apart
-            matches = (rows["term"] == portrait.source_term) & (
-                rows["scg"] == str(previous_scg)
-            )
+        vocab, code = (
+            ("vocabulary_id_1", "concept_code_1")
+            if self.format == "CRS"
+            else ("vocab", "code")
+        )
+        # Without them it was not written
+        matches = (rows[vocab] == str(portrait.metadata.get("vocab"))) & (
+            rows[code] == str(portrait.metadata.get("code"))
+        )
         self._replace_rows(self.path, rows[~matches], options)
 
     @staticmethod
@@ -289,6 +286,8 @@ are not formally defined.
         for result in results:
             portrait, map_ = result.portrait, result.name_map
             row = {}
+            row["vocab"] = portrait.metadata.get("vocab")
+            row["code"] = portrait.metadata.get("code")
             row["term"] = portrait.source_term
             row.update(portrait.attributes)
             row["scg"] = portrait.to_scg()

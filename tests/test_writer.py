@@ -159,7 +159,8 @@ class TestScgOutput(WriterCase):
         await self.writer("SCG").write_chosen([make_result()], self.snomed)
         header, row = self.read_rows()
         record = dict(zip(header, row))
-        self.assertEqual(record["term"], "Liver abscess")
+        self.assertEqual(header[:3], ["vocab", "code", "term"])
+        self.assertEqual(row[:3], ["SRC", "C1", "Liver abscess"])
         self.assertEqual(record[str(ATTR)], str(VALUE))
         self.assertEqual(record["scg"], f"<<<{ANCHOR}:{ATTR}={VALUE}")
         self.assertEqual(
@@ -190,7 +191,7 @@ class TestScgOutput(WriterCase):
                 [make_result(term)], self.snomed
             )
         rows = self.read_rows()
-        self.assertEqual([r[0] for r in rows], ["term", "a", "b"])
+        self.assertEqual([r[2] for r in rows], ["term", "a", "b"])
 
     async def test_appended_rows_align_when_attributes_differ(self):
         other = SCTID(116676008)
@@ -295,6 +296,23 @@ class TestFailures(WriterCase):
                     rows[1:],
                     [["SRC", "C9", "Gout", "Error: first, second"]] * 2,
                 )
+
+
+class TestRemoveResult(WriterCase):
+    async def test_scg_drops_the_row_of_the_code_only(self):
+        # Equal but for the code
+        results = [
+            make_result(metadata={"code": code, "vocab": "SRC"})
+            for code in ("C1", "C2")
+        ]
+        await self.writer("SCG", append=True).write_chosen(results, self.snomed)
+
+        # Again, as after a crash between removal and write
+        for _ in range(2):
+            self.writer("SCG", append=True).remove_result(results[0].portrait)
+            self.assertEqual(
+                [row[1] for row in self.read_rows()], ["code", "C2"]
+            )
 
 
 if __name__ == "__main__":

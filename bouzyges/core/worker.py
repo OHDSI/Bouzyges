@@ -77,8 +77,6 @@ source term.
     decider: Decider | None = None
     # Its earlier result was rejected, and may be in the output file
     rejected = False
-    replaces: str | None = None
-    """The expression that was rejected"""
 
     def __init__(
         self, idx: int, portrait: SemanticPortrait, bouzyges: Bouzyges
@@ -119,7 +117,7 @@ source term.
     def forget_rejected(self) -> None:
         """Take out of the output the result that this run replaces."""
         if self.rejected:
-            self.writer.remove_result(self.portrait, self.replaces)
+            self.writer.remove_result(self.portrait)
 
     async def run(self, report_progress) -> WrappedResult:
         """\

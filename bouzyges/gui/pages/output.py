@@ -24,13 +24,14 @@ FORMATS = [*FileWriter.get_formats(), "history_only"]
 
 FORMAT_DESCRIPTIONS = {
     "SCG": (
-        "A CSV table with one row for each term: the term; a column for each "
-        "attribute, headed by its SNOMED identifier and holding the "
+        "A CSV table with one row for each term: the source vocabulary "
+        "(<code>vocab</code>), code (<code>code</code>) and term; a column for "
+        "each attribute, headed by its SNOMED identifier and holding the "
         "identifier of the value; the post-coordinated expression "
         "(<code>scg</code>); and the proximal ancestors, both as JSON "
         "(<code>ancestors_json</code>) and as an expression "
-        "(<code>ancestors_scg</code>). Source vocabularies and codes are not "
-        "included. Expressions are neither normalised nor validated."
+        "(<code>ancestors_scg</code>). Expressions are neither normalised nor "
+        "validated."
     ),
     "CRS": (
         "A CSV table laid out as OMOP <code>CONCEPT_RELATIONSHIP_STAGE</code>: "

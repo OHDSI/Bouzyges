@@ -454,7 +454,6 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         for worker in workers:
             job_id = worker.portrait.job_id
             if job_id in rejected:
-                worker.replaces = rejected[job_id]
                 worker.rejected = True
 
         done: list[BouzygesWorker] = []
