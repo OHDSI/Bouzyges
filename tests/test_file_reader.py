@@ -94,6 +94,22 @@ class TestUniqueCodes(unittest.TestCase):
         portraits = self.parse(*(f"A,{code},a,," for code in codes))
         self.assertEqual([p.metadata["code"] for p in portraits], codes)
 
+    def test_empty_vocab_is_refused(self):
+        for row in (",2,a,,", "  ,2,a,,", '"",2,a,,'):
+            with self.subTest(row=row):
+                message = self.assert_refused("A,1,b,,", row)
+                self.assertIn("vocab is empty in data row(s) 2", message)
+
+    def test_missing_vocab_cell_is_refused(self):
+        with self.assertRaises(InputError) as refusal:
+            self.parse("1,a,A", "2,b", header="code,term,vocab")
+        self.assertIn("vocab is empty in data row(s) 2", str(refusal.exception))
+
+    def test_vocabularies_that_read_as_missing_values_are_kept(self):
+        vocabs = ["NA", "nan", "null", "None"]
+        portraits = self.parse(*(f"{vocab},1,a,," for vocab in vocabs))
+        self.assertEqual([p.metadata["vocab"] for p in portraits], vocabs)
+
     def test_exact_duplicates_and_other_vocabularies_are_accepted(self):
         portraits = self.parse(
             "A,1,Gout,x,", "A,1,Gout,x,", "B,1,Gout,x,", "A,2,Gout,x,"

@@ -20,6 +20,7 @@ def read_table(source: str | IO[bytes], **options) -> pd.DataFrame:
     """\
 Read CSV as text. Codes are taken as written, so that an empty one is not
 mistaken for the code "nan", nor a code such as "NA" for an empty one.
+Vocabularies are taken the same way.
 """
     with warnings.catch_warnings():
         # The converter takes the place of the type, which is meant here
@@ -27,7 +28,10 @@ mistaken for the code "nan", nor a code such as "NA" for an empty one.
             "ignore", "Both a converter and dtype", pd.errors.ParserWarning
         )
         return pd.read_csv(
-            source, dtype=str, converters={"code": str}, **options
+            source,
+            dtype=str,
+            converters={"vocab": str, "code": str},
+            **options,
         )
 
 
@@ -88,16 +92,17 @@ Parse the file into a list of SemanticPortrait objects
 
     def verify(self) -> None:
         """\
-Raise InputError if a row has no code, or if different rows share a
-vocabulary and a code. Exact duplicates are one row.
+Raise InputError if a row has no vocabulary or no code, or if different
+rows share both. Exact duplicates are one row.
 """
         if self.content is None:
             raise BouzygesError("No content to verify")
 
-        if "code" in self.content.columns:
-            self._verify_codes_given(self.content["code"])
-
         key = ["vocab", "code"]
+        for column in key:
+            if column in self.content.columns:
+                self._verify_given(self.content[column])
+
         # Missing columns are reported by whoever needs them
         if not set(key) <= set(self.content.columns):
             return
@@ -119,12 +124,12 @@ vocabulary and a code. Exact duplicates are one row.
             f"{self.read_parameters.file} share: {named}"
         )
 
-    def _verify_codes_given(self, codes: pd.Series) -> None:
+    def _verify_given(self, values: pd.Series) -> None:
         # Numbered from the first row after the header; blank lines are not rows
         empty = [
             str(number)
-            for number, code in enumerate(codes, start=1)
-            if pd.isna(code) or not str(code).strip()
+            for number, value in enumerate(values, start=1)
+            if pd.isna(value) or not str(value).strip()
         ]
         if not empty:
             return
@@ -132,8 +137,9 @@ vocabulary and a code. Exact duplicates are one row.
         if (more := len(empty) - NAMED_CODES) > 0:
             named += f" and {more} more"
         raise InputError(
-            f"Every row needs a code, but in {self.read_parameters.file} the "
-            f"code is empty in data row(s) {named}"
+            f"Every row needs a {values.name}, but in "
+            f"{self.read_parameters.file} the {values.name} is empty in data "
+            f"row(s) {named}"
         )
 
     @staticmethod
