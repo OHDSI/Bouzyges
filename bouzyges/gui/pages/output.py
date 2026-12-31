@@ -15,7 +15,11 @@ FORMAT_NAMES = {
     "SCG": "SNOMED CT Compositional Grammar (SCG)",
     "CRS": "OMOP Concept Relationship Stage (CRS)",
     "JSON": "JSON",
+    "history_only": "Decide later (history_only)",
 }
+
+# What the step offers: the files a run can write, or none of them
+FORMATS = [*FileWriter.get_formats(), "history_only"]
 
 
 FORMAT_DESCRIPTIONS = {
@@ -42,6 +46,10 @@ FORMAT_DESCRIPTIONS = {
         "preferred terms, the post-coordinated expression, and the source "
         "<code>vocab</code> and <code>code</code>."
     ),
+    "history_only": (
+        "No output file is written during the run. Export the results in any "
+        "format from the result screen afterwards."
+    ),
 }
 
 
@@ -63,9 +71,7 @@ class OutputPage(StepPage):
         self.file_box.layout().addWidget(self.destination)
 
         self.format_options = QtWidgets.QComboBox()
-        self.format_options.addItems(
-            FORMAT_NAMES[f] for f in FileWriter.get_formats()
-        )
+        self.format_options.addItems(FORMAT_NAMES[f] for f in FORMATS)
         format_box = self.add_field("Format", self.format_options)
         self.format_description = hint()
         format_box.layout().addWidget(self.format_description)
@@ -87,14 +93,12 @@ class OutputPage(StepPage):
     def _load(self) -> None:
         self.dir_input.setText(PARAMS.out_dir)
         self.file_input.setText(PARAMS.write.file)
-        self.format_options.setCurrentIndex(
-            FileWriter.get_formats().index(PARAMS.format)
-        )
+        self.format_options.setCurrentIndex(FORMATS.index(PARAMS.format))
         self.csv_options.load()
         self._show_format()
 
     def _show_format(self) -> None:
-        self.csv_options.setEnabled(PARAMS.format != "JSON")
+        self.csv_options.setEnabled(PARAMS.format in ("SCG", "CRS"))
         self.format_description.setText(FORMAT_DESCRIPTIONS[PARAMS.format])
 
     def dir_changed(self, text: str) -> None:
@@ -106,7 +110,7 @@ class OutputPage(StepPage):
         self.logger.debug(f"Output file set to: {text}")
 
     def format_changed(self, index: int) -> None:
-        PARAMS.format = FileWriter.get_formats()[index]
+        PARAMS.format = FORMATS[index]
         self._show_format()
         self.logger.info(f"Output format changed to {PARAMS.format}")
 
@@ -118,7 +122,7 @@ class OutputPage(StepPage):
         if problem := file_name_problem(PARAMS.write.file):
             problems.append((self.file_box, problem))
         write = PARAMS.write
-        if PARAMS.format != "JSON" and len(write.quotechar) != 1:
+        if PARAMS.format in ("SCG", "CRS") and len(write.quotechar) != 1:
             message = "The quote character must be a single character."
             problems.append((self.csv_box, message))
         return problems
@@ -135,6 +139,8 @@ class OutputPage(StepPage):
         return os.path.abspath(PARAMS.out_dir)
 
     def summary(self) -> str:
+        if PARAMS.format == "history_only":
+            return f"Exported later, from a new directory of {self._parent()}"
         return (
             f"{FORMAT_NAMES[PARAMS.format]} to {PARAMS.write.file} in a new "
             f"directory of {self._parent()}"

@@ -541,8 +541,9 @@ Parameters for the run of the program.
     format: OutFormat = "JSON"
     """\
 Output format: "JSON" (recommended), "SCG" for a table of SNOMED CT
-Compositional Grammar expressions, or "CRS" for a table in the layout of the
-OMOP Concept Relationship Stage
+Compositional Grammar expressions, "CRS" for a table in the layout of the
+OMOP Concept Relationship Stage, or "history_only" to write no output file and
+export the results later
 """
     out_dir: str = pydantic.Field(default_factory=os.getcwd)
     """\

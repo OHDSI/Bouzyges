@@ -878,11 +878,12 @@
     },
     "format": {
       "default": "JSON",
-      "description": "Output format: \"JSON\" (recommended), \"SCG\" for a table of SNOMED CT\nCompositional Grammar expressions, or \"CRS\" for a table in the layout of the\nOMOP Concept Relationship Stage",
+      "description": "Output format: \"JSON\" (recommended), \"SCG\" for a table of SNOMED CT\nCompositional Grammar expressions, \"CRS\" for a table in the layout of the\nOMOP Concept Relationship Stage, or \"history_only\" to write no output file and\nexport the results later",
       "enum": [
         "SCG",
         "CRS",
-        "JSON"
+        "JSON",
+        "history_only"
       ],
       "title": "Format",
       "type": "string"

@@ -54,12 +54,19 @@ A class to write resulting files.
                 self.write_chosen = self.to_concept_relationship_stage
             case "JSON":
                 self.write_chosen = self.to_json
+            case "history_only":
+                self.write_chosen = self._write_nothing
             case _:
                 raise NotImplementedError
 
     @staticmethod
     def get_formats() -> list[OutFormat]:
         return ["SCG", "CRS", "JSON"]
+
+    async def _write_nothing(
+        self, results: Iterable[WrappedResult], snomed: SnomedAPI
+    ) -> None:
+        """The results are only in the history, to be exported later."""
 
     @property
     def failures_path(self) -> str:
@@ -76,6 +83,8 @@ to the output, as neither CSV format has room for them.
         """\
 Record the terms that have no result, appending like results are.
 """
+        if self.format == "history_only":
+            return
         rows = [
             {
                 "term": failure.portrait.source_term,
@@ -109,6 +118,8 @@ Record the terms that have no result, appending like results are.
 Drop the oldest record of `portrait` as a failed term, before the outcome of
 another attempt takes its place.
 """
+        if self.format == "history_only":
+            return
         if self.format == "JSON":
             content = self._read_json()
             failed = content.get("failed", [])

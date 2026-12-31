@@ -563,7 +563,12 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         if self.failures:
             self.logger.error(
                 f"{len(self.failures)} of {len(workers)} terms failed; "
-                f"recorded in {writer.failures_path}"
+                f"recorded in "
+                + (
+                    self.history.path
+                    if PARAMS.format == "history_only"
+                    else writer.failures_path
+                )
             )
 
         self.logger.info("Routine finished")

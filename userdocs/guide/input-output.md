@@ -32,7 +32,7 @@ Each run makes a directory of its own in `out_dir`, named like `brave-otter-2026
 
 ## Output formats
 
-The `format` setting takes `JSON` (recommended), `SCG` (SNOMED CT Compositional Grammar) or `CRS` (Concept Relationship Stage).
+The `format` setting takes `JSON` (recommended), `SCG` (SNOMED CT Compositional Grammar) or `CRS` (Concept Relationship Stage). With `history_only`, "Decide later" in the window, the run writes no output file, and you export the results from the [result screen](gui.md#results) afterwards.
 
 ### JSON
 

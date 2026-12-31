@@ -60,6 +60,6 @@ SnomedSchemaOption = Literal["snowstorm", "hermes", "rf2"]
 JsonPrimitive = int | float | str | bool | None
 Json = dict[str, "Json"] | list["Json"] | JsonPrimitive
 JsonDict = dict[str, Json]
-OutFormat = Literal["SCG", "CRS", "JSON"]
+OutFormat = Literal["SCG", "CRS", "JSON", "history_only"]
 T = TypeVar("T")
 Url = str
