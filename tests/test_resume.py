@@ -21,7 +21,7 @@ from bouzyges.history import (
 )
 from bouzyges.models import WrappedResult
 from bouzyges.parameters import PARAMS, RunParameters
-from bouzyges.prompt import OpenAIPromptFormat, VerbosePromptFormat
+from bouzyges.prompt import OpenAIPromptFormat
 from bouzyges.resume import ResumeError, load_resume
 from bouzyges.utils.exceptions import BouzygesError
 from tests.test_worker_attribute_refresh import (
@@ -186,7 +186,7 @@ class RunCase(Directory):
         reader = FileReader(PARAMS.read)
         reader.read()
         prompter = mock.Mock(model_id="model", min_attempts=3)
-        prompter.prompt_format = VerbosePromptFormat()
+        prompter.prompt_format = OpenAIPromptFormat()
         job = Bouzyges(
             self.snomed(),
             prompter,

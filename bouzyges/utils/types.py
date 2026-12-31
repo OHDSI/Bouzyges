@@ -55,7 +55,7 @@ Boolean answer constants for prompters for yes/no questions
         return cls.YES if value else cls.NO
 
 
-PrompterOption = Literal["human", "openai", "azure"]
+PrompterOption = Literal["openai", "azure"]
 SnomedSchemaOption = Literal["snowstorm", "hermes", "rf2"]
 JsonPrimitive = int | float | str | bool | None
 Json = dict[str, "Json"] | list["Json"] | JsonPrimitive

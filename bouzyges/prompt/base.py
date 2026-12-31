@@ -150,19 +150,7 @@ Abstract class for formatting prompts for the LLM agent.
         "[Lung structure], [Heart structure], [Kidney structure], a good "
         "answer would end with the line 'The answer is [Lung structure]'."
     )
-    ESCAPE_INSTRUCTIONS = _ESCAPE_TEMPLATE.replace("{none}", EscapeHatch.WORD)
     words: Words = Words()
-
-    def instructions(
-        self, multiple_choice: bool = False, allow_escape: bool = False
-    ) -> str:
-        """Instructions that apply to one kind of task."""
-        parts = [self.INSTRUCTIONS]
-        if multiple_choice:
-            parts.append(self.CHOICE_INSTRUCTIONS)
-            if allow_escape:
-                parts.append(self.ESCAPE_INSTRUCTIONS)
-        return " ".join(parts)
 
     @staticmethod
     def subsumption_question(

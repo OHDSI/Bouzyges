@@ -31,7 +31,5 @@ def run_gui(
     LOGGER.info(
         f"Parameters loaded: {json.dumps(PARAMS.model_dump(), indent=2)}"
     )
-    if not resume:  # Else done as the run was opened
-        window.warn_about_prompter()
     with loop:
         loop.run_forever()

@@ -26,7 +26,7 @@ from bouzyges.decider import (
 from bouzyges.file_io import FileReader
 from bouzyges.history import HISTORY_FILE, read_history
 from bouzyges.parameters import PARAMS, RunParameters, SystemOneParameters
-from bouzyges.prompt import VerbosePromptFormat
+from bouzyges.prompt import OpenAIPromptFormat
 from bouzyges.resume import load_resume
 from bouzyges.run_view import (
     ACCEPTED_LLM,
@@ -124,7 +124,7 @@ class Llm(FakePrompter):
 
     model_id = "model"
     min_attempts = 1
-    prompt_format = VerbosePromptFormat()
+    prompt_format = OpenAIPromptFormat()
 
     def __init__(self, yes=True, value=None):
         super().__init__()

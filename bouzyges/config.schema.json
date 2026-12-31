@@ -9,7 +9,6 @@
           "default": "openai",
           "description": "LLM interface to use: \"openai\" for the OpenAI API and servers compatible with\nit, \"azure\" for Azure OpenAI",
           "enum": [
-            "human",
             "openai",
             "azure"
           ],

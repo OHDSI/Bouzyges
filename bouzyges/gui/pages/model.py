@@ -15,15 +15,6 @@ from ..connection import LLM_TIMEOUT, ConnectionTest, ping_model
 from ..widgets import hint, set_icon
 from .base import Problem, StepPage
 
-# The "human" prompter asks on the command line: headless runs only
-GUI_PROMPTERS = {
-    key: name for key, name in AVAILABLE_PROMPTERS.items() if key != "human"
-}
-HUMAN_MESSAGE = (
-    'The configuration names the "human" prompter, which asks its questions '
-    "on the command line and works only with --headless. Choose another "
-    "prompter here, or run this configuration headless."
-)
 # The secret each prompter needs
 CREDENTIALS = {"openai": "OPENAI_API_KEY", "azure": "AZURE_API_KEY"}
 # The setting that holds the endpoint of each, and the variable it defaults to
@@ -47,14 +38,8 @@ class ModelPage(StepPage):
     def __init__(self) -> None:
         super().__init__()
 
-        self.warning = QtWidgets.QLabel(HUMAN_MESSAGE)
-        self.warning.setWordWrap(True)
-        self.warning.setStyleSheet("color: #c0392b; font-weight: bold;")
-        self.body.addWidget(self.warning)
-
         self.prompter_options = QtWidgets.QComboBox()
-        self.prompter_options.addItems(GUI_PROMPTERS.values())
-        self.prompter_options.setPlaceholderText("Choose a prompter")
+        self.prompter_options.addItems(AVAILABLE_PROMPTERS.values())
         self.add_field("Prompter", self.prompter_options)
 
         self.model_input = QtWidgets.QLineEdit()
@@ -116,10 +101,8 @@ class ModelPage(StepPage):
             )
 
     def _load(self) -> None:
-        keys = list(GUI_PROMPTERS)
-        prompter = PARAMS.api.prompter
         self.prompter_options.setCurrentIndex(
-            keys.index(prompter) if prompter in keys else -1
+            list(AVAILABLE_PROMPTERS).index(PARAMS.api.prompter)
         )
         self.model_input.setText(PARAMS.api.llm_model_id)
         for prompter, edit in self.endpoints.items():
@@ -129,10 +112,6 @@ class ModelPage(StepPage):
 
     def _show_relevant(self) -> None:
         prompter = PARAMS.api.prompter
-        usable = prompter in ENDPOINTS
-        self.warning.setVisible(prompter == "human")
-        self.connection.setVisible(usable)
-        self.credential_box.setVisible(usable)
         for name, box in self.endpoint_boxes.items():
             box.setVisible(name == prompter)
         azure = prompter == "azure"
@@ -156,7 +135,7 @@ class ModelPage(StepPage):
             self.credential_status.setText(f"{name}: {state}")
 
     def prompter_changed(self, index: int) -> None:
-        PARAMS.api.prompter = list(GUI_PROMPTERS)[index]
+        PARAMS.api.prompter = list(AVAILABLE_PROMPTERS)[index]
         self._show_relevant()
         self.logger.debug(f"Prompter changed to: {PARAMS.api.prompter}")
 
@@ -171,9 +150,6 @@ class ModelPage(StepPage):
 
     def check(self) -> list[Problem]:
         prompter = PARAMS.api.prompter
-        if prompter == "human":
-            # The banner at the top says it
-            return [(None, HUMAN_MESSAGE)]
         problems: list[Problem] = []
         setting, variable = ENDPOINTS[prompter]
         # The OpenAI API has an address of its own, Azure resources do not

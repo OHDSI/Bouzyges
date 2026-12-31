@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import httpx2
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,8 +16,8 @@ from bouzyges.core.worker import BouzygesWorker
 from bouzyges.history import HISTORY_FILE, SCHEMA_VERSION, History
 from bouzyges.models import SemanticPortrait, WrappedResult
 from bouzyges.parameters import PARAMS, APIParameters, OutputParameters
-from bouzyges.prompt import VerbosePromptFormat
-from bouzyges.prompter import HumanPrompter
+from bouzyges.prompt import OpenAIPromptFormat
+from bouzyges.prompter import OpenAIPrompter
 from bouzyges.utils.exceptions import OutputError
 from tests.test_worker_attribute_refresh import (
     BASE_ATTR,
@@ -180,13 +182,24 @@ class TestDecisions(HistoryCase):
 
 
 class TestLlmDetail(HistoryCase):
-    def prompter(self) -> HumanPrompter:
-        answers = iter(["no idea", "[AYE]"])
-        return HumanPrompter(
-            APIParameters(cache_db=None),
-            prompt_function=lambda _: next(answers),
-            prompt_format=VerbosePromptFormat(),
+    def prompter(self) -> OpenAIPrompter:
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "key"}):
+            prompter = OpenAIPrompter(
+                api_parameters=APIParameters(cache_db=None),
+                prompt_format=OpenAIPromptFormat(),
+                http_client=httpx2.AsyncClient(),
+                repeat_prompts=1,
+                model="model",
+            )
+
+        def completion(text):
+            message = mock.Mock(content=text)
+            return mock.Mock(choices=[mock.Mock(message=message)], usage=None)
+
+        prompter._get_completion = mock.AsyncMock(
+            side_effect=[completion("no idea"), completion("[AYE]")]
         )
+        return prompter
 
     async def ask(self, **settings) -> list[dict]:
         history = History(str(self.path), "job", **settings)

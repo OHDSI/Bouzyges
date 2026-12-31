@@ -20,8 +20,8 @@ import tenacity
 from bouzyges.core.bouzyges import Bouzyges
 from bouzyges.parameters import PARAMS
 from bouzyges.parameters.defaults import DEFAULT_GUIDE_CACHE_DIR
-from bouzyges.prompt import OpenAIPromptFormat, VerbosePromptFormat
-from bouzyges.prompter import HumanPrompter, OpenAIPrompter
+from bouzyges.prompt import OpenAIPromptFormat
+from bouzyges.prompter import OpenAIPrompter
 from bouzyges.snomed import HermesAPI, SnowstormAPI, editorial_guide
 from bouzyges.snomed.editorial_guide import (
     EditorialGuide,
@@ -551,20 +551,6 @@ class TestCompressedNotes(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(await guide.note("Colour"), "Shade of it.")
                 self.assertEqual(await guide.note("Colour"), "Shade of it.")
                 self.assertEqual(len(self.sections), 1)
-
-    async def test_human_prompter_keeps_the_opening_sentence(self):
-        saved = PARAMS.api.cache_db
-        PARAMS.api.cache_db = None
-        self.addCleanup(setattr, PARAMS.api, "cache_db", saved)
-        prompter = HumanPrompter(
-            PARAMS.api,
-            prompt_function=mock.Mock(side_effect=AssertionError),
-            prompt_format=VerbosePromptFormat(),
-        )
-        guide = EditorialGuide("x", {"finding/a.md": self.PAGE})
-        guide.compress_with(prompter.compress_note)
-        with self.assertLogs(guide_logger, "WARNING"):
-            self.assertEqual(await guide.note("Colour"), "Shade of it.")
 
 
 class SettingsCase(unittest.TestCase):

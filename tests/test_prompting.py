@@ -6,7 +6,7 @@ import json
 import unittest
 
 from bouzyges.parameters import PARAMS
-from bouzyges.prompt import OpenAIPromptFormat, Prompt, VerbosePromptFormat
+from bouzyges.prompt import OpenAIPromptFormat, Prompt
 from bouzyges.prompter import Prompter
 from bouzyges.utils.constants import NULL_ANSWER
 from bouzyges.utils.exceptions import PrompterError
@@ -31,8 +31,6 @@ def option_lines(prompt) -> list[str]:
 
 
 class OptionContainers(unittest.TestCase):
-    FORMATS = (VerbosePromptFormat, OpenAIPromptFormat)
-
     def containers(self):
         return {
             "dict values view": OPTIONS.values(),
@@ -43,37 +41,35 @@ class OptionContainers(unittest.TestCase):
         }
 
     def test_supertype_options_are_sorted_whatever_the_container(self):
-        for fmt in self.FORMATS:
-            for name, options in self.containers().items():
-                with self.subTest(format=fmt.__name__, container=name):
-                    prompt = fmt().form_supertype("term", options)
-                    self.assertEqual(
-                        option_lines(prompt)[:2], ["- [Alpha]", "- [Beta]"]
-                    )
-                    self.assertEqual(prompt.options, {"Alpha", "Beta"})
+        for name, options in self.containers().items():
+            with self.subTest(container=name):
+                prompt = OpenAIPromptFormat().form_supertype("term", options)
+                self.assertEqual(
+                    option_lines(prompt)[:2], ["- [Alpha]", "- [Beta]"]
+                )
+                self.assertEqual(prompt.options, {"Alpha", "Beta"})
 
     def test_attribute_value_options_are_sorted_whatever_the_container(self):
-        for fmt in self.FORMATS:
-            for name, options in self.containers().items():
-                with self.subTest(format=fmt.__name__, container=name):
-                    prompt = fmt().form_attr_value("term", "Attr", options)
-                    self.assertEqual(
-                        option_lines(prompt)[:2], ["- [Alpha]", "- [Beta]"]
-                    )
-                    self.assertEqual(prompt.options, {"Alpha", "Beta"})
+        for name, options in self.containers().items():
+            with self.subTest(container=name):
+                prompt = OpenAIPromptFormat().form_attr_value(
+                    "term", "Attr", options
+                )
+                self.assertEqual(
+                    option_lines(prompt)[:2], ["- [Alpha]", "- [Beta]"]
+                )
+                self.assertEqual(prompt.options, {"Alpha", "Beta"})
 
     def test_equal_prompts_for_equal_options_in_any_container(self):
         # Cache keys depend on it
-        for fmt in self.FORMATS:
-            self.assertEqual(
-                fmt().form_supertype("t", OPTIONS.values()),
-                fmt().form_supertype(
-                    "t", tuple(reversed(list(OPTIONS.values())))
-                ),
-            )
+        fmt = OpenAIPromptFormat()
+        self.assertEqual(
+            fmt.form_supertype("t", OPTIONS.values()),
+            fmt.form_supertype("t", tuple(reversed(list(OPTIONS.values())))),
+        )
 
     def test_option_context_is_attached_to_its_option(self):
-        prompt = VerbosePromptFormat().form_supertype(
+        prompt = OpenAIPromptFormat().form_supertype(
             "t", OPTIONS.values(), options_context={"Alpha": "first letter"}
         )
         self.assertIn("- [Alpha]: first letter", text_of(prompt))
@@ -112,21 +108,13 @@ default prompt, intended or not, asks every question anew.
 
 class EscapeHatchInPrompts(unittest.TestCase):
     def test_supertype_offers_escape_only_when_allowed(self):
-        for fmt in (VerbosePromptFormat, OpenAIPromptFormat):
-            with self.subTest(format=fmt.__name__):
-                allowed = fmt().form_supertype("t", OPTIONS.values(), True)
-                refused = fmt().form_supertype("t", OPTIONS.values(), False)
-                self.assertEqual(allowed.escape_hatch, ESCAPE)
-                self.assertIn(
-                    f"- {ESCAPE}: None of the above", text_of(allowed)
-                )
-                self.assertIsNone(refused.escape_hatch)
-                self.assertNotIn("None of the above", text_of(refused))
-        offered = VerbosePromptFormat().form_attr_value(
-            "t", "A", OPTIONS.values()
-        )
-        self.assertEqual(offered.escape_hatch, EscapeHatch.WORD)
-        self.assertIn("None of the above", text_of(offered))
+        fmt = OpenAIPromptFormat()
+        allowed = fmt.form_supertype("t", OPTIONS.values(), True)
+        refused = fmt.form_supertype("t", OPTIONS.values(), False)
+        self.assertEqual(allowed.escape_hatch, ESCAPE)
+        self.assertIn(f"- {ESCAPE}: None of the above", text_of(allowed))
+        self.assertIsNone(refused.escape_hatch)
+        self.assertNotIn("None of the above", text_of(refused))
 
     def test_openai_attribute_value_honours_allow_escape(self):
         fmt = OpenAIPromptFormat()
@@ -139,13 +127,6 @@ class EscapeHatchInPrompts(unittest.TestCase):
         self.assertIsNone(refused.escape_hatch)
         self.assertNotIn("None of the above", text_of(refused))
         self.assertEqual(allowed.escape_hatch, ESCAPE)
-
-    def test_verbose_attribute_value_honours_allow_escape(self):
-        refused = VerbosePromptFormat().form_attr_value(
-            "t", "A", OPTIONS.values(), allow_escape=False
-        )
-        self.assertIsNone(refused.escape_hatch)
-        self.assertNotIn("None of the above", text_of(refused))
 
     def test_openai_supertype_without_options_is_refused(self):
         with self.assertRaises(ValueError):
@@ -247,7 +228,7 @@ class ScriptedPrompter(Prompter):
     def __init__(self, script):
         super().__init__(
             PARAMS.api.model_copy(update={"cache_db": None}),
-            prompt_format=VerbosePromptFormat(),
+            prompt_format=OpenAIPromptFormat(),
         )
         self.script = list(script)
         self.asked = []
@@ -307,8 +288,9 @@ class TestPrompterFlow(unittest.IsolatedAsyncioTestCase):
 
 class SystemMessagePerTask(unittest.TestCase):
     def test_each_task_gets_only_what_applies(self):
-        for fmt in (VerbosePromptFormat(), OpenAIPromptFormat()):
-            choice, escape = fmt.CHOICE_INSTRUCTIONS, fmt.ESCAPE_INSTRUCTIONS
+        for fmt in (OpenAIPromptFormat(),):
+            choice = fmt.CHOICE_INSTRUCTIONS
+            escape = fmt.words.escape_instruction.replace("{none}", ESCAPE)
             for name, prompt, has_choice, has_escape in (
                 ("presence", fmt.form_attr_presence("t", "A"), False, False),
                 ("subsumption", fmt.form_subsumption("t", "C"), False, False),
@@ -339,7 +321,7 @@ class AttributeDefinitionLabel(unittest.TestCase):
         )
 
     def test_definition_is_labelled_as_background(self):
-        for fmt in (VerbosePromptFormat(), OpenAIPromptFormat()):
+        for fmt in (OpenAIPromptFormat(),):
             labelled = fmt.ATTRIBUTE_BACKGROUND + self.DEFINITION
             for prompt in self.prompts(fmt, self.DEFINITION):
                 with self.subTest(fmt=type(fmt).__name__):

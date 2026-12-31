@@ -137,21 +137,7 @@ class LoadConfigTest(WindowTest):
         self.assertIn("loaded-model", text)
         self.assertNotIn("sEcReT", text)
 
-    def test_human_prompter_is_reported_and_kept(self):
-        warning = self.load({"api": {"prompter": "human"}})
-        warning.assert_called_once()
-        model = self.window.model
-        self.assertEqual(PARAMS.api.prompter, "human")
-        self.assertEqual(model.prompter_options.currentIndex(), -1)
-        self.assertTrue(model.warning.isVisibleTo(model))
-        self.assertFalse(self.window.is_marked_valid(model))
-        self.assertFalse(self.window.review.run_button.isEnabled())
-
-        model.prompter_options.setCurrentIndex(0)
-        self.assertEqual(PARAMS.api.prompter, "openai")
-        self.assertFalse(model.warning.isVisibleTo(model))
-
-    def test_human_prompter_is_not_offered(self):
+    def test_offered_prompters(self):
         options = self.window.model.prompter_options
         offered = [options.itemText(i) for i in range(options.count())]
         self.assertEqual(offered, ["OpenAI", "Azure OpenAI"])

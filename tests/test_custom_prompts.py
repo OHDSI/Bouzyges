@@ -1,6 +1,5 @@
 """Custom prompts: what is allowed, how it is stored and used."""
 
-import os
 import unittest
 from unittest import mock
 
@@ -194,18 +193,6 @@ class BeforeARun(unittest.IsolatedAsyncioTestCase):
             await Bouzyges.prepare(
                 mock.Mock(side_effect=AssertionError), run_dir=""
             )
-
-    async def test_human_prompter_warns(self):
-        self.addCleanup(setattr, PARAMS, "prompts", PARAMS.prompts)
-        self.addCleanup(setattr, PARAMS, "api", PARAMS.api)
-        PARAMS.prompts = custom(words={"aye": "YES"})
-        PARAMS.api = PARAMS.api.model_copy(
-            update={"prompter": "human", "cache_db": None}
-        )
-        logger = mock.Mock()
-        with mock.patch.dict(os.environ):
-            await Bouzyges.get_prompter(logger, None, {}, mock.Mock())
-        logger.warning.assert_called_once()
 
 
 if __name__ == "__main__":

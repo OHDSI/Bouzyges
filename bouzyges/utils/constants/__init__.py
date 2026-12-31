@@ -8,7 +8,6 @@ import csv
 AVAILABLE_PROMPTERS: dict[PrompterOption, str] = {
     "openai": "OpenAI",
     "azure": "Azure OpenAI",
-    "human": "Human",
 }
 AVAILABLE_SNOMED_SCHEMAS: dict[SnomedSchemaOption, str] = {
     "snowstorm": "Snowstorm",

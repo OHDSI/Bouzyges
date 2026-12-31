@@ -36,9 +36,7 @@ After changing the settings models, regenerate the schema with
 
 def type_of(spec: dict) -> str:
     if "enum" in spec:
-        # "human" is a debugging aid, not for users
-        values = [v for v in spec["enum"] if v != "human"]
-        return " or ".join(f"`{json.dumps(v)}`" for v in values)
+        return " or ".join(f"`{json.dumps(v)}`" for v in spec["enum"])
     if "anyOf" in spec:
         return ", or ".join(type_of(s) for s in spec["anyOf"])
     name = spec.get("type", "object")

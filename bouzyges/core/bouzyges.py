@@ -42,7 +42,6 @@ import httpx2
 import openai
 from bouzyges.prompt import (
     OpenAIPromptFormat,
-    VerbosePromptFormat,
 )
 from bouzyges.prompt.validation import prompt_problems
 from bouzyges.parameters.defaults import (
@@ -55,7 +54,6 @@ from bouzyges.prompter import (
     Prompter,
     OpenAIAzurePrompter,
     OpenAIPrompter,
-    HumanPrompter,
 )
 from bouzyges.models import (
     FailedTerm,
@@ -276,16 +274,6 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                     azure_endpoint=PARAMS.api.azure_endpoint
                     or PARAMS.env.AZURE_API_ENDPOINT,
                     model=PARAMS.api.llm_model_id,
-                )
-            case "human":
-                if PARAMS.prompts.model_dump():
-                    logger.warning(
-                        "The human prompter ignores the custom prompts"
-                    )
-                prompter = HumanPrompter(
-                    api_parameters=PARAMS.api,
-                    prompt_function=input,
-                    prompt_format=VerbosePromptFormat(),
                 )
 
             case _:
