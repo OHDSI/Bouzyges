@@ -274,7 +274,7 @@ class RunScreen(QtWidgets.QWidget):
         left = resume is not None and resume.remaining > 0
         # Until a viewed run is resumed, the settings in place are not its own
         problems = self.problems() if left and not self.viewing else []
-        self.resume_button.setVisible(left)
+        self.resume_button.setVisible(left and not self.running)
         self.resume_button.setEnabled(not problems and not self.running)
         self.stop_button.setVisible(not self.viewing)
         self.stop_button.setEnabled(self.running and not self._stopping)

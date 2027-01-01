@@ -221,6 +221,8 @@ class ResumeScreenTest(WindowTest):
                 log.done([], [])
             screen.poll()
             seen.append(screen.overview.text())
+            # Nothing to resume while it is under way
+            self.assertTrue(screen.resume_button.isHidden())
             return True
 
         job = mock.Mock(run=finish_the_rest)
@@ -228,6 +230,7 @@ class ResumeScreenTest(WindowTest):
         with mock.patch.object(Bouzyges, "prepare", prepare):
             asyncio.run(screen.run())
         self.assertIn("3 done, 0 failed, 0 pending", seen[0])
+        self.assertEqual(screen.run_status.text(), "Status: Finished")
 
     def test_command_line_opens_the_run(self):
         with mock.patch("bouzyges.gui.app.run_gui") as run_gui:
