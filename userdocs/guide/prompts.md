@@ -1,6 +1,6 @@
 # Custom prompts
 
-You can replace the prompts that are sent to the model. Only what differs from the default is set. Each template is a list of chat messages of any role and shape that the `openai` library declares, and must have exactly its placeholders:
+You can replace the prompts that are sent to the model. `llm.prompts`, described first, is what free text is asked with; [structured output](#structured-output-prompts), the default, has its own set. Only what differs from the default is set. Each template is a list of chat messages of any role and shape that the `openai` library declares, and must have exactly its placeholders:
 
 | Key | Placeholders |
 | --- | --- |
@@ -29,13 +29,12 @@ The prompts are checked before every run.
 
 ## Structured output prompts
 
-With [structured output](language-models.md#structured-output), `llm.structured_prompts` is used instead of `llm.prompts`. It has the same keys and placeholders, except `note_compression`, which is always taken from `llm.prompts`. The two sets are separate: a change to one does not change the other.
+With [structured output](language-models.md#structured-output), the default, `llm.structured_prompts` is used instead of `llm.prompts`. It has the same keys and placeholders, except `note_compression`, which is always taken from `llm.prompts`. The two sets are separate: a change to one does not change the other.
 
 Its `words` are the values that `answer` may have, written without brackets: `True`, `False` and `None` by default. In the window, "LLM structured prompts" on the "Advanced" step edits them.
 
 ```yaml
 llm:
-  structured_output: true
   structured_prompts:
     words:
       aye: "Yes"

@@ -403,11 +403,11 @@ Parameters added to every completion request, as the server names them, such as
 """
     prompts: PromptParameters = pydantic.Field(default_factory=PromptParameters)
     """Custom prompts, only those that differ from the default ones"""
-    structured_output: bool = False
+    structured_output: bool = True
     """\
 Ask for a JSON object that a schema restricts to the offered answers, with
-`response_format`, instead of reading the answer out of free text. The server
-and the model have to support it
+`response_format`. The server and the model have to support it; false reads
+the answer out of free text instead
 """
     structured_prompts: StructuredPromptParameters = pydantic.Field(
         default_factory=StructuredPromptParameters

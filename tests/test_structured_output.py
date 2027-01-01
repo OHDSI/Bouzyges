@@ -32,12 +32,11 @@ def enum_of(prompt) -> list[str]:
 
 class Format(unittest.TestCase):
     def test_settings_choose_the_format(self):
+        text = LLMParameters(structured_output=False)
         self.assertNotIsInstance(
-            prompt_format_for(LLMParameters()), StructuredPromptFormat
+            prompt_format_for(text), StructuredPromptFormat
         )
-        params = LLMParameters(
-            structured_output=True, api_options={"temperature": 0}
-        )
+        params = LLMParameters(api_options={"temperature": 0})
         prompt = prompt_format_for(params).form_supertype("t", ["B", "A"])
         self.assertEqual(prompt.api_options["temperature"], 0)
         self.assertEqual(enum_of(prompt), ["A", "B", "None"])
@@ -75,7 +74,7 @@ class Format(unittest.TestCase):
         self.assertIn("Structured output: Supertype", prompt_problems(bad)[0])
 
     def test_note_compression_stays_text(self):
-        params = LLMParameters(structured_output=True)
+        params = LLMParameters()
         prompt = prompt_format_for(params).form_note_compression("Section")
         self.assertIsNone(prompt.api_options)
         self.assertEqual(

@@ -78,9 +78,18 @@ class FakeLLM(BaseHTTPRequestHandler):
         request = self.rfile.read(length).decode()
         self.keys.append(self.headers["Authorization"])
         # The supertype question has no way out, so name the finding one
-        answer = next(
-            (w for w in ("[NAY]", "[NONE]") if w in request), "[Sign (thing)]"
-        )
+        if response_format := json.loads(request).get("response_format"):
+            schema = response_format["json_schema"]["schema"]
+            offered = schema["properties"]["answer"]["enum"]
+            value = next(
+                (w for w in ("False", "None") if w in offered), "Sign (thing)"
+            )
+            answer = json.dumps({"reasoning": "No.", "answer": value})
+        else:
+            answer = next(
+                (w for w in ("[NAY]", "[NONE]") if w in request),
+                "[Sign (thing)]",
+            )
         status = 400 if "Broken" in request else self.status
         if self.revoke:
             type(self).models_status = 401

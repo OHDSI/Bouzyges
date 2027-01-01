@@ -233,8 +233,8 @@
           "description": "Custom prompts, only those that differ from the default ones"
         },
         "structured_output": {
-          "default": false,
-          "description": "Ask for a JSON object that a schema restricts to the offered answers, with\n`response_format`, instead of reading the answer out of free text. The server\nand the model have to support it",
+          "default": true,
+          "description": "Ask for a JSON object that a schema restricts to the offered answers, with\n`response_format`. The server and the model have to support it; false reads\nthe answer out of free text instead",
           "title": "Structured Output",
           "type": "boolean"
         },
