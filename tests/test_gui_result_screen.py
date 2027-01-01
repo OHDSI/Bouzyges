@@ -90,7 +90,7 @@ class ResultScreenTest(WindowTest):
         with self.answer(YES):
             self.screen.reject_button.click()
         self.assertEqual(
-            self.window.run_screen.table.item(0, 1).text(), "failed (rejected)"
+            self.window.run_screen.table.item(0, 1).text(), "failure (rejected)"
         )
         self.assertFalse(self.screen.reject_button.isEnabled())
         self.assertNotIn(

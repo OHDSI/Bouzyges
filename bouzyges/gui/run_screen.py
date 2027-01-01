@@ -391,10 +391,10 @@ class RunScreen(QtWidgets.QWidget):
         shown = term.shown(self.running)
         status = shown.status
         if status == history.FAILED and shown.error == REJECTED:
-            status = "failed (rejected)"
+            status = "failure (rejected)"
         unfinished = status in (history.WAITING, history.RUNNING)
         if unfinished and not self.running:
-            status = "unfinished"
+            status = "pending"
         values = (
             term.term,
             status,

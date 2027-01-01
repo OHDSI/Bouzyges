@@ -54,7 +54,7 @@ class RunScreenTest(WindowTest):
         self.window.open_view(self.record(2))
         self.assertIs(self.window.screens.currentWidget(), self.screen)
         self.assertEqual(self.screen.table.item(0, 0).text(), "Some term")
-        self.assertEqual(self.screen.table.item(0, 1).text(), "unfinished")
+        self.assertEqual(self.screen.table.item(0, 1).text(), "pending")
         self.assertTrue(self.screen.stop_button.isHidden())
         self.assertTrue(self.screen.resume_button.isHidden())
         self.assertEqual(self.screen.config, {"format": "SCG"})

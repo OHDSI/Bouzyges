@@ -20,7 +20,7 @@ Every run or resume that works on a term makes one attempt at it, which starts w
 - a failed or rejected term whose retry is stopped stays failed with the same error, in the window, in exports and on resume. While the retry is running, the window shows how it is going;
 - a term that never had an outcome is just stopped;
 - the graphs show the latest attempt;
-- statistics count the decisions of every term, whether done, failed or unfinished, taken from one attempt: the one that gave the outcome, or the latest if none has. Requests and tokens are counted over all attempts;
+- statistics count the decisions of every term, whether done, failed or pending, taken from one attempt: the one that gave the outcome, or the latest if none has. Requests and tokens are counted over all attempts;
 - a resumed run does not ask again what a model has answered in any attempt.
 
 In the code, only the `bouzyges.history` package knows the lines. A run records through `History`, which has a method for each kind of event, and everything else reads the terms from `RunHistory`.

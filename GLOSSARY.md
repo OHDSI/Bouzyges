@@ -285,7 +285,7 @@ What the **Run screen** says about the run as a whole, such as ready, under way,
 The **Run status** of a run under way, shown as "Status: Bouzy (stage)". The spelling is intentional, a play on the program's name: do not "fix" it to "Busy".
 
 **Predicate status**:
-Where a **Predicate** stands in the window: waiting, running, done, failed or stopped, and pending for a waiting or running one in a run that is not under way, which the window labels "unfinished".
+Where a **Predicate** stands in the window: waiting, running, done, failed or stopped, and pending for a waiting or running one in a run that is not under way.
 _Avoid_: State
 
 **Step**:

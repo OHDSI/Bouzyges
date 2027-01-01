@@ -3,7 +3,7 @@
 If a run failed, was stopped or crashed, you can continue it instead of starting over. Resuming reads the run history.
 
 - Terms that are already done are kept and not processed again.
-- Failed and unfinished terms are processed again.
+- Failed and pending terms are processed again.
 - Questions a model has already answered are not asked again, so you do not pay for them twice.
 - Results are added to the same run directory.
 
