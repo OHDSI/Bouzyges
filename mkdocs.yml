@@ -57,7 +57,7 @@ nav:
       - When something fails: guide/errors.md
       - Custom prompts: guide/prompts.md
   - Developer:
-      - Development setup: developer/setup.md
+      - Development workflow: developer/setup.md
       - Headless runs: developer/headless.md
       - Configuration reference: developer/configuration.md
       - Run history format: developer/history.md
