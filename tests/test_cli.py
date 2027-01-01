@@ -10,7 +10,6 @@ import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from importlib.util import find_spec
 from pathlib import Path
 from unittest import mock
 
@@ -234,7 +233,6 @@ class UsageTest(CliTestCase):
                     )
 
 
-@unittest.skipUnless(find_spec("rustworkx"), "rustworkx is not installed")
 class HeadlessRunTest(CliTestCase):
     def setUp(self):
         super().setUp()
