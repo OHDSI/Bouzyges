@@ -702,8 +702,8 @@
           "type": "array"
         },
         "hermes_upstream_only": {
-          "default": false,
-          "description": "For development, not shown in the window: with \"hermes\", build attribute\nsuggestions from the routes of upstream Hermes only, without\n`/mrcm-domain-attributes`",
+          "default": true,
+          "description": "For development, not shown in the window: with \"hermes\", build attribute\nsuggestions from the routes of upstream Hermes only. Turn off to use\n`/mrcm-domain-attributes`, which only a fork of Hermes has",
           "title": "Hermes Upstream Only",
           "type": "boolean"
         }

@@ -109,11 +109,11 @@ SCTIDs of the concepts a term can start from, Clinical finding and Procedure by
 default. Any active concept will do. The model picks one for each term, and can
 not refuse all; a single one is used without asking
 """
-    hermes_upstream_only: bool = False
+    hermes_upstream_only: bool = True
     """\
 For development, not shown in the window: with "hermes", build attribute
-suggestions from the routes of upstream Hermes only, without
-`/mrcm-domain-attributes`
+suggestions from the routes of upstream Hermes only. Turn off to use
+`/mrcm-domain-attributes`, which only a fork of Hermes has
 """
 
     @pydantic.field_validator("entry_domain_sctid")

@@ -43,4 +43,6 @@ Snowstorm version 10 with SNOMED International (July 2024 release) was tested. W
 
 - [Snowstorm GitHub repository](https://github.com/IHTSDO/snowstorm)
 - [Using Snowstorm with Docker](https://github.com/IHTSDO/snowstorm/blob/master/docs/using-docker.md)
+- [Hermes GitHub repository](https://github.com/wardle/hermes)
+- [SNOMED CT Member Licensing and Distribution Service (MLDS)](https://mlds.ihtsdotools.org/), to license and download releases
 - [SNOMED International release in RF2 format](https://www.nlm.nih.gov/healthit/snomedct/international.html) (hosted by NLM)

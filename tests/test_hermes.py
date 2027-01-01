@@ -59,7 +59,8 @@ class TestHermesAPI(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.server = FakeHermes()
         client = httpx2.AsyncClient(transport=httpx2.MockTransport(self.server))
-        self.api = HermesAPI("http://hermes.test:8090", client)
+        # The routes of the fork, which have to be asked for
+        self.api = HermesAPI("http://hermes.test:8090", client, False)
 
     async def asyncTearDown(self) -> None:
         await self.api.async_client.aclose()
@@ -297,7 +298,7 @@ class TestUpstreamOnlySuggestions(unittest.IsolatedAsyncioTestCase):
         await client.aclose()
 
     async def test_flag_is_read_from_parameters(self) -> None:
-        self.assertFalse(HermesAPI("http://hermes.test").upstream_only)
+        self.assertTrue(HermesAPI("http://hermes.test").upstream_only)
 
     async def test_attribute_list_request(self) -> None:
         await self.api.get_attribute_suggestions([SCTID(10)])

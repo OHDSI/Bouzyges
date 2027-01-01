@@ -191,7 +191,7 @@ class HermesCase(unittest.IsolatedAsyncioTestCase):
     def make_api(self, server, url="http://hermes.test:8090"):
         client = httpx2.AsyncClient(transport=httpx2.MockTransport(server))
         self.addAsyncCleanup(client.aclose)
-        return HermesAPI(url, client)
+        return HermesAPI(url, client, upstream_only=False)
 
 
 class TestRouting(HermesCase):
