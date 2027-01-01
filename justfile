@@ -15,3 +15,8 @@ docs-build: docs-reference
 # Preview the documentation with live reload
 docs-serve: docs-reference
     {{docs}} zensical serve
+
+# Bring uv.lock and requirements.txt in step with pyproject.toml
+sync-requirements:
+    uv lock
+    uv export --locked --quiet --no-hashes --no-emit-project --no-annotate --no-header --output-file requirements.txt

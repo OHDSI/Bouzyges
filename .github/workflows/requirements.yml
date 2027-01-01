@@ -1,0 +1,21 @@
+name: Requirements
+
+# No path filter: a required check that never starts blocks the merge
+on:
+  pull_request:
+    branches: [dev, master]
+  push:
+    branches: [dev, master]
+
+permissions:
+  contents: read
+
+jobs:
+  in-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uvx --from rust-just just sync-requirements
+      - name: Fail if the files were out of step (fix with `just sync-requirements`)
+        run: git diff --exit-code -- uv.lock requirements.txt
