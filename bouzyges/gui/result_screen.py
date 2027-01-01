@@ -6,6 +6,7 @@ screen has read.
 
 import asyncio
 import concurrent.futures
+import itertools
 import os
 
 from PyQt6 import QtCore, QtGui, QtWidgets
@@ -57,6 +58,28 @@ def _fill(table: QtWidgets.QTableWidget, rows: list[tuple]) -> None:
     for row, values in enumerate(rows):
         for column, value in enumerate(values):
             table.setItem(row, column, QtWidgets.QTableWidgetItem(str(value)))
+
+
+def _align_tabs(view: QtWidgets.QPlainTextEdit, lines: list[str]) -> None:
+    """\
+Put a tab stop after the widest cell of each column, so that tab-separated
+columns line up. The text stays as it is saved.
+"""
+    metrics = QtGui.QFontMetricsF(view.font())
+    widths: list[float] = []
+    for line in lines:
+        # What follows the last tab needs no stop
+        for column, cell in enumerate(line.split("\t")[:-1]):
+            if column == len(widths):
+                widths.append(0)
+            widths[column] = max(
+                widths[column], metrics.horizontalAdvance(cell)
+            )
+    gap = metrics.horizontalAdvance("  ")
+    document = view.document()
+    option = document.defaultTextOption()
+    option.setTabArray(list(itertools.accumulate(w + gap for w in widths)))
+    document.setDefaultTextOption(option)
 
 
 class ResultScreen(QtWidgets.QWidget):
@@ -246,6 +269,7 @@ class ResultScreen(QtWidgets.QWidget):
                 "Failed terms are saved to a second file, ending in .failed."
             )
         self.preview.setPlainText("\n".join(lines[:PREVIEW_LINES]))
+        _align_tabs(self.preview, lines[:PREVIEW_LINES])
         self.preview_note.setText(" ".join(notes))
         self.export_button.setEnabled(any(part is not None for part in parts))
 

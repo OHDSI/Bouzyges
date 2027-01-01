@@ -72,6 +72,15 @@ class ResultScreenTest(WindowTest):
     def test_export_saves_what_is_previewed(self):
         options = self.screen.format_options
         options.setCurrentIndex(options.findData("CRS"))
+        from PyQt6 import QtGui
+
+        # A stop for each column but the last, wider than the header over it
+        document = self.screen.preview.document()
+        header = document.firstBlock().text().split("\t")
+        stops = document.defaultTextOption().tabArray()
+        self.assertEqual(len(stops), len(header) - 1)
+        metrics = QtGui.QFontMetricsF(self.screen.preview.font())
+        self.assertGreater(stops[0], metrics.horizontalAdvance(header[0]))
         path = str(self.run_dir / "chosen.csv")
         with mock.patch.object(
             QtWidgets.QFileDialog,
