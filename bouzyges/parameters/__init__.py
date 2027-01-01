@@ -251,7 +251,7 @@ the LLM: only the answers it is not sure of are asked of the LLM. Its API key is
 read from `S1_API_KEY`. The default thresholds are guesses, not tuned on data.
 """
 
-    enabled: bool = False
+    enabled: bool = True
     """\
 Ask the System One model first. The run stops if it can not be reached
 """

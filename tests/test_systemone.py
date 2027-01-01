@@ -586,7 +586,8 @@ class TestSettings(unittest.IsolatedAsyncioTestCase):
         isolate_environment(self)
         PARAMS.update(RunParameters().model_dump())
 
-    async def test_off_by_default(self):
+    async def test_can_be_turned_off(self):
+        PARAMS.s1.enabled = False
         self.assertIsNone(await Bouzyges.get_decider(None, Llm()))
 
     async def test_key_is_required(self):

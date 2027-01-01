@@ -64,6 +64,8 @@ and no keys in the environment.
         PARAMS.out_dir = directory.name
         PARAMS.log.log_to_file = False
         PARAMS.run.cache_db = None
+        # On by default, and needs a key of its own: see the System One tests
+        PARAMS.s1.enabled = False
 
     def open_window(self):
         window = BouzygesWindow(loop=None)

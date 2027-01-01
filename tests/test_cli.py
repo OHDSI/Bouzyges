@@ -268,6 +268,8 @@ class HeadlessRunTest(CliTestCase):
                 "repeat_prompts": 1,
             },
             "eg": {"enabled": False},
+            # On by default, and needs a server and a key of its own
+            "s1": {"enabled": False},
             "run": {"cache_db": None},
             "out_dir": ".",
             # To see the progress, which is below the default level
@@ -619,6 +621,15 @@ class HeadlessRunTest(CliTestCase):
                 self.assertEqual(output.read_text(), completed)
                 self.assertEqual(FakeLLM.keys, [])
                 shutil.rmtree(run_dir)
+
+    def test_default_system_one_needs_its_key(self):
+        del self.config["s1"]
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(
+            "Can not use System One without S1_API_KEY", result.stderr
+        )
+        self.assertEqual(list(self.directory.glob("*/out.json")), [])
 
     def test_history_only_writes_no_output(self):
         self.write_terms("Sore wing")

@@ -1,14 +1,20 @@
 # System One
 
-A System One model answers closed questions with probabilities rather than text, and costs much less than a large language model. Bouzyges can ask one first and ask the language model only what it is not sure about. It is off by default, and experimental: the default thresholds are guesses, not tuned on data.
+A System One model answers closed questions with probabilities rather than text, and costs much less than a large language model. Bouzyges can ask one first and ask the language model only what it is not sure about. It is on by default, and experimental: the default thresholds are guesses, not tuned on data.
 
 ## Setting it up
 
-In the window, turn it on in the "System One" step. In a config file:
+It needs an API key of its own, `S1_API_KEY`. Without one, a headless run fails while preparing, and the window reports it on the "System One" step and does not start the run. To do without System One, turn it off on that step, or set in a config file:
 
 ```yaml
 s1:
-  enabled: true
+  enabled: false
+```
+
+To use another endpoint or model, set them on the same step, or in a config file:
+
+```yaml
+s1:
   endpoint: https://openrouter.ai/api/v1/systemone
   model: typesafe/jev-1.14
 ```

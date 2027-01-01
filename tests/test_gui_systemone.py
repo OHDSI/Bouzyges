@@ -5,7 +5,7 @@ import unittest
 
 from gui_support import WindowTest
 
-from bouzyges.parameters import PARAMS
+from bouzyges.parameters import PARAMS, RunParameters
 
 
 class SystemOneStepTest(WindowTest):
@@ -15,8 +15,14 @@ class SystemOneStepTest(WindowTest):
         self.window = self.open_window()
         self.page = self.window.systemone
 
-    def test_off_by_default_and_needs_no_key(self):
-        self.assertFalse(PARAMS.s1.enabled)
+    def test_on_by_default_and_needs_a_key(self):
+        self.assertTrue(RunParameters().s1.enabled)
+        self.page.enabled.setChecked(True)
+        self.assertTrue(self.page.settings.isEnabled())
+        self.assertEqual(self.page.problems(), ["S1_API_KEY is not set."])
+        self.assertFalse(self.window.review.run_button.isEnabled())
+
+    def test_turned_off_it_needs_no_key(self):
         self.assertFalse(self.page.settings.isEnabled())
         self.assertEqual(self.page.problems(), [])
 

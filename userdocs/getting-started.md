@@ -42,10 +42,11 @@ uv tool install ".[gui]"   # the same, as a uv tool
 
 ## First run
 
-You need two things before a run:
+You need three things before a run:
 
 1. [SNOMED CT](guide/snomed.md), from a terminology server or an RF2 release.
 2. A [language model](guide/language-models.md) and its API key, from the environment or [`.env` files](guide/language-models.md#api-keys-and-the-env-file) that you list.
+3. An API key for [System One](guide/system-one.md), which is on by default, in `S1_API_KEY`, from the same places. Or turn System One off.
 
 Then start the program:
 
