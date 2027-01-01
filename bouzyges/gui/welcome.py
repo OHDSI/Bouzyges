@@ -46,7 +46,7 @@ class WelcomeScreen(QtWidgets.QScrollArea):
 
         new = _Choice(
             "New run",
-            "Choose the source, model, input and output, then run.",
+            "Choose the source, models, input and output, then run.",
             "Set up a new run",
         )
         self.new_button = new.button
@@ -54,7 +54,7 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         self.new_button.clicked.connect(lambda: self.new_requested.emit())
         load = _Choice(
             "Load configuration",
-            "Fill in the steps of a run from a saved configuration file.",
+            "Set up a run from an existing configuration file.",
             "Choose file",
         )
         self.load_button = load.button

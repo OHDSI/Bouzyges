@@ -91,12 +91,12 @@ The SNOMED CT server. `api_schema` selects its API dialect ("snowstorm" or
 
     api_schema: SnomedSchemaOption = "snowstorm"
     """\
-Kind of the SNOMED backend: a Snowstorm server, a Hermes server, or "rf2" to read
+Kind of the SNOMED CT backend: a Snowstorm server, a Hermes server, or "rf2" to read
 release files without a server, which needs the "rf2" extra
 """
     url: Url = DEFAULT_SNOMED_URLS["snowstorm"]
     """\
-URL of the SNOMED server, or the RF2 Snapshot directory for "rf2". If omitted,
+URL of the SNOMED CT server, or the RF2 Snapshot directory for "rf2". If omitted,
 the default of `api_schema` is used: "http://localhost:8080/" for
 snowstorm, "http://localhost:8090/" for hermes; rf2 has none.
 `SNOWSTORM_ENDPOINT` and `HERMES_ENDPOINT` win over this

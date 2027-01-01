@@ -25,7 +25,7 @@ IS_A = SCTID(116680003)
 CORE_MODULE = SCTID(900000000000207008)
 
 
-### SNOMED root concept
+### SNOMED CT root concept
 ROOT_CONCEPT = SCTID(138875005)
 
 ### Description type and definition status identifiers

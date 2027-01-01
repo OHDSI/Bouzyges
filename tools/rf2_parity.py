@@ -4,7 +4,7 @@
 Opt-in black-box parity check of the `rf2` backend against Hermes.
 
 Not part of the test suite: it needs an RF2 Snapshot and a running Hermes server
-serving the same release. Nothing from SNOMED is recorded in this file; inputs
+serving the same release. Nothing from SNOMED CT is recorded in this file; inputs
 are sampled at run time from the given seed.
 
     uv run --extra rf2 python tools/rf2_parity.py \\

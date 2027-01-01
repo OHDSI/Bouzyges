@@ -3,7 +3,7 @@ Attribute definitions from the SNOMED CT Editorial Guide, to be given to the
 LLM along with the questions about an attribute.
 
 The guide has no licence, so its text is never a part of Bouzyges: it is
-downloaded from GitHub at runtime, for the edition that matches the SNOMED
+downloaded from GitHub at runtime, for the edition that matches the SNOMED CT
 release of the terminology server, and kept in a local cache. The editions are
 the date-named tags of the guide repository.
 
@@ -250,7 +250,7 @@ predate the guide, the first edition.
 
     first = editions[min(editions)]
     logger.warning(
-        f"SNOMED release {release} predates the first Editorial Guide "
+        f"SNOMED CT release {release} predates the first Editorial Guide "
         f"edition; using the first one, {first}"
     )
     return first
@@ -265,7 +265,7 @@ def _warn_if_outdated(tag: str, release: datetime.date | None) -> None:
     elif _add_months(edition, MAX_AGE_MONTHS) < release:
         logger.warning(
             f"Editorial Guide is outdated: edition {tag} is more than "
-            f"{MAX_AGE_MONTHS} months older than SNOMED release {release}"
+            f"{MAX_AGE_MONTHS} months older than SNOMED CT release {release}"
         )
 
 
@@ -463,7 +463,7 @@ section is compressed once; if that fails, its opening sentence is used.
         repository: str = DEFAULT_GUIDE_REPOSITORY,
     ) -> Self:
         """\
-Load the edition for the SNOMED release, or the forced one. Editions are listed
+Load the edition for the SNOMED CT release, or the forced one. Editions are listed
 online every time, but downloaded only if not saved yet. A saved copy is used
 if the listing can not be reached.
 """
@@ -492,7 +492,7 @@ if the listing can not be reached.
             tag = forced_tag
         elif release is None:
             raise EditorialGuideError(
-                "The SNOMED server did not report its release, so an "
+                "The SNOMED CT server did not report its release, so an "
                 "Editorial Guide edition has to be set by its tag"
             )
         else:

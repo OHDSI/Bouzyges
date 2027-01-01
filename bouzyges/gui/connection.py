@@ -1,7 +1,7 @@
 """\
 "Test connection": ask a server whether it answers, without freezing the window.
 
-How pings and their retries behave is up to the SNOMED APIs and prompters;
+How pings and their retries behave is up to the SNOMED CT APIs and prompters;
 here they only get a time limit and a way to give up.
 """
 
@@ -53,7 +53,7 @@ async def ping_snomed() -> str:
 
 
 async def look_up_entry_domains(sctids: list[int]):
-    """What the configured SNOMED source says about these SCTIDs."""
+    """What the configured SNOMED CT source says about these SCTIDs."""
     schema = PARAMS.snomed.api_schema
     async with httpx2.AsyncClient(timeout=httpx2.Timeout(60.0)) as client:
         url = PARAMS.snomed.server_url()

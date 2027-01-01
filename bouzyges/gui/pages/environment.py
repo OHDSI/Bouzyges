@@ -6,7 +6,7 @@ from bouzyges.parameters import PARAMS
 from bouzyges.utils import env
 
 from ..settings import remember_env_files
-from ..widgets import choose_env_file, set_icon
+from ..widgets import choose_env_file, set_icon, hint
 from .base import Problem, StepPage
 
 
@@ -14,9 +14,9 @@ class EnvironmentPage(StepPage):
     resets = ("env_files",)
     title = "Environment"
     intro = (
-        "API keys and endpoints come from environment variables. List the .env "
-        "files to read: a later file wins over an earlier one and over the "
-        "variables Bouzyges was started with."
+        "API keys and endpoints can be specified from environment variables. "
+        "You can add any amount of .env files to load in order: values from "
+        "later files override earlier ones."
     )
 
     environment_requested = QtCore.pyqtSignal()
@@ -44,7 +44,16 @@ class EnvironmentPage(StepPage):
         row.addStretch()
         self.body.addLayout(row)
 
-        self.variables_button = QtWidgets.QPushButton("Environment variables")
+        self.body.addWidget(
+            hint(
+                "You can also set environment variables for this session"
+                " or create new permanent variables using button below."
+            )
+        )
+
+        self.variables_button = QtWidgets.QPushButton(
+            "Edit environment variables"
+        )
         set_icon(self.variables_button, icons.DocumentProperties)
         self.variables_button.clicked.connect(
             lambda: self.environment_requested.emit()

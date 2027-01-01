@@ -111,7 +111,7 @@ raises an exception on non-200 responses.
         )
         if response.status_code in TRANSIENT_STATUSES:
             raise SnomedRequestError(
-                f"SNOMED server returned {response.status_code} status code",
+                f"SNOMED CT server returned {response.status_code} status code",
                 response,
             )
         self.logger.debug("Success for %s", response.url)

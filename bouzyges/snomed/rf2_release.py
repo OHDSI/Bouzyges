@@ -380,7 +380,7 @@ class RF2Release:
 
     def _ancestors(self, index: int) -> frozenset[int]:
         """Indices of all proper ancestors. Cached as `ancestors`."""
-        # Edges point to parents: graph "descendants" are SNOMED ancestors
+        # Edges point to parents: graph "descendants" are SNOMED CT ancestors
         return frozenset(self._rustworkx.descendants(self._graph, index))
 
     def attributes(self, index: int) -> list[list[int]]:

@@ -549,7 +549,7 @@ on that screen, to review or resume it.
         self.environment_action = action(
             edit_menu,
             "preferences-system",
-            "Environment variables",
+            "Edit environment variables",
             self.edit_environment,
         )
 

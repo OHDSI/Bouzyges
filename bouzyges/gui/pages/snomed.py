@@ -37,8 +37,9 @@ class SnomedPage(StepPage):
     resets = ("snomed",)
     title = "SNOMED CT source"
     intro = (
-        "Bouzyges reads SNOMED CT from a running terminology server, or from "
-        "the files of an RF2 release."
+        "Bouzyges supports accessing SNOMED CT content from a supported "
+        "terminology server. Alternatively, you provide RF2 release files "
+        "directly."
     )
 
     def __init__(self) -> None:

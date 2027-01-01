@@ -47,7 +47,7 @@ class ModelPage(StepPage):
 
         self.prompter_options = QtWidgets.QComboBox()
         self.prompter_options.addItems(AVAILABLE_PROMPTERS.values())
-        self.add_field("Prompter", self.prompter_options)
+        self.add_field("API Schema", self.prompter_options)
 
         self.model_input = QtWidgets.QLineEdit()
         self.model_input.setPlaceholderText(DEFAULT_MODEL)

@@ -8,11 +8,11 @@ class BouzygesError(Exception):
 
 
 class SnomedAPIError(Exception):
-    """Raised when the SNOMED server returns a bad response."""
+    """Raised when the SNOMED CT server returns a bad response."""
 
 
 class SnomedRequestError(SnomedAPIError):
-    """Raised when the SNOMED server returns a non-200 response"""
+    """Raised when the SNOMED CT server returns a non-200 response"""
 
     def __init__(self, text, response, *_):
         super().__init__(text)
@@ -30,7 +30,7 @@ class SnomedRequestError(SnomedAPIError):
                 body = response.text
             LOGGER.error(f"Response: {body}")
         return cls(
-            f"SNOMED server returned {response.status_code} status code",
+            f"SNOMED CT server returned {response.status_code} status code",
             response,
         )
 

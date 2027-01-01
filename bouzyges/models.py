@@ -18,7 +18,7 @@ from bouzyges.utils.types import (
 )
 
 
-## SNOMED modelling dataclasses
+## SNOMED CT modelling dataclasses
 @dataclass(frozen=True, slots=True)
 class AttributeRelationship:
     """Represents a SNOMED CT attribute-value pair relationship."""

@@ -82,7 +82,7 @@ completed. Takes no server, as all of it is in the history.
         PARAMS.load_environment()
 
     async def check_release(self, snomed: SnomedAPI) -> None:
-        """Raise unless the server has the SNOMED release of the run."""
+        """Raise unless the server has the SNOMED CT release of the run."""
         date = await snomed.get_release_date()
         release = date and date.isoformat()
         if release != self.snomed_release:

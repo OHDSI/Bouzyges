@@ -413,7 +413,7 @@ class HeadlessRunTest(CliTestCase):
             with self.subTest(schema=schema):
                 self.config["snomed"]["api_schema"] = schema
                 self.config["snomed"]["url"] = "http://127.0.0.1:1/"
-                self.assert_fails_fast("Could not connect to SNOMED server")
+                self.assert_fails_fast("Could not connect to SNOMED CT server")
 
     def test_failed_run(self):
         FakeLLM.status = 400  # not retried

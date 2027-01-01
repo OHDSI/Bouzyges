@@ -1,5 +1,5 @@
 """
-Module that hosts the APIs to access the SNOMED hierarchy.
+Module that hosts the APIs to access the SNOMED CT hierarchy.
 
 SnomedAPI is the interface the rest of the program uses; SnowstormAPI and
 HermesAPI implement it for the respective terminology servers, RF2API from the

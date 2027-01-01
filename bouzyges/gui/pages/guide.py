@@ -24,9 +24,9 @@ class GuidePage(StepPage):
     resets = ("eg",)
     title = "Editorial Guide"
     intro = (
-        "Each question about an attribute can carry the attribute's "
-        "definition from the SNOMED CT Editorial Guide, which is downloaded "
-        "from GitHub."
+        "If enabled, downloads most recent SNOMED CT Editorial Guide edition. "
+        "Text information about attribute modeling will be included into each "
+        "prompt referencing that attribute."
     )
 
     def __init__(self) -> None:
@@ -40,24 +40,22 @@ class GuidePage(StepPage):
         compress_box = self.add_field(
             "",
             self.compress,
-            "The configured LLM condenses the guide's whole section on each "
-            "attribute into its definition. Answers are kept in the prompt "
-            "cache.",
+            "LLM configured on its own step will be used to reword and "
+            "compress the definitions.",
         )
         self.repo_input = QtWidgets.QLineEdit()
         self.repo_input.setPlaceholderText(DEFAULT_GUIDE_REPOSITORY)
         self.repo_box = self.add_field(
             "Guide repository",
             self.repo_input,
-            "GitHub repository as owner/name, or its address. Editions are "
-            "its date-named tags.",
+            "If you have a fork of the guide with alternative definitions, "
+            "enter its GitHub repository here.",
         )
         self.tag_input = QtWidgets.QLineEdit()
-        self.tag_input.setPlaceholderText("Auto (matches the SNOMED release)")
+        self.tag_input.setPlaceholderText("match the SNOMED CT release")
         tag_box = self.add_field(
             "Guide version (Git tag)",
             self.tag_input,
-            "A tagged commit of the guide repository, such as 2026-12-01.",
         )
         self.dir_row = PathEdit(self._choose_dir, DEFAULT_GUIDE_CACHE_DIR)
         self.dir_input = self.dir_row.edit

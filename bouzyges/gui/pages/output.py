@@ -26,12 +26,12 @@ FORMAT_DESCRIPTIONS = {
     "SCG": (
         "A CSV table with one row for each term: the source vocabulary "
         "(<code>vocab</code>), code (<code>code</code>) and term; a column for "
-        "each attribute, headed by its SNOMED identifier and holding the "
+        "each attribute, headed by its SNOMED CT identifier and holding the "
         "identifier of the value; the post-coordinated expression "
         "(<code>scg</code>); and the proximal ancestors, both as JSON "
         "(<code>ancestors_json</code>) and as an expression "
         "(<code>ancestors_scg</code>). Expressions are neither normalised nor "
-        "validated."
+        "independently validated."
     ),
     "CRS": (
         "A CSV table laid out as OMOP <code>CONCEPT_RELATIONSHIP_STAGE</code>: "
@@ -42,7 +42,7 @@ FORMAT_DESCRIPTIONS = {
         "loading it."
     ),
     "JSON": (
-        "Recommended, the most complete. A list of <code>items</code>, one for "
+        "Bouzyges own format. A list of <code>items</code>, one for "
         "each term: its attributes and proximal ancestors with identifiers and "
         "preferred terms, the post-coordinated expression, and the source "
         "<code>vocab</code> and <code>code</code>."

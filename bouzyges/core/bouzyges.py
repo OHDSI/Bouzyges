@@ -105,7 +105,7 @@ rejected a request, as one about a term too long for the model.
 def _refuses_everything(error: BaseException | None) -> bool:
     """\
 Is the run beyond saving, whatever the next term is? So if the LLM API rejects
-the key, has run out of credit or does not find the model, or the SNOMED server
+the key, has run out of credit or does not find the model, or the SNOMED CT server
 answers 404: it is only asked for concepts that are built in or came from it.
 """
     while error is not None:
@@ -206,11 +206,11 @@ Initialize the SnomedAPI object for the configured schema.
                 PARAMS.snomed.server_url(), http_client
             )
         except Exception as e:
-            logger.error("Could not connect to SNOMED server", exc_info=e)
+            logger.error("Could not connect to SNOMED CT server", exc_info=e)
             raise
         await snomed.load_entry_domains(PARAMS.snomed.entry_domain_sctid)
         prep_dict["snomed"] = snomed
-        logger.info("SNOMED SERVER INITIALIZED")
+        logger.info("SNOMED CT SERVER INITIALIZED")
         ready_callback()
 
     @staticmethod
@@ -220,7 +220,7 @@ Initialize the SnomedAPI object for the configured schema.
         snomed: SnomedAPI,
     ) -> EditorialGuide | None:
         """\
-Load the Editorial Guide for the release of the SNOMED server, if enabled.
+Load the Editorial Guide for the release of the SNOMED CT server, if enabled.
 """
         if not PARAMS.eg.enabled:
             logger.info("Editorial Guide definitions are turned off")
@@ -371,7 +371,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         )
 
     async def _check_servers(self) -> None:
-        """Raise if the SNOMED server or a model API can not be used."""
+        """Raise if the SNOMED CT server or a model API can not be used."""
         await self.snomed.check_server()
         await self.prompter.check_connection()
         if self.decider:
@@ -569,7 +569,7 @@ or None if there was nothing to write yet, or ever.
                     self.history.for_job(job_id).stopped(cancelled=stopped)
             # Before anything is awaited: a stopped retry completes the run too
             written = self._write_output()
-            self.logger.info("Closing SNOMED server connection")
+            self.logger.info("Closing SNOMED CT server connection")
             await self.snomed.async_client.aclose()
 
         self.results = [

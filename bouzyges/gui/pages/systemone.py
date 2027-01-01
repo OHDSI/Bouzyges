@@ -26,9 +26,12 @@ class SystemOnePage(StepPage):
     )
     title = "System One"
     intro = """\
-Modifies the traversal loop to prompt System One class model instead of an \
-LLM. When low confidence is reported by former, question will be retried with \
-the latter.
+A System One model is a decision model: instead of writing text, it answers a \
+closed question, such as yes or no or a choice from a list, with a probability \
+for each answer. It costs much less than a large language model.<br><br>\
+This is how Bouzyges is meant to run: System One answers the questions, and \
+the language model takes only those it is not sure about. The term, its context and the Editorial Guide definitions \
+are sent to the endpoint below, by default that of TypeSafe.
 """
     environment_requested = QtCore.pyqtSignal()
 
@@ -41,7 +44,9 @@ the latter.
         self.intro_label.setTextFormat(QtCore.Qt.TextFormat.RichText)
         self.intro_label.setOpenExternalLinks(True)
 
-        self.enabled = QtWidgets.QCheckBox("Ask a System One model first")
+        self.enabled = QtWidgets.QCheckBox(
+            "Ask a System One model first (recommended)"
+        )
         self.add_field("", self.enabled)
 
         # Everything below, greyed out unless it is used

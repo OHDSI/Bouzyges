@@ -757,7 +757,7 @@ otherwise.
                 for child in good_children.values()
             )
 
-        # Iterate over descendants and ask LLM/SNOMED server if to include them
+        # Iterate over descendants and ask LLM/SNOMED CT server if to include them
         # to the new anchors
         def accept(child: Concept) -> None:
             # Child is confirmed by ontology inference and the agent
