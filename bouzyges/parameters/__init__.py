@@ -161,8 +161,8 @@ GitHub repository of the guide, as owner/name, e.g. a fork. Editions of a
 repository other than the official one are kept in a subdirectory of their own
 """
     tag: str | None = None
-    """Guide tag to use instead of the one matching the SNOMED release"""
-    compress: bool = False
+    """Guide tag to use instead of the one matching the SNOMED CT release"""
+    compress: bool = True
     """\
 Have the LLM distil each definition from the whole section of the guide, instead
 of taking its first sentence. Answers are kept in the cache of `run.cache_db`;
@@ -369,16 +369,23 @@ each a list of chat messages as the OpenAI API takes them. A message with
 Null is the default.
 """
 
-    note_compression: list[Any] | None = None
-    """Compression of an Editorial Guide section, with {section}"""
-
 
 class StructuredPromptParameters(_QuestionPrompts):
     """\
 Like `prompts`, for `structured_output`. The words are the values that an
 answer may have: "True", "False" and "None" by default, written without
-brackets. Note compression is not asked as structured output.
+brackets.
 """
+
+
+class CompressionPromptParameters(_CustomText):
+    """\
+Like `prompts`, for `eg.compress`. Compression is free text, whatever
+`structured_output` says.
+"""
+
+    note_compression: list[Any] | None = None
+    """Compression of an Editorial Guide section, with {section}"""
 
 
 class LLMParameters(ConfigModel):
@@ -436,6 +443,10 @@ the answer out of free text instead
         default_factory=StructuredPromptParameters
     )
     """Custom prompts of structured output, only what differs from default"""
+    compression_prompts: CompressionPromptParameters = pydantic.Field(
+        default_factory=CompressionPromptParameters
+    )
+    """Custom prompt for the compression of the Editorial Guide"""
 
     @pydantic.field_validator("api_options", mode="before")
     @classmethod

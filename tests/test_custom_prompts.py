@@ -8,7 +8,7 @@ from gui_support import WindowTest
 from bouzyges.core import Bouzyges
 from bouzyges.parameters import PARAMS, PromptParameters, RunParameters
 from bouzyges.prompt import OpenAIPromptFormat
-from bouzyges.prompt.templates import DEFAULT_TEMPLATES
+from bouzyges.prompt.templates import DEFAULT_TEMPLATES, STRUCTURED_TEMPLATES
 from bouzyges.prompt.validation import (
     ROLES,
     check_message,
@@ -29,7 +29,10 @@ class Validation(unittest.TestCase):
         self.assertEqual(
             prompt_problems(
                 custom(
-                    **{k: list(v) for k, v in DEFAULT_TEMPLATES.items()},
+                    **{
+                        k: list(DEFAULT_TEMPLATES[k])
+                        for k in STRUCTURED_TEMPLATES
+                    },
                 )
             ),
             [],
@@ -155,7 +158,7 @@ class Rendering(unittest.TestCase):
     def test_content_parts_are_filled(self):
         part = {"type": "text", "text": "{section}"}
         fmt = OpenAIPromptFormat(
-            custom(note_compression=[{"role": "user", "content": [part]}])
+            note_compression=[{"role": "user", "content": [part]}]
         )
         prompt = fmt.form_note_compression("S")
         self.assertEqual(prompt.prompt_message[0]["content"][0]["text"], "S")
@@ -165,15 +168,16 @@ class Rendering(unittest.TestCase):
 class Storage(WindowTest):
     def test_only_changes_are_saved(self):
         self.assertEqual(PARAMS.model_dump()["llm"]["prompts"], {})
-        PARAMS.llm.prompts = custom(
-            note_compression=[SECTION], words={"aye": "YES"}
-        )
+        PARAMS.llm.prompts = custom(words={"aye": "YES"})
+        PARAMS.llm.compression_prompts.note_compression = [SECTION]
         file = self.directory / "run.yaml"
         PARAMS.save(str(file))
         loaded = RunParameters.from_file(str(file))
         self.assertEqual(
-            loaded.model_dump()["llm"]["prompts"],
-            {"note_compression": [SECTION], "words": {"aye": "YES"}},
+            loaded.model_dump()["llm"]["prompts"], {"words": {"aye": "YES"}}
+        )
+        self.assertEqual(
+            loaded.llm.compression_prompts.note_compression, [SECTION]
         )
 
     def test_invalid_prompts_load_but_block_the_run(self):

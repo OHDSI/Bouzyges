@@ -578,7 +578,7 @@ class TestSettings(SettingsCase):
         eg = RunParameters.model_validate({"llm": {}}).eg
         self.assertTrue(eg.enabled)
         self.assertIsNone(eg.tag)
-        self.assertFalse(eg.compress)
+        self.assertTrue(eg.compress)
         self.assertIsNone(eg.dir)
 
     def get_guide(self, snomed):

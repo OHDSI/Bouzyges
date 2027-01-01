@@ -13,6 +13,7 @@ from typing import Any, Literal
 from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges.parameters import (
+    CompressionPromptParameters,
     PARAMS,
     PromptParameters,
     S1PromptParameters,
@@ -258,7 +259,8 @@ class PromptSet:
 
 
 TEXT_PROMPTS = PromptSet(
-    DEFAULT_TEMPLATES,
+    # The questions, as structured output has them: not the compression
+    {name: DEFAULT_TEMPLATES[name] for name in STRUCTURED_TEMPLATES},
     Words,
     PromptParameters,
     OpenAIPromptFormat,
@@ -270,6 +272,15 @@ STRUCTURED_OUTPUT_PROMPTS = PromptSet(
     StructuredPromptParameters,
     StructuredPromptFormat,
     "Answers are the values that the reply schema allows, without brackets.",
+)
+
+
+COMPRESSION_PROMPTS = PromptSet(
+    {"note_compression": DEFAULT_TEMPLATES["note_compression"]},
+    Words,
+    CompressionPromptParameters,
+    lambda custom: OpenAIPromptFormat(note_compression=custom.note_compression),
+    "",
 )
 
 
@@ -376,7 +387,7 @@ class TemplateTab(Tab):
         # With the words as they are being edited, if they can be used
         words = self.words_tab.words()
         custom = self.prompt_set.parameters(**{self.name: self.template()})
-        if not check_words(words):
+        if "words" in type(custom).model_fields and not check_words(words):
             custom.words = self.words_tab.parameters()
         fmt = self.prompt_set.format(custom)
         return irc_html(example_prompt(self.name, fmt).prompt_message)
@@ -956,7 +967,7 @@ Save is disabled while anything is wrong.
 
 
 class LLMPromptDialog(PromptDialog):
-    subject = "Unstructured prompts"
+    subject = "Plain text prompts"
     prompt_set = TEXT_PROMPTS
     setting = "prompts"  # Of `PARAMS.llm`
 
@@ -991,9 +1002,34 @@ class LLMPromptDialog(PromptDialog):
 
 
 class StructuredPromptDialog(LLMPromptDialog):
-    subject = "Prompts"
+    subject = "Structured output prompts"
     prompt_set = STRUCTURED_OUTPUT_PROMPTS
     setting = "structured_prompts"
+
+
+class CompressionPromptDialog(LLMPromptDialog):
+    """One free text prompt, which has no special words."""
+
+    subject = "Guide compression prompt"
+    prompt_set = COMPRESSION_PROMPTS
+    setting = "compression_prompts"
+
+    def pages(self, mode: Mode) -> list[tuple[str, Tab]]:
+        # The tabs ask it for the words, but it is not shown
+        self.words_tab = WordsTab(None, self.prompt_set)
+        tab_type = JsonTab if mode == "json" else BlocksTab
+        name = "note_compression"
+        template = PARAMS.llm.compression_prompts.note_compression
+        if template is None:
+            template = list(self.prompt_set.defaults[name])
+        self.templates = {name: tab_type(name, template, self.words_tab)}
+        return [(LABELS[name], self.templates[name])]
+
+    def parameters(self) -> CompressionPromptParameters:
+        template = self.templates["note_compression"].template()
+        if template == list(self.prompt_set.defaults["note_compression"]):
+            return CompressionPromptParameters()
+        return CompressionPromptParameters(note_compression=template)
 
 
 class S1PromptDialog(PromptDialog):

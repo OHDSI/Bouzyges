@@ -1,6 +1,28 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "CompressionPromptParameters": {
+      "additionalProperties": false,
+      "description": "Like `prompts`, for `eg.compress`. Compression is free text, whatever\n`structured_output` says.",
+      "properties": {
+        "note_compression": {
+          "anyOf": [
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Compression of an Editorial Guide section, with {section}",
+          "title": "Note Compression"
+        }
+      },
+      "title": "CompressionPromptParameters",
+      "type": "object"
+    },
     "EditorialGuideParameters": {
       "additionalProperties": false,
       "description": "The SNOMED CT Editorial Guide, which defines the attributes asked about.",
@@ -27,11 +49,11 @@
             }
           ],
           "default": null,
-          "description": "Guide tag to use instead of the one matching the SNOMED release",
+          "description": "Guide tag to use instead of the one matching the SNOMED CT release",
           "title": "Tag"
         },
         "compress": {
-          "default": false,
+          "default": true,
           "description": "Have the LLM distil each definition from the whole section of the guide, instead\nof taking its first sentence. Answers are kept in the cache of `run.cache_db`;\nwithout one it is done again every run",
           "title": "Compress",
           "type": "boolean"
@@ -232,6 +254,10 @@
         "structured_prompts": {
           "$ref": "#/$defs/StructuredPromptParameters",
           "description": "Custom prompts of structured output, only what differs from default"
+        },
+        "compression_prompts": {
+          "$ref": "#/$defs/CompressionPromptParameters",
+          "description": "Custom prompt for the compression of the Editorial Guide"
         }
       },
       "title": "LLMParameters",
@@ -371,20 +397,6 @@
           ],
           "default": null,
           "description": "Special words"
-        },
-        "note_compression": {
-          "anyOf": [
-            {
-              "items": {},
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Compression of an Editorial Guide section, with {section}",
-          "title": "Note Compression"
         }
       },
       "title": "PromptParameters",
@@ -701,7 +713,7 @@
     },
     "StructuredPromptParameters": {
       "additionalProperties": false,
-      "description": "Like `prompts`, for `structured_output`. The words are the values that an\nanswer may have: \"True\", \"False\" and \"None\" by default, written without\nbrackets. Note compression is not asked as structured output.",
+      "description": "Like `prompts`, for `structured_output`. The words are the values that an\nanswer may have: \"True\", \"False\" and \"None\" by default, written without\nbrackets.",
       "properties": {
         "supertype": {
           "anyOf": [

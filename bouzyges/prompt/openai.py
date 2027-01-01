@@ -46,19 +46,21 @@ the instance.
         self,
         custom: PromptParameters | None = None,
         api_options: Mapping[str, JsonValue] | None = None,
+        note_compression: Template | None = None,
     ):
         super().__init__()
         if api_options is None:
             api_options = DEFAULT_API_OPTIONS
         # Sorted, so that the order in a file does not miss the cache
         self.api_options = frozendict(sorted(api_options.items()))
-        if custom is None:
-            return
-        self.templates = {
-            name: getattr(custom, name) or default
-            for name, default in DEFAULT_TEMPLATES.items()
-        }
-        self.words = words_from(custom.words)
+        templates = dict(type(self).templates)
+        if note_compression:
+            templates["note_compression"] = note_compression
+        if custom is not None:
+            for name in STRUCTURED_TEMPLATES:  # The questions
+                templates[name] = getattr(custom, name) or templates[name]
+            self.words = words_from(custom.words, type(self.words))
+        self.templates = templates
 
     def _finalise_prompt(
         self,
@@ -238,15 +240,7 @@ compression is free text, so it is asked as by the default format.
         api_options: Mapping[str, JsonValue] | None = None,
         note_compression: Template | None = None,
     ):
-        super().__init__(api_options=api_options)
-        templates = dict(type(self).templates)
-        if note_compression:
-            templates["note_compression"] = note_compression
-        if custom is not None:
-            for name in STRUCTURED_TEMPLATES:
-                templates[name] = getattr(custom, name) or templates[name]
-            self.words = words_from(custom.words, StructuredWords)
-        self.templates = templates
+        super().__init__(custom, api_options, note_compression)
 
     @staticmethod
     def wrap_term(term: str) -> str:
@@ -330,6 +324,10 @@ def prompt_format_for(params: LLMParameters) -> OpenAIPromptFormat:
         return StructuredPromptFormat(
             params.structured_prompts,
             params.api_options,
-            params.prompts.note_compression,
+            params.compression_prompts.note_compression,
         )
-    return OpenAIPromptFormat(params.prompts, params.api_options)
+    return OpenAIPromptFormat(
+        params.prompts,
+        params.api_options,
+        params.compression_prompts.note_compression,
+    )

@@ -13,6 +13,7 @@ import pydantic
 from openai.types.chat import ChatCompletionMessageParam
 
 from bouzyges.parameters import (
+    CompressionPromptParameters,
     PromptParameters,
     RunParameters,
     S1PromptParameters,
@@ -188,6 +189,18 @@ def prompt_problems(
     ]
 
 
+def compression_prompt_problems(
+    custom: CompressionPromptParameters,
+) -> list[str]:
+    template = custom.note_compression
+    if template is None:
+        return []
+    return [
+        f"{LABELS['note_compression']} prompt: {problem}"
+        for problem in check_template("note_compression", template)
+    ]
+
+
 def check_s1_prompt(name: str, fields: Any) -> list[str]:
     """Why the fields of one System One question can not be used."""
     default = DEFAULT_S1_PROMPTS[name]
@@ -275,5 +288,6 @@ def run_prompt_problems(params: RunParameters) -> list[str]:
     return (
         prompt_problems(params.llm.prompts)
         + prompt_problems(params.llm.structured_prompts)
+        + compression_prompt_problems(params.llm.compression_prompts)
         + s1_prompt_problems(params.s1.prompts)
     )

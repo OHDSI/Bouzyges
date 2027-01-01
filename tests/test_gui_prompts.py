@@ -6,7 +6,11 @@ from unittest import mock
 
 from gui_support import QtWidgets, WindowTest
 
-from bouzyges.parameters import PARAMS, PromptParameters, S1PromptParameters
+from bouzyges.parameters import (
+    PARAMS,
+    CompressionPromptParameters,
+    S1PromptParameters,
+)
 from bouzyges.prompt.templates import DEFAULT_TEMPLATES
 
 if QtWidgets is not None:
@@ -14,6 +18,7 @@ if QtWidgets is not None:
 
     from bouzyges.gui import prompt_editor
     from bouzyges.gui.prompt_editor import (
+        CompressionPromptDialog,
         LLMPromptDialog,
         S1PromptDialog,
         StructuredPromptDialog,
@@ -24,10 +29,13 @@ PARTS = [{"role": "user", "content": [{"type": "text", "text": "{section}"}]}]
 
 
 class PromptEditorTest(WindowTest):
-    def editor(self, mode):
-        editor = LLMPromptDialog(None, mode)
+    def editor(self, mode, dialog=LLMPromptDialog):
+        editor = dialog(None, mode)
         self.addCleanup(editor.deleteLater)
         return editor
+
+    def compression(self, mode):
+        return self.editor(mode, CompressionPromptDialog)
 
     def answer(self, button: str):
         buttons = QtWidgets.QMessageBox.StandardButton
@@ -65,12 +73,12 @@ class PromptEditorTest(WindowTest):
             with self.subTest(mode=mode):
                 editor = self.editor(mode)
                 self.assertTrue(editor.save_button.isEnabled())
-                self.assertEqual(editor.tabs.count(), 6)
+                self.assertEqual(editor.tabs.count(), 5)
                 editor.accept()
                 self.assertEqual(PARAMS.llm.prompts.model_dump(), {})
 
     def test_cells(self):
-        editor = self.editor("blocks")
+        editor = self.compression("blocks")
         tab = editor.templates["note_compression"]
         first = tab.cells[0]
         self.assertEqual(first.role.currentText(), "system")
@@ -81,18 +89,18 @@ class PromptEditorTest(WindowTest):
         tab.cells[-1].content.setPlainText("Hi {term}")
         self.assertFalse(editor.save_button.isEnabled())
         self.assertIn("Unknown {term}", tab.error.text())
-        self.assertIn("(!)", editor.tabs.tabText(4))
+        self.assertIn("(!)", editor.tabs.tabText(0))
 
         tab.cells[-1].content.setPlainText("Hi")
         tab.cells[-1].role.setCurrentText("assistant")
         self.assertTrue(editor.save_button.isEnabled())
         editor.accept()
         self.assertEqual(
-            PARAMS.llm.prompts.note_compression[-1],
+            PARAMS.llm.compression_prompts.note_compression[-1],
             {"role": "assistant", "content": "Hi"},
         )
 
-        tab = self.editor("blocks").templates["note_compression"]
+        tab = self.compression("blocks").templates["note_compression"]
         tab.cells[-1].remove_button.click()
         self.assertEqual(len(tab.cells), 2)
 
@@ -137,16 +145,18 @@ class PromptEditorTest(WindowTest):
         self.assertEqual(first.mark.accessibleDescription(), first_note)
 
     def test_what_cells_can_not_show_is_kept(self):
-        PARAMS.llm.prompts = PromptParameters(note_compression=PARTS)
-        editor = self.editor("blocks")
+        PARAMS.llm.compression_prompts = CompressionPromptParameters(
+            note_compression=PARTS
+        )
+        editor = self.compression("blocks")
         tab = editor.templates["note_compression"]
         self.assertFalse(tab.notice.isHidden())
         self.assertEqual(tab.cells, [])
         editor.accept()
-        self.assertEqual(PARAMS.llm.prompts.note_compression, PARTS)
+        self.assertEqual(PARAMS.llm.compression_prompts.note_compression, PARTS)
 
     def test_json(self):
-        editor = self.editor("json")
+        editor = self.compression("json")
         tab = editor.templates["note_compression"]
         tab.editor.setPlainText("[")
         self.assertFalse(editor.save_button.isEnabled())
@@ -156,7 +166,7 @@ class PromptEditorTest(WindowTest):
         tab.editor.setPlainText(json.dumps(PARTS))
         self.assertTrue(editor.save_button.isEnabled())
         editor.accept()
-        self.assertEqual(PARAMS.llm.prompts.note_compression, PARTS)
+        self.assertEqual(PARAMS.llm.compression_prompts.note_compression, PARTS)
 
     def test_cancel(self):
         editor = self.editor("json")
@@ -175,22 +185,21 @@ class PromptEditorTest(WindowTest):
         )
 
     def test_reset_is_confirmed(self):
-        PARAMS.llm.prompts = PromptParameters(
-            note_compression=PARTS, words={"aye": "YES"}
+        PARAMS.llm.compression_prompts = CompressionPromptParameters(
+            note_compression=PARTS
         )
-        editor = self.editor("blocks")
+        editor = self.compression("blocks")
         tab = editor.templates["note_compression"]
         with self.answer("No"):
             tab.reset_button.click()
         self.assertEqual(tab.template(), PARTS)
         with self.answer("Yes"):
             tab.reset_button.click()
-            editor.words_tab.reset_button.click()
         self.assertEqual(
             tab.template(), list(DEFAULT_TEMPLATES["note_compression"])
         )
         editor.accept()
-        self.assertEqual(PARAMS.llm.prompts.model_dump(), {})
+        self.assertEqual(PARAMS.llm.compression_prompts.model_dump(), {})
 
     def test_examples(self):
         editor = self.editor("blocks")
@@ -221,7 +230,7 @@ class PromptEditorTest(WindowTest):
         self.assertEqual(said.split(), ["<user>", "one", "two", "three"])
 
     def test_placeholders_are_bold(self):
-        editor = self.editor("json")
+        editor = self.compression("json")
         document = editor.templates["note_compression"].editor.document()
         self.app.processEvents()
         bold = []
@@ -245,13 +254,15 @@ class PromptEditorTest(WindowTest):
         ):
             window.advanced.blocks_button.click()
             window.advanced.json_button.click()
+            window.advanced.compression_blocks_button.click()
             window.advanced.s1_blocks_button.click()
             window.advanced.s1_json_button.click()
         self.assertEqual(
             opened,
             [
-                "Unstructured prompts as blocks",
-                "Unstructured prompts as JSON",
+                "Plain text prompts as blocks",
+                "Plain text prompts as JSON",
+                "Guide compression prompt as blocks",
                 "System One prompts as blocks",
                 "System One prompts as JSON",
             ],

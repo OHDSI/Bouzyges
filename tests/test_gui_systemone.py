@@ -35,7 +35,7 @@ class SystemOneStepTest(WindowTest):
         os.environ["S1_API_KEY"] = "key"
         self.page.endpoint.setText("http://s1.test/v1/systemone")
         self.page.model_input.setText("typesafe/jev-1.14")
-        self.page.thresholds["noul_accept"].setValue(0.9)
+        self.window.advanced.thresholds["noul_accept"].setValue(0.9)
         self.assertEqual(PARAMS.s1.endpoint, "http://s1.test/v1/systemone")
         self.assertEqual(PARAMS.s1.model, "typesafe/jev-1.14")
         self.assertEqual(PARAMS.s1.noul_accept, 0.9)
@@ -45,8 +45,16 @@ class SystemOneStepTest(WindowTest):
     def test_thresholds_out_of_order_block_the_run(self):
         os.environ["S1_API_KEY"] = "key"
         self.page.enabled.setChecked(True)
-        self.page.thresholds["noul_accept"].setValue(0.1)
-        self.assertEqual(len(self.page.problems()), 1)
+        advanced = self.window.advanced
+        advanced.thresholds["noul_accept"].setValue(0.1)
+        self.assertEqual(len(advanced.problems()), 1)
+        self.assertFalse(self.window.review.run_button.isEnabled())
+        # The tab that has it says so, whichever tab is open
+        titles = [advanced.tabs.tabText(i) for i in range(4)]
+        self.assertEqual(
+            titles,
+            ["Run", "Language model", "System One (!)", "Prompts"],
+        )
 
 
 if __name__ == "__main__":
