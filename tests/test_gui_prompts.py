@@ -250,8 +250,8 @@ class PromptEditorTest(WindowTest):
         self.assertEqual(
             opened,
             [
-                "LLM prompts as blocks",
-                "LLM prompts as JSON",
+                "Unstructured prompts as blocks",
+                "Unstructured prompts as JSON",
                 "System One prompts as blocks",
                 "System One prompts as JSON",
             ],

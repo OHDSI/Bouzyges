@@ -29,7 +29,7 @@ The prompts are checked before every run.
 
 ## Structured output prompts
 
-`llm.structured_prompts` has the same keys and placeholders, except `note_compression`, which is always taken from `llm.prompts`. Its `aye`, `nay` and `none` are `True`, `False` and `None` by default, written without brackets. In the window, "LLM structured prompts" on the "Advanced" step edits them.
+`llm.structured_prompts` has the same keys and placeholders, except `note_compression`, which is always taken from `llm.prompts`. Its `aye`, `nay` and `none` are `True`, `False` and `None` by default, written without brackets. In the window, "Prompts" on the "Advanced" step edits them, and "Unstructured prompts" edits `llm.prompts`.
 
 ## System One prompts
 

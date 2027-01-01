@@ -956,7 +956,7 @@ Save is disabled while anything is wrong.
 
 
 class LLMPromptDialog(PromptDialog):
-    subject = "LLM prompts"
+    subject = "Unstructured prompts"
     prompt_set = TEXT_PROMPTS
     setting = "prompts"  # Of `PARAMS.llm`
 
@@ -991,7 +991,7 @@ class LLMPromptDialog(PromptDialog):
 
 
 class StructuredPromptDialog(LLMPromptDialog):
-    subject = "LLM structured prompts"
+    subject = "Prompts"
     prompt_set = STRUCTURED_OUTPUT_PROMPTS
     setting = "structured_prompts"
 

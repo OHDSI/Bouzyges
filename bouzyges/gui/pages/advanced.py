@@ -108,25 +108,27 @@ class AdvancedPage(StepPage):
         )
 
         (
-            self.llm_prompts_box,
-            self.blocks_button,
-            self.json_button,
-        ) = self._add_prompts(
-            "LLM prompts",
-            LLMPromptDialog,
-            "What the OpenAI and Azure models are asked, and the words their "
-            "answers are recognised by. Kept by File > Save configuration.",
-        )
-        (
             self.structured_prompts_box,
             self.structured_blocks_button,
             self.structured_json_button,
         ) = self._add_prompts(
-            "LLM structured prompts",
+            "Prompts",
             StructuredPromptDialog,
-            "What they are asked instead with structured output, which is "
-            "chosen on the Language model step. Note compression is under LLM "
-            "prompts. Kept by File > Save configuration.",
+            "What the OpenAI and Azure models are asked with structured "
+            "output, which is chosen on the Language model step. Note "
+            "compression is under Unstructured prompts. Kept by File > Save "
+            "configuration.",
+        )
+        (
+            self.llm_prompts_box,
+            self.blocks_button,
+            self.json_button,
+        ) = self._add_prompts(
+            "Unstructured prompts",
+            LLMPromptDialog,
+            "What they are asked instead without structured output, and the "
+            "words their answers are recognised by. Kept by File > Save "
+            "configuration.",
         )
         (
             self.s1_prompts_box,
@@ -245,12 +247,12 @@ class AdvancedPage(StepPage):
     def check(self) -> list[Problem]:
         prompts = (
             [
-                (self.llm_prompts_box, p)
-                for p in prompt_problems(PARAMS.llm.prompts)
-            ]
-            + [
                 (self.structured_prompts_box, p)
                 for p in prompt_problems(PARAMS.llm.structured_prompts)
+            ]
+            + [
+                (self.llm_prompts_box, p)
+                for p in prompt_problems(PARAMS.llm.prompts)
             ]
             + [
                 (self.s1_prompts_box, p)
