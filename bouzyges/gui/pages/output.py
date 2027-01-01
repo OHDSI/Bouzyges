@@ -117,8 +117,11 @@ class OutputPage(StepPage):
 
     def check(self) -> list[Problem]:
         problems: list[Problem] = []
-        if not os.path.isdir(PARAMS.out_dir):
-            message = f"The output directory {PARAMS.out_dir!r} does not exist."
+        out_dir = os.path.expanduser(PARAMS.out_dir)
+        if not out_dir:
+            problems.append((self.dir_box, "Select the output directory."))
+        elif os.path.exists(out_dir) and not os.path.isdir(out_dir):
+            message = f"{PARAMS.out_dir} is not a directory."
             problems.append((self.dir_box, message))
         if problem := file_name_problem(PARAMS.write.file):
             problems.append((self.file_box, problem))
@@ -137,7 +140,7 @@ class OutputPage(StepPage):
         self.destination.setVisible(not problems)
 
     def _parent(self) -> str:
-        return os.path.abspath(PARAMS.out_dir)
+        return os.path.abspath(os.path.expanduser(PARAMS.out_dir))
 
     def summary(self) -> str:
         if PARAMS.format == "history_only":

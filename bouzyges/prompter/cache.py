@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 from importlib import resources
 
@@ -108,5 +109,7 @@ Remember the answer for the prompt for the specified model.
         """\
 Create a PromptCache instance using a SQLite database at the specified path.
 """
+        db_path = os.path.expanduser(db_path)
+        os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
         conn = sqlite3.connect(db_path, check_same_thread=False)
         return PromptCache(conn)

@@ -20,7 +20,7 @@ Values of any other column are given to the model as context for the term.
 "DD50.1"	"Pelvic hernia"	"ICD-11"
 ```
 
-The separator is a tab by default. The separator and the quote character are settings of [`read`](../developer/configuration.md#read).
+`read.file` names the input and has no default. The separator is a tab by default. The separator and the quote character are settings of [`read`](../developer/configuration.md#read).
 
 Every row needs a `vocab` and a `code`, and the pair of `vocab` and `code` identifies the row, so each pair has to be unique. An empty or blank `vocab` or `code` is an input error, and so are rows that share a pair but differ in `term` or any other column. The input is checked when a run reads it: the run does not start, and the error names the rows or codes. Exact duplicate rows are not an error: they are processed once, with a warning. The same code in two vocabularies is fine, and so are rows that share a term.
 
@@ -28,7 +28,23 @@ Every row needs a `vocab` and a `code`, and the pair of `vocab` and `code` ident
 
 Each run makes a directory of its own in `out_dir`, named like `brave-otter-20261227`, with the results and the failed terms. The log and the [run history](../developer/history.md) go there too. The log can be turned off. The window and headless runs do the same.
 
-`out_dir` has to exist. The output file name is a name, not a path.
+`out_dir` is created if it does not exist. The output file name is a name, not a path.
+
+## Where files go
+
+| What | Default | Setting |
+| --- | --- | --- |
+| Run directories | `Bouzyges` in your documents | `out_dir` |
+| Prompt cache | `prompt_cache.db` in the cache directory | `run.cache_db` |
+| Editorial Guide editions | `editorial_guide_cache` in the cache directory | `eg.dir` |
+
+| Directory | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Cache | `~/.cache/Bouzyges` | `~/Library/Caches/Bouzyges` | `%LOCALAPPDATA%\OHDSI\Bouzyges\Cache` |
+
+In the window, the dialog of input files starts in your documents, and those of config files in `Bouzyges` there.
+
+A relative path in a setting is taken from the current directory. A warning at the start of the run says where it leads.
 
 ## Output formats
 

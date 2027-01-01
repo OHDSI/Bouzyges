@@ -97,7 +97,9 @@ class DocumentationTest(unittest.TestCase):
 
     def test_template_holds_every_default(self):
         expected = RunParameters().model_dump()
+        # These differ between machines
         del expected["out_dir"]
+        del expected["run"]["cache_db"]
         self.assertEqual(yaml.safe_load(config_template()), expected)
 
     def test_every_setting_is_described(self):

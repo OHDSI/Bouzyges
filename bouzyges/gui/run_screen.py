@@ -22,6 +22,7 @@ from bouzyges.utils.logger import LOGGER, run_log_file
 
 from .graph import GraphView, attribute_boxes, hierarchy_boxes
 from .pages.base import ERROR_STYLE
+from .settings import config_dialog_dir
 from .widgets import heading, hint, set_icon
 
 REFRESH_MS = 300
@@ -67,7 +68,9 @@ class ConfigDialog(QtWidgets.QDialog):
 
     def save(self) -> None:
         file, _ = QtWidgets.QFileDialog.getSaveFileName(
-            self, "Save configuration", "config.yaml"
+            self,
+            "Save configuration",
+            os.path.join(config_dialog_dir(), "config.yaml"),
         )
         if not file:
             return

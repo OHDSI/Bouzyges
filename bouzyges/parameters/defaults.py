@@ -1,3 +1,4 @@
+from bouzyges.utils import paths
 from bouzyges.utils.constants.sctid import WHITELISTED_SUPERTYPES
 from bouzyges.utils.types import SnomedSchemaOption, Url
 
@@ -29,7 +30,7 @@ DEFAULT_S1_CHOICE_MIN_PROBABILITY = 0.6
 DEFAULT_GUIDE_REPOSITORY = "SNOMED-Documents/snomed-editorial-guide"
 
 ### Downloaded SNOMED CT Editorial Guide editions
-DEFAULT_GUIDE_CACHE_DIR = "editorial_guide_cache"
+DEFAULT_GUIDE_CACHE_DIR = str(paths.cache_dir() / "editorial_guide_cache")
 
 # Clinical finding and Procedure
 DEFAULT_ENTRY_DOMAINS = sorted(map(int, WHITELISTED_SUPERTYPES))

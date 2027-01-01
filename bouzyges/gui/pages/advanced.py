@@ -265,16 +265,9 @@ class AdvancedPage(StepPage):
 
     def _check_cache(self) -> list[Problem]:
         cache = PARAMS.run.cache_db
-        if cache is None:
+        if cache is None or not os.path.isdir(os.path.expanduser(cache)):
             return []
-        if os.path.isdir(cache):
-            message = f"The prompt cache {cache} is a directory."
-        elif not os.path.isdir(os.path.dirname(cache) or "."):
-            message = (
-                f"The directory of the prompt cache {cache} does not exist."
-            )
-        else:
-            return []
+        message = f"The prompt cache {cache} is a directory."
         return [(self.cache_box, message)]
 
     def summary(self) -> str:

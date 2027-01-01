@@ -46,7 +46,7 @@
             }
           ],
           "default": null,
-          "description": "Directory for downloaded guide editions, \"editorial_guide_cache\" if null. The\ntext of the guide has no licence, so keep it out of version control",
+          "description": "Directory for downloaded guide editions, \"editorial_guide_cache\" in the cache\ndirectory of the user if null. The text of the guide has no licence, so keep it\nout of version control",
           "title": "Dir"
         }
       },
@@ -66,8 +66,7 @@
               "type": "null"
             }
           ],
-          "default": "prompt_cache.db",
-          "description": "SQLite file that caches LLM and System One answers, null to disable. The same\nquestion to the same model with the same options is answered from it, across\nruns",
+          "description": "SQLite file that caches LLM and System One answers, null to disable. The same\nquestion to the same model with the same options is answered from it, across\nruns. By default, \"prompt_cache.db\" in the cache directory of the user",
           "title": "Cache Db"
         },
         "max_concurrent_workers": {
@@ -106,8 +105,8 @@
       "description": "Parameters for reading the input terms.",
       "properties": {
         "file": {
-          "default": "Test.csv",
-          "description": "CSV file with the terms to process",
+          "default": "",
+          "description": "CSV file with the terms to process, has to be set",
           "title": "File",
           "type": "string"
         },
@@ -992,7 +991,7 @@
       "type": "string"
     },
     "out_dir": {
-      "description": "Where each run makes a directory of its own for what it writes, by default the\ncurrent working directory. It has to exist",
+      "description": "Where each run makes a directory of its own for what it writes, by default\n\"Bouzyges\" in the documents of the user. It is created if needed",
       "title": "Out Dir",
       "type": "string"
     }

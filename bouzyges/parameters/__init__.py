@@ -21,6 +21,7 @@ from bouzyges.parameters.defaults import (
     DEFAULT_S1_REQUEST_TIMEOUT,
     DEFAULT_SNOMED_URLS,
 )
+from bouzyges.utils import paths
 from bouzyges.utils.logger import LOGGER
 from bouzyges.utils.types import (
     OutFormat,
@@ -150,8 +151,9 @@ without one it is done again every run
 """
     dir: str | None = None
     """\
-Directory for downloaded guide editions, "editorial_guide_cache" if null. The
-text of the guide has no licence, so keep it out of version control
+Directory for downloaded guide editions, "editorial_guide_cache" in the cache
+directory of the user if null. The text of the guide has no licence, so keep it
+out of version control
 """
 
 
@@ -427,11 +429,13 @@ class ExecutionParameters(ConfigModel):
 Settings of a run as a whole.
 """
 
-    cache_db: str | None = "prompt_cache.db"
+    cache_db: str | None = pydantic.Field(
+        default_factory=lambda: str(paths.cache_dir() / "prompt_cache.db")
+    )
     """\
 SQLite file that caches LLM and System One answers, null to disable. The same
 question to the same model with the same options is answered from it, across
-runs
+runs. By default, "prompt_cache.db" in the cache directory of the user
 """
     max_concurrent_workers: int = pydantic.Field(8, ge=1)
     """\
@@ -485,8 +489,8 @@ class InputParameters(IOParameters):
 Parameters for reading the input terms.
 """
 
-    file: str = "Test.csv"
-    """CSV file with the terms to process"""
+    file: str = ""
+    """CSV file with the terms to process, has to be set"""
 
 
 def file_name_problem(name: str) -> str | None:
@@ -581,10 +585,10 @@ Compositional Grammar expressions, "CRS" for a table in the layout of the
 OMOP Concept Relationship Stage, or "history_only" to write no output file and
 export the results later
 """
-    out_dir: str = pydantic.Field(default_factory=os.getcwd)
+    out_dir: str = pydantic.Field(default_factory=lambda: str(paths.work_dir()))
     """\
-Where each run makes a directory of its own for what it writes, by default the
-current working directory. It has to exist
+Where each run makes a directory of its own for what it writes, by default
+"Bouzyges" in the documents of the user. It is created if needed
 """
 
     @pydantic.model_validator(mode="before")
@@ -605,6 +609,24 @@ current working directory. It has to exist
         # Environment variables are not stored in the config file
         params.env.fill_from_env()
         return params
+
+    def warn_relative_paths(self) -> None:
+        """Say where the relative paths of the settings lead."""
+        named = {
+            "read.file": self.read.file,
+            "out_dir": self.out_dir,
+            "run.cache_db": self.run.cache_db,
+            "eg.dir": self.eg.dir,
+            "snomed.url": (
+                self.snomed.url if self.snomed.api_schema == "rf2" else None
+            ),
+        }
+        for name, path in named.items():
+            if path and not os.path.isabs(os.path.expanduser(path)):
+                LOGGER.warning(
+                    f"{name} is a relative path: {path!r} is taken as "
+                    f"{os.path.abspath(path)}"
+                )
 
     def update(self, data: dict) -> None:
         # Secrets are not part of a config file: carry them over

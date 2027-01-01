@@ -151,7 +151,12 @@ class CliTestCase(unittest.TestCase):
             for k, v in os.environ.items()
             if not k.startswith(("OPENAI_", "AZURE_")) and k not in VARIABLES
         }
-        environment |= {"PYTHONPATH": str(ROOT_DIR)} | env
+        # The directories of the user are temporary ones
+        home = str(self.directory / "home")
+        environment = {
+            k: v for k, v in environment.items() if not k.startswith("XDG_")
+        }
+        environment |= {"PYTHONPATH": str(ROOT_DIR), "HOME": home} | env
         return subprocess.run(
             [sys.executable, "-c", PROBE, *args],
             cwd=self.directory,
@@ -265,6 +270,7 @@ class HeadlessRunTest(CliTestCase):
             },
             "eg": {"enabled": False},
             "run": {"cache_db": None},
+            "out_dir": ".",
             # To see the progress, which is below the default level
             "log": {"logging_level": 20},
             "read": {"file": "terms.tsv"},

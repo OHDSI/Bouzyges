@@ -57,4 +57,4 @@ Variables already set in the shell win over the file. `--env PATH` loads another
 
 ## Prompt cache
 
-Answers in the prompt cache, an SQLite file (`prompt_cache.db` by default), are reused in later runs too.
+Answers in the prompt cache, an SQLite file (`prompt_cache.db` in the [cache directory](input-output.md#where-files-go) by default), are reused in later runs too.

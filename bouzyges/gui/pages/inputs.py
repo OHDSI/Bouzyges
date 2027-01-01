@@ -10,6 +10,7 @@ from PyQt6 import QtGui, QtWidgets
 from bouzyges.file_io import FileReader
 from bouzyges.file_io.reader import read_table
 from bouzyges.parameters import PARAMS
+from bouzyges.utils import paths
 from bouzyges.utils.constants import CSV_SEPARATORS
 
 from ..widgets import CsvOptionsWidget, PathEdit, hint
@@ -115,7 +116,7 @@ class InputPage(StepPage):
 
     def _choose_file(self) -> str:
         return QtWidgets.QFileDialog.getOpenFileName(
-            self, "Select input CSV file"
+            self, "Select input CSV file", str(paths.documents_dir())
         )[0]
 
     def _load(self) -> None:

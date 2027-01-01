@@ -24,6 +24,13 @@ def _choices(annotation) -> list:
     return []
 
 
+# Defaults that differ between machines: writing them out would pin them
+MACHINE_DEFAULTS = {
+    "out_dir": "/path/to/output",
+    "cache_db": "/path/to/prompt_cache.db",
+}
+
+
 def _comment(field: pydantic.fields.FieldInfo, indent: str) -> list[str]:
     text = " ".join((field.description or "").split())
     if choices := _choices(field.annotation):
@@ -50,7 +57,9 @@ def _entry(
 ) -> list[str]:
     """The lines of one setting, or of a section and all that is in it."""
     lines = _comment(field, indent)
-    if not isinstance(value, pydantic.BaseModel):
+    if name in MACHINE_DEFAULTS:
+        lines.append(f"{indent}# {name}: {MACHINE_DEFAULTS[name]}")
+    elif not isinstance(value, pydantic.BaseModel):
         lines.append(_setting(name, value, indent))
     elif not value.model_dump():
         # Nothing is set by default
@@ -68,10 +77,6 @@ def config_template() -> str:
     for name, field in RunParameters.model_fields.items():
         if name == "env":
             continue
-        if name == "out_dir":
-            # Writing out the current directory would pin it
-            lines += [*_comment(field, ""), f"# {name}: /path/to/output"]
-        else:
-            lines += _entry(name, field, getattr(defaults, name), "")
+        lines += _entry(name, field, getattr(defaults, name), "")
         lines.append("")
     return "\n".join(lines)

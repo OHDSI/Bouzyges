@@ -320,6 +320,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         logger = LOGGER.getChild(cls.__name__)
         if problems := run_prompt_problems(PARAMS):
             raise BouzygesError(f"Invalid prompts. {' '.join(problems)}")
+        PARAMS.warn_relative_paths()
         progress_callback(0, 3)
 
         prep_dict = {}

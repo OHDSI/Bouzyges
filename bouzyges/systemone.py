@@ -8,6 +8,7 @@ from __future__ import annotations
 import functools
 import json
 import math
+import os
 import sqlite3
 from typing import Annotated, TypedDict, cast
 
@@ -139,6 +140,8 @@ which whatever thresholds are configured apply.
 """
 
     def __init__(self, path: str):
+        path = os.path.expanduser(path)
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         self.connection = sqlite3.connect(path, check_same_thread=False)
         self.connection.execute(
             "CREATE TABLE IF NOT EXISTS s1_answer ("

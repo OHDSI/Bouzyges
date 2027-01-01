@@ -1,6 +1,7 @@
 """The directory of a run, and the file named in it."""
 
 import datetime
+import os
 import re
 import tempfile
 import unittest
@@ -36,9 +37,9 @@ class RunDirectoryTest(unittest.TestCase):
         self.assertTrue(re.search(r"old-owl-\d{8}$", first))
         self.assertTrue(re.search(r"new-newt-\d{8}$", second))
 
-    def test_missing_parent_is_not_made(self):
-        with self.assertRaises(OSError):
-            create_run_directory(str(self.parent / "absent"))
+    def test_missing_parents_are_made(self):
+        path = create_run_directory(str(self.parent / "absent" / "deeper"))
+        self.assertTrue(os.path.isdir(path))
 
 
 class OutputNameTest(unittest.TestCase):
