@@ -8,14 +8,25 @@ from frozendict import frozendict
 from pydantic import JsonValue
 from openai.types.chat import ChatCompletionMessageParam
 
-from bouzyges.parameters import PromptParameters
+from bouzyges.parameters import (
+    LLMParameters,
+    PromptParameters,
+    StructuredPromptParameters,
+)
 from bouzyges.prompt.base import (
     Prompt,
     PromptFormat,
+    StructuredWords,
     keep_current_value,
 )
-from bouzyges.prompt.templates import DEFAULT_TEMPLATES, Template, render
+from bouzyges.prompt.templates import (
+    DEFAULT_TEMPLATES,
+    STRUCTURED_TEMPLATES,
+    Template,
+    render,
+)
 from bouzyges.prompt.validation import words_from
+from bouzyges.utils.exceptions import PrompterError
 from bouzyges.utils.types import SCTDescription
 
 
@@ -210,3 +221,94 @@ templates and words replace the default ones of the instance.
         return Prompt(
             render(self.templates["note_compression"], {"section": section})
         )
+
+
+class StructuredPromptFormat(OpenAIPromptFormat):
+    """\
+Asks for a reply that a JSON schema restricts to the offered answers. Note
+compression is free text, so it is asked as by the default format.
+"""
+
+    templates = {
+        **STRUCTURED_TEMPLATES,
+        "note_compression": DEFAULT_TEMPLATES["note_compression"],
+    }
+    words = StructuredWords()
+
+    def __init__(
+        self,
+        custom: StructuredPromptParameters | None = None,
+        api_options: Mapping[str, JsonValue] | None = None,
+        note_compression: Template | None = None,
+    ):
+        super().__init__(api_options=api_options)
+        templates = dict(type(self).templates)
+        if note_compression:
+            templates["note_compression"] = note_compression
+        if custom is not None:
+            for name in STRUCTURED_TEMPLATES:
+                templates[name] = getattr(custom, name) or templates[name]
+            self.words = words_from(custom.words, StructuredWords)
+        self.templates = templates
+
+    @staticmethod
+    def wrap_term(term: str) -> str:
+        return term
+
+    def _finalise_prompt(
+        self,
+        name: str,
+        values: dict[str, str],
+        options: frozenset[SCTDescription],
+        escape_hatch: SCTDescription | None = None,
+    ) -> Prompt:
+        prompt = super()._finalise_prompt(name, values, options, escape_hatch)
+        answers = sorted(options)
+        if escape_hatch is not None:
+            answers.append(escape_hatch)
+        schema = {
+            "type": "object",
+            # The order matters: the reasoning comes before the answer
+            "properties": {
+                "reasoning": {"type": "string"},
+                "answer": {"type": "string", "enum": answers},
+            },
+            "required": ["reasoning", "answer"],
+            "additionalProperties": False,
+        }
+        response_format = {
+            "type": "json_schema",
+            "json_schema": {"name": name, "strict": True, "schema": schema},
+        }
+        return dataclasses.replace(
+            prompt,
+            api_options=frozendict(
+                {**prompt.api_options, "response_format": response_format}
+            ),
+        )
+
+    def read_answer(
+        self, reply: str, answers: Collection[SCTDescription]
+    ) -> SCTDescription:
+        """The answer in a reply, which has to be one of the offered ones."""
+        try:
+            answer = json.loads(reply)["answer"]
+        except (ValueError, KeyError, TypeError) as e:
+            raise PrompterError(
+                "The reply is not the JSON object asked for. Does the server "
+                "support response_format?"
+            ) from e
+        if answer not in list(answers):
+            raise PrompterError(f"Not an offered answer: {answer!r}")
+        return SCTDescription(answer)
+
+
+def prompt_format_for(params: LLMParameters) -> OpenAIPromptFormat:
+    """The format that the settings of the model ask for."""
+    if params.structured_output:
+        return StructuredPromptFormat(
+            params.structured_prompts,
+            params.api_options,
+            params.prompts.note_compression,
+        )
+    return OpenAIPromptFormat(params.prompts, params.api_options)

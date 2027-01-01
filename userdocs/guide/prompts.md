@@ -27,6 +27,21 @@ llm:
 
 The prompts are checked before every run.
 
+## Structured output prompts
+
+With [structured output](language-models.md#structured-output), `llm.structured_prompts` is used instead of `llm.prompts`. It has the same keys and placeholders, except `note_compression`, which is always taken from `llm.prompts`. The two sets are separate: a change to one does not change the other.
+
+Its `words` are the values that `answer` may have, written without brackets: `True`, `False` and `None` by default.
+
+```yaml
+llm:
+  structured_output: true
+  structured_prompts:
+    words:
+      aye: "Yes"
+      nay: "No"
+```
+
 ## System One prompts
 
 [System One](system-one.md) is asked closed questions, so its prompts are not chat messages. Each question has `instructions`, and a yes-or-no question also says what "yes" (`when_true`) and "no" (`when_false`) mean. Its type and the options of a choice can not be changed. Set only what differs from the default:

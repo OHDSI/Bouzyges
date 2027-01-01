@@ -42,6 +42,7 @@ import httpx2
 import openai
 from bouzyges.prompt import (
     OpenAIPromptFormat,
+    prompt_format_for,
 )
 from bouzyges.prompt.validation import run_prompt_problems
 from bouzyges.parameters.defaults import (
@@ -257,9 +258,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         match PARAMS.llm.prompter:
             case "openai":
                 prompter = OpenAIPrompter(
-                    prompt_format=OpenAIPromptFormat(
-                        PARAMS.llm.prompts, PARAMS.llm.api_options
-                    ),
+                    prompt_format=prompt_format_for(PARAMS.llm),
                     llm_parameters=PARAMS.llm,
                     cache_db=PARAMS.run.cache_db,
                     http_client=http_client,
@@ -269,9 +268,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
 
             case "azure":
                 prompter = OpenAIAzurePrompter(
-                    prompt_format=OpenAIPromptFormat(
-                        PARAMS.llm.prompts, PARAMS.llm.api_options
-                    ),
+                    prompt_format=prompt_format_for(PARAMS.llm),
                     llm_parameters=PARAMS.llm,
                     cache_db=PARAMS.run.cache_db,
                     http_client=http_client,

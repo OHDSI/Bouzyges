@@ -216,7 +216,7 @@ not be checked, if anything.
     ):
         return await self._prompt_answer(
             prompt,
-            lambda x: self.unwrap_class_answer(x, options, prompt.escape_hatch),
+            lambda x: self._read_class_answer(x, options, prompt.escape_hatch),
             record_attempt,
         )
 
@@ -330,7 +330,7 @@ not be checked, if anything.
                 return await self._prompt_answer(
                     prompt, parser, attempt, parse_retries_left - 1
                 )
-            raise PrompterError("Failed to parse the answer")
+            raise PrompterError(f"Failed to parse the answer. {e}") from e
 
     @bounded_retry(LLM_RETRIES, is_retried_completion)
     async def _get_completion(self, messages, **kwargs):

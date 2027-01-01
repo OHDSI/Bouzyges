@@ -16,9 +16,10 @@ from bouzyges.parameters import (
     PromptParameters,
     RunParameters,
     S1PromptParameters,
+    StructuredPromptParameters,
     WordParameters,
 )
-from bouzyges.prompt.base import Words
+from bouzyges.prompt.base import StructuredWords, Words
 from bouzyges.prompt.systemone import (
     DEFAULT_S1_PROMPTS,
     EG_BACKGROUND,
@@ -60,9 +61,11 @@ _MESSAGE_TYPES = {
 ROLES: tuple[str, ...] = tuple(_MESSAGE_TYPES)
 
 
-def words_from(custom: WordParameters | None) -> Words:
-    """The default words, with the custom ones in their places."""
-    return Words(**custom.model_dump()) if custom else Words()
+def words_from[W: Words](
+    custom: WordParameters | None, kind: type[W] = Words
+) -> W:
+    """The default words of a kind, with the custom ones in their places."""
+    return kind(**custom.model_dump()) if custom else kind()
 
 
 def placeholders(template: Any) -> set[str]:
@@ -166,17 +169,22 @@ def check_words(words: Words) -> list[str]:
     return problems
 
 
-def prompt_problems(custom: PromptParameters) -> list[str]:
+def prompt_problems(
+    custom: PromptParameters | StructuredPromptParameters,
+) -> list[str]:
     """Why the custom prompts can not be used, each naming where."""
+    structured = isinstance(custom, StructuredPromptParameters)
+    prefix = "Structured output: " if structured else ""
+    kind = StructuredWords if structured else Words
     problems = [
-        f"{LABELS[name]} prompt: {problem}"
+        f"{prefix}{LABELS[name]} prompt: {problem}"
         for name in DEFAULT_TEMPLATES
-        if (template := getattr(custom, name)) is not None
+        if (template := getattr(custom, name, None)) is not None
         for problem in check_template(name, template)
     ]
     return problems + [
-        f"{WORDS_LABEL}: {problem}"
-        for problem in check_words(words_from(custom.words))
+        f"{prefix}{WORDS_LABEL}: {problem}"
+        for problem in check_words(words_from(custom.words, kind))
     ]
 
 
@@ -264,6 +272,8 @@ def s1_prompt_problems(custom: S1PromptParameters) -> list[str]:
 
 def run_prompt_problems(params: RunParameters) -> list[str]:
     """All that keeps the prompts of a run from being used."""
-    return prompt_problems(params.llm.prompts) + s1_prompt_problems(
-        params.s1.prompts
+    return (
+        prompt_problems(params.llm.prompts)
+        + prompt_problems(params.llm.structured_prompts)
+        + s1_prompt_problems(params.s1.prompts)
     )

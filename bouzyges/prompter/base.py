@@ -7,7 +7,7 @@ from typing import Any, TypeVar
 
 from bouzyges.history import current_history, record_usage
 from bouzyges.parameters import LLMParameters
-from bouzyges.prompt import Prompt, PromptFormat
+from bouzyges.prompt import Prompt, PromptFormat, StructuredPromptFormat
 from bouzyges.parameters.defaults import DEFAULT_REPEAT_PROMPTS
 from bouzyges.utils.constants import NULL_ANSWER
 from bouzyges.utils.exceptions import PrompterError, PrompterInitError
@@ -170,7 +170,24 @@ Check if the answer contains a yes or no option.
 
     def _read_bool_answer(self, answer: str) -> bool:
         words = self.prompt_format.words
+        if isinstance(self.prompt_format, StructuredPromptFormat):
+            answers = (words.yes, words.no)
+            return self.prompt_format.read_answer(answer, answers) == words.yes
         return self.unwrap_bool_answer(answer, words.yes, words.no)
+
+    def _read_class_answer(
+        self,
+        answer: str,
+        options: Collection[SCTDescription],
+        escape_hatch: SCTDescription | None,
+    ) -> SCTDescription | EscapeHatch:
+        if not isinstance(self.prompt_format, StructuredPromptFormat):
+            return self.unwrap_class_answer(answer, options, escape_hatch)
+        answers = [*options]
+        if escape_hatch is not None:
+            answers.append(escape_hatch)
+        read = self.prompt_format.read_answer(answer, answers)
+        return NULL_ANSWER if read == escape_hatch else read
 
     @ask_many
     async def prompt_supertype(
@@ -193,7 +210,7 @@ Prompt the model to choose the best matching proximal ancestor for a term.
         self.logger.debug(f"Getting answer #{attempt}")
 
         if cached_answer := self.cache_get(prompt, attempt):
-            answer = self.unwrap_class_answer(
+            answer = self._read_class_answer(
                 cached_answer, options, prompt.escape_hatch
             )
         else:
@@ -259,7 +276,7 @@ Prompt the model to choose the value of an attribute in a term.
         self.logger.debug(f"Getting answer #{attempt}")
 
         if cached_answer := self.cache_get(prompt, attempt):
-            answer = self.unwrap_class_answer(
+            answer = self._read_class_answer(
                 cached_answer, options, prompt.escape_hatch
             )
         else:

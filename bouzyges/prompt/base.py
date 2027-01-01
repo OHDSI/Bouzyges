@@ -83,6 +83,39 @@ the texts that offer the escape from a choice.
         return SCTDescription(f"[{self.none}]")
 
 
+_STRUCTURED_ESCAPE_TEMPLATE = (
+    "If all provided options are incorrect, or imply extra information "
+    "not present explicitly and unambiguously in the term, reject them "
+    "and answer {none}. However, if any of the offered terms matches the "
+    "question, you must select it."
+)
+
+
+@dataclass(frozen=True, slots=True)
+class StructuredWords(Words):
+    """\
+The values of a structured answer. There is no text to find them in, so they
+have no brackets.
+"""
+
+    aye: str = "True"
+    nay: str = "False"
+    none: str = "None"
+    escape_instruction: str = _STRUCTURED_ESCAPE_TEMPLATE
+
+    @property
+    def yes(self) -> SCTDescription:
+        return SCTDescription(self.aye)
+
+    @property
+    def no(self) -> SCTDescription:
+        return SCTDescription(self.nay)
+
+    @property
+    def none_word(self) -> SCTDescription:
+        return SCTDescription(self.none)
+
+
 def keep_current_value(current_value: str) -> str:
     """The rule for going from a value to a narrower one."""
     return (
@@ -131,24 +164,45 @@ Abstract class for formatting prompts for the LLM agent.
         "and modelling advice. Add nothing that is not in the section."
     )
 
-    # Applies to every task
-    INSTRUCTIONS = (
+    NO_ASSUMPTIONS = (
         "Do not assume details that are not explicitly included in the term "
         "meaning, e.g. term 'operation on abdominal region' should NOT be "
         "assumed to be a laparoscopic operation, as access method is not "
-        "specified in the term. Explain your reasoning briefly, in a few "
+        "specified in the term. "
+    )
+    # Applies to every task
+    INSTRUCTIONS = NO_ASSUMPTIONS + (
+        "Explain your reasoning briefly, in a few "
         "sentences, before the final line; answers without reasoning are "
         "unacceptable. The automated system will look for the last answer "
         "surrounded by square brackets, e.g. [answer], so only one of the "
         "options should be selected and returned in this format."
     )
-    # Applies only when choosing from a list of concepts
-    CHOICE_INSTRUCTIONS = (
+    NO_SPECULATION = (
         "Avoid options that speculate about details not explicitly included "
         "in the term meaning. For example, if the question is 'What is the "
         "topography of the pulmonary tuberculosis?', and the options are "
+    )
+    # Applies only when choosing from a list of concepts
+    CHOICE_INSTRUCTIONS = NO_SPECULATION + (
         "[Lung structure], [Heart structure], [Kidney structure], a good "
         "answer would end with the line 'The answer is [Lung structure]'."
+    )
+
+    # The same three, where the reply is a JSON object of a fixed schema
+    STRUCTURED_REQUIREMENTS = (
+        "in addition to providing accurate, factually correct information, "
+        "it is critically important that you reply with the JSON object "
+        "requested by the system, as replies will be parsed by a machine"
+    )
+    STRUCTURED_INSTRUCTIONS = NO_ASSUMPTIONS + (
+        "Explain your reasoning briefly, in a few sentences, in 'reasoning', "
+        "then put exactly one of the options in 'answer'; answers without "
+        "reasoning are unacceptable."
+    )
+    STRUCTURED_CHOICE_INSTRUCTIONS = NO_SPECULATION + (
+        "Lung structure, Heart structure, Kidney structure, a good answer "
+        "would be Lung structure."
     )
     words: Words = Words()
 

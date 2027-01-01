@@ -22,6 +22,19 @@ llm:
 
 The only default is `presence_penalty: -0.25`. A null value leaves a parameter out, for a model that rejects it. `model`, `messages` and `stream` are set by Bouzyges. A server that rejects a parameter stops the run or fails the terms. Changed parameters are not answered from the [prompt cache](#prompt-cache).
 
+## Structured output
+
+By default the answer is read out of free text, where the model writes it in square brackets. With `llm.structured_output: true`, each question is sent with `response_format` set to a strict JSON schema. The reply is then an object with a short `reasoning` and an `answer` that has to be one of the offered values.
+
+```yaml
+llm:
+  structured_output: true
+```
+
+The server and the model have to support [structured outputs](https://platform.openai.com/docs/guides/structured-outputs), for Azure also in the API version. One that rejects the request, or replies with anything else, stops the run or fails the terms. There is no fallback to free text.
+
+Structured output has [prompts of its own](prompts.md#structured-output-prompts). The note compression of the [Editorial Guide](editorial-guide.md) stays free text.
+
 ## API keys and the `.env` file
 
 To avoid accidental exposure of API keys, we strongly recommend using [an `.env` file](https://hexdocs.pm/dotenvy/dotenv-file-format.html) to manage environment variables. Bouzyges will try to automatically load the `.env` file in the working directory using the [python-dotenv](https://pypi.org/project/python-dotenv/) library.

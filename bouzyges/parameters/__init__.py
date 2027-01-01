@@ -313,13 +313,8 @@ The instruction that allows to refuse every option. It must contain {none}
     """What the refusal is called in a list of options"""
 
 
-class PromptParameters(_CustomText):
-    """\
-Prompts of the "openai" and "azure" prompters that replace the default ones,
-each a list of chat messages as the OpenAI API takes them. A message with
-`only_if_filled: true` is sent only when every placeholder of it has a value.
-Null is the default.
-"""
+class _QuestionPrompts(_CustomText):
+    """The prompts of the questions about a term, and the special words."""
 
     supertype: list[Any] | None = None
     """\
@@ -341,10 +336,28 @@ Choice of an attribute value, with {term}, {attribute}, {term_context},
 Whether the term is a subtype of a concept, with {term}, {supertype},
 {term_context}, {supertype_context}, {yes} and {no}
 """
-    note_compression: list[Any] | None = None
-    """Compression of an Editorial Guide section, with {section}"""
     words: WordParameters | None = None
     """Special words"""
+
+
+class PromptParameters(_QuestionPrompts):
+    """\
+Prompts of the "openai" and "azure" prompters that replace the default ones,
+each a list of chat messages as the OpenAI API takes them. A message with
+`only_if_filled: true` is sent only when every placeholder of it has a value.
+Null is the default.
+"""
+
+    note_compression: list[Any] | None = None
+    """Compression of an Editorial Guide section, with {section}"""
+
+
+class StructuredPromptParameters(_QuestionPrompts):
+    """\
+Like `prompts`, for `structured_output`. The words are the values that an
+answer may have: "True", "False" and "None" by default, written without
+brackets. Note compression is not asked as structured output.
+"""
 
 
 class LLMParameters(ConfigModel):
@@ -390,6 +403,16 @@ Parameters added to every completion request, as the server names them, such as
 """
     prompts: PromptParameters = pydantic.Field(default_factory=PromptParameters)
     """Custom prompts, only those that differ from the default ones"""
+    structured_output: bool = False
+    """\
+Ask for a JSON object that a schema restricts to the offered answers, with
+`response_format`, instead of reading the answer out of free text. The server
+and the model have to support it
+"""
+    structured_prompts: StructuredPromptParameters = pydantic.Field(
+        default_factory=StructuredPromptParameters
+    )
+    """Custom prompts of structured output, only what differs from default"""
 
     @pydantic.field_validator("api_options")
     @classmethod
