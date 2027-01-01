@@ -110,6 +110,13 @@ class RunTest(WindowTest):
         self.run_job(new=prepare)
         self.assertEqual(seen, [True, False, False, False, True])
 
+    def test_environment_is_in_the_menu_only_with_the_settings(self):
+        action = self.window.environment_action
+        self.window._show_welcome()
+        self.assertFalse(action.isEnabled())
+        self.window._show_wizard()
+        self.assertTrue(action.isEnabled())
+
     def test_stop_abandons_the_run(self):
         cancelled = []
 
@@ -131,7 +138,8 @@ class RunTest(WindowTest):
         asyncio.run(scenario())
         self.assertEqual(cancelled, [True])
         self.assert_status("Stopped. Results already written are kept")
-        self.assertTrue(self.window.environment_action.isEnabled())
+        # Not a step of the settings, so there is nothing to set them for
+        self.assertFalse(self.window.environment_action.isEnabled())
 
     def test_stop_cancels_the_terms_under_way(self):
         started, cancelled = [], []

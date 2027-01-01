@@ -79,7 +79,6 @@ class ConfigDialog(QtWidgets.QDialog):
 
 
 class RunScreen(QtWidgets.QWidget):
-    running_changed = QtCore.pyqtSignal(bool)
     start_requested = QtCore.pyqtSignal()
     """The user is leaving for the home screen"""
     resume_requested = QtCore.pyqtSignal(str)
@@ -557,7 +556,6 @@ class RunScreen(QtWidgets.QWidget):
 
     def _set_running(self, running: bool) -> None:
         self.running = running
-        self.running_changed.emit(running)
         self.show_state()
 
     def _start_stage(self, name: str) -> None:

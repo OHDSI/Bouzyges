@@ -139,7 +139,6 @@ on that screen, to review or resume it.
         self.importer.load_requested.connect(self.load_config)
         self.importer.skip_requested.connect(lambda: self.next_button.click())
         self.review.run_requested.connect(self.start_run)
-        self.run_screen.running_changed.connect(self.running_changed)
         self.run_screen.start_requested.connect(self.to_start)
         self.run_screen.failed_to_start.connect(self.back_to_review)
         self.run_screen.resume_requested.connect(self.resume_run)
@@ -270,12 +269,14 @@ on that screen, to review or resume it.
         # A configuration is loaded into the steps, which are not in sight
         self.load_action.setEnabled(False)
         self.save_action.setEnabled(False)
+        self.environment_action.setEnabled(False)
         self.screens.setCurrentWidget(self.welcome)
 
     def _show_wizard(self) -> None:
         self._take_log(self.wizard_split)
         self.load_action.setEnabled(True)
         self.save_action.setEnabled(True)
+        self.environment_action.setEnabled(True)
         self.screens.setCurrentWidget(self.wizard)
 
     def _show_result_screen(self) -> None:
@@ -283,6 +284,7 @@ on that screen, to review or resume it.
         self._take_log(self.result_screen.split)
         self.load_action.setEnabled(False)
         self.save_action.setEnabled(False)
+        self.environment_action.setEnabled(False)
         self.screens.setCurrentWidget(self.result_screen)
 
     def _show_run_screen(self) -> None:
@@ -290,6 +292,7 @@ on that screen, to review or resume it.
         self._take_log(self.run_screen.split)
         self.load_action.setEnabled(False)
         self.save_action.setEnabled(False)
+        self.environment_action.setEnabled(False)
         self.screens.setCurrentWidget(self.run_screen)
 
     def _take_log(self, split: QtWidgets.QSplitter) -> None:
@@ -464,10 +467,6 @@ on that screen, to review or resume it.
     def settings_changed(self) -> None:
         self.review.outcome = None
         self.refresh()
-
-    def running_changed(self, running: bool) -> None:
-        # The steps are out of reach on the screen of a run; so are these
-        self.environment_action.setEnabled(not running)
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         self.run_screen.stop()
