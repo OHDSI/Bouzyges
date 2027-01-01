@@ -1,4 +1,4 @@
-"""Structured output: its requests and its replies."""
+"""Structured output: its requests, its replies and long lists of options."""
 
 import json
 import unittest
@@ -82,6 +82,23 @@ class Format(unittest.TestCase):
             prompt, OpenAIPromptFormat().form_note_compression("Section")
         )
 
+    def test_long_lists_are_split_evenly(self):
+        fmt = StructuredPromptFormat()
+        short = [f"{i:04}" for i in range(999)]
+        self.assertEqual(len(fmt.split_options(short, True)), 1)
+        self.assertEqual(
+            [len(p) for p in fmt.split_options([*short, "x"], True)],
+            [500, 500],
+        )
+        # Over 250 values, their length counts too
+        long = [f"{i:060}" for i in range(251)]
+        self.assertEqual(
+            [len(p) for p in fmt.split_options(long, True)], [126, 125]
+        )
+        self.assertEqual(
+            len(OpenAIPromptFormat().split_options([*short, "x"], True)), 1
+        )
+
 
 class Client:
     """Stands for the completions of the openai client."""
@@ -102,13 +119,17 @@ class Client:
         )
 
 
-def prompter(choose) -> OpenAIPrompter:
+class Small(StructuredPromptFormat):
+    MAX_VALUES = 3
+
+
+def prompter(choose, fmt=None) -> OpenAIPrompter:
     made = OpenAIPrompter.__new__(OpenAIPrompter)
     Prompter.__init__(
         made,
         PARAMS.llm.model_copy(),
         cache_db=None,
-        prompt_format=StructuredPromptFormat(),
+        prompt_format=fmt or StructuredPromptFormat(),
     )
     made._model_id = "fake"
     made._request_timeout = 0
@@ -133,6 +154,38 @@ class Replies(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(PrompterError):
                 await asked.prompt_supertype("t", ["A"])
             self.assertEqual(len(asked._client.asked), 4)
+
+    async def test_winners_are_asked_again_in_rounds(self):
+        # Two options in each part, and the last of each wins
+        asked = prompter(lambda values: reply(values[-2]), Small())
+        options = [f"o{i}" for i in range(8)]
+        self.assertEqual(await asked.prompt_attr_value("t", "A", options), "o7")
+        self.assertEqual(
+            asked._client.asked,
+            [
+                ["o0", "o1", "None"],
+                ["o2", "o3", "None"],
+                ["o4", "o5", "None"],
+                ["o6", "o7", "None"],
+                ["o1", "o3", "None"],
+                ["o5", "o7", "None"],
+                ["o3", "o7", "None"],
+            ],
+        )
+
+    async def test_parts_that_are_all_refused(self):
+        asked = prompter(lambda values: reply("None"), Small())
+        got = await asked.prompt_supertype("t", ["a", "b", "c", "d"])
+        self.assertEqual(got, NULL_ANSWER)
+        self.assertEqual(len(asked._client.asked), 2)
+
+    async def test_a_single_winner_is_not_asked_again(self):
+        asked = prompter(
+            lambda values: reply("a" if "a" in values else "None"), Small()
+        )
+        got = await asked.prompt_supertype("t", ["a", "b", "c", "d"])
+        self.assertEqual(got, "a")
+        self.assertEqual(len(asked._client.asked), 2)
 
 
 if __name__ == "__main__":

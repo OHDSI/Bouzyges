@@ -33,6 +33,8 @@ llm:
 
 The server and the model have to support [structured outputs](https://platform.openai.com/docs/guides/structured-outputs), for Azure also in the API version. One that rejects the request, or replies with anything else, stops the run or fails the terms. There is no fallback to free text.
 
+The schema holds at most 1000 options, or 15,000 characters of them once there are more than 250. A longer list is split into parts of about equal size, each asked as a question of its own, and the answers that won are asked about again, in as many rounds as needed. A single winner is taken as it is. System One and free text do not split lists this way.
+
 Structured output has [prompts of its own](prompts.md#structured-output-prompts). The note compression of the [Editorial Guide](editorial-guide.md) stays free text.
 
 ## API keys and the `.env` file

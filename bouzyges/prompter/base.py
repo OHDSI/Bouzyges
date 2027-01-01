@@ -189,7 +189,36 @@ Check if the answer contains a yes or no option.
         read = self.prompt_format.read_answer(answer, answers)
         return NULL_ANSWER if read == escape_hatch else read
 
-    @ask_many
+    async def _choose(
+        self,
+        options: Collection[SCTDescription],
+        allow_escape: bool,
+        ask: Callable[
+            [Collection[SCTDescription]],
+            Coroutine[Any, Any, SCTDescription | EscapeHatch],
+        ],
+    ) -> SCTDescription | EscapeHatch:
+        """\
+Ask about a list too long for one question in parts, then about the winners of
+the parts, in as many rounds as it takes.
+"""
+        parts = self.prompt_format.split_options(options, allow_escape)
+        if len(parts) == 1:
+            return await ask(options)
+        self.logger.info(
+            f"Asking about {len(options)} options in {len(parts)} parts"
+        )
+        winners: list[SCTDescription] = []
+        for part in parts:
+            answer = await ask(part)
+            if not isinstance(answer, EscapeHatch):
+                winners.append(answer)
+        if not winners:
+            return NULL_ANSWER
+        if len(winners) == 1:
+            return winners[0]
+        return await self._choose(winners, allow_escape, ask)
+
     async def prompt_supertype(
         self,
         term: str,
@@ -197,11 +226,28 @@ Check if the answer contains a yes or no option.
         allow_escape: bool = True,
         term_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
-        attempt: int = 1,
     ) -> SCTDescription | EscapeHatch:
         """\
 Prompt the model to choose the best matching proximal ancestor for a term.
 """
+        return await self._choose(
+            options,
+            allow_escape,
+            lambda part: self._vote_supertype(
+                term, part, allow_escape, term_context, options_context
+            ),
+        )
+
+    @ask_many
+    async def _vote_supertype(
+        self,
+        term: str,
+        options: Collection[SCTDescription],
+        allow_escape: bool,
+        term_context: str | None,
+        options_context: dict[SCTDescription, str] | None,
+        attempt: int = 1,
+    ) -> SCTDescription | EscapeHatch:
         # Construct the prompt
         prompt: Prompt = self.prompt_format.form_supertype(
             term, options, allow_escape, term_context, options_context
@@ -246,7 +292,6 @@ Prompt the model to choose the best matching proximal ancestor for a term.
         )
         return answer
 
-    @ask_many
     async def prompt_attr_value(
         self,
         term: str,
@@ -256,12 +301,39 @@ Prompt the model to choose the best matching proximal ancestor for a term.
         attribute_context: str | None = None,
         options_context: dict[SCTDescription, str] | None = None,
         allow_escape: bool = True,
-        attempt: int = 1,
         current_value: SCTDescription | None = None,
     ) -> SCTDescription | EscapeHatch:
         """\
 Prompt the model to choose the value of an attribute in a term.
 """
+        return await self._choose(
+            options,
+            allow_escape,
+            lambda part: self._vote_attr_value(
+                term,
+                attribute,
+                part,
+                term_context,
+                attribute_context,
+                options_context,
+                allow_escape,
+                current_value,
+            ),
+        )
+
+    @ask_many
+    async def _vote_attr_value(
+        self,
+        term: str,
+        attribute: SCTDescription,
+        options: Collection[SCTDescription],
+        term_context: str | None,
+        attribute_context: str | None,
+        options_context: dict[SCTDescription, str] | None,
+        allow_escape: bool,
+        current_value: SCTDescription | None,
+        attempt: int = 1,
+    ) -> SCTDescription | EscapeHatch:
         prompt: Prompt = self.prompt_format.form_attr_value(
             term,
             attribute,

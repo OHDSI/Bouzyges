@@ -246,6 +246,12 @@ term, and assumes a cause or setting that the term does not state.
         """Wrap a term in square brackets."""
         return f"[{term}]"
 
+    def split_options(
+        self, options: Collection[SCTDescription], allow_escape: bool
+    ) -> list[Collection[SCTDescription]]:
+        """The parts of a list of options that one question each can hold."""
+        return [options]
+
     @abstractmethod
     def form_supertype(
         self,

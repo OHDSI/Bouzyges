@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import json
 from collections.abc import Collection, Mapping
 
@@ -235,6 +236,11 @@ compression is free text, so it is asked as by the default format.
     }
     words = StructuredWords()
 
+    # Limits of the OpenAI API on the values of an enum
+    MAX_VALUES = 1000
+    FREE_VALUES = 250  # Up to this many, their length is not limited
+    MAX_CHARACTERS = 15_000
+
     def __init__(
         self,
         custom: StructuredPromptParameters | None = None,
@@ -286,6 +292,30 @@ compression is free text, so it is asked as by the default format.
                 {**prompt.api_options, "response_format": response_format}
             ),
         )
+
+    def split_options(
+        self, options: Collection[SCTDescription], allow_escape: bool
+    ) -> list[Collection[SCTDescription]]:
+        """\
+The fewest parts of about equal size whose values each fit in one enum.
+"""
+        extra = [self.words.none_word] if allow_escape else []
+
+        def fits(part: list[SCTDescription]) -> bool:
+            values = [*part, *extra]
+            return len(values) <= self.MAX_VALUES and (
+                len(values) <= self.FREE_VALUES
+                or sum(map(len, values)) <= self.MAX_CHARACTERS
+            )
+
+        ordered = sorted(options)  # For cache consistency
+        # Ends: parts below FREE_VALUES fit whatever their length
+        for count in itertools.count(1):
+            size, larger = divmod(len(ordered), count)
+            bounds = [i * size + min(i, larger) for i in range(count + 1)]
+            parts = [ordered[a:b] for a, b in itertools.pairwise(bounds)]
+            if all(map(fits, parts)):
+                return parts
 
     def read_answer(
         self, reply: str, answers: Collection[SCTDescription]
