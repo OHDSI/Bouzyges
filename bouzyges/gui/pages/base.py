@@ -111,6 +111,13 @@ they edit, and knows what is wrong with those.
         """Why a run can not start with the settings of this step."""
         return []
 
+    def run_failures(self) -> list[Problem]:
+        """\
+What a run found wrong with these settings and no check here looks for. It
+marks the step, and does not keep a run from being started.
+"""
+        return []
+
     def problems(self) -> list[str]:
         return [message for _, message in self.check()]
 

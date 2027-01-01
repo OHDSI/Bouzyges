@@ -86,6 +86,8 @@ class InputPage(StepPage):
         self.file_box.layout().addWidget(self.contents)
         # What was found in the file, by what it depends on
         self._inspected: tuple[tuple, Preview | str] | None = None
+        # Why a run turned the file down, and the file as it was then
+        self._refused: tuple[tuple, str] | None = None
 
         self.csv_options = CsvOptionsWidget(lambda: PARAMS.read, "Read")
         self.csv_options.changed.connect(self.changed)
@@ -143,6 +145,23 @@ class InputPage(StepPage):
             # Said by the warning over the preview
             return [(None, self._missing_message(missing))]
         return []
+
+    def refuse(self, message: str) -> None:
+        """A run could not take the file: mark it until it changes."""
+        if os.path.isfile(PARAMS.read.file):
+            self._refused = self._file_key(), message
+
+    def run_failures(self) -> list[Problem]:
+        if (
+            self._refused is None
+            or not os.path.isfile(PARAMS.read.file)
+            or self._refused[0] != self._file_key()
+        ):
+            return []
+        return [(self.file_box, self._refused[1])]
+
+    def reset(self) -> None:
+        self._refused = None
 
     @staticmethod
     def _missing(preview: Preview) -> list[str]:
@@ -206,14 +225,7 @@ class InputPage(StepPage):
     def _inspect(self) -> Preview | str:
         """The first rows of the file, or why it can not be read."""
         read = PARAMS.read
-        stat = os.stat(read.file)
-        key = (
-            os.path.abspath(read.file),
-            stat.st_mtime_ns,
-            stat.st_size,
-            read.sep,
-            read.quotechar,
-        )
+        key = self._file_key()
         if self._inspected is None or self._inspected[0] != key:
             try:
                 found = read_preview(
@@ -223,6 +235,19 @@ class InputPage(StepPage):
                 found = f"{read.file} can not be read: {e}"
             self._inspected = key, found
         return self._inspected[1]
+
+    @staticmethod
+    def _file_key() -> tuple:
+        """What the contents of the input, as read, depend on."""
+        read = PARAMS.read
+        stat = os.stat(read.file)
+        return (
+            os.path.abspath(read.file),
+            stat.st_mtime_ns,
+            stat.st_size,
+            read.sep,
+            read.quotechar,
+        )
 
     def summary(self) -> str:
         path = os.path.abspath(PARAMS.read.file)

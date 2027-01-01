@@ -103,6 +103,8 @@ class RunScreen(QtWidgets.QWidget):
         self.viewing = False
         """An earlier run is only looked at"""
         self.outcome: str | None = None
+        self.input_error: str | None = None
+        """Why the last run could not take its input"""
         self.view = RunHistory()
         self.config: dict | None = None
         self._job: asyncio.Task | None = None
@@ -501,6 +503,7 @@ class RunScreen(QtWidgets.QWidget):
         self._stopping = False
         self._set_running(True)
         self._job_started = False
+        self.input_error = None
         outcome = "Error occurred"
         run_dir = None
         try:
@@ -529,7 +532,7 @@ class RunScreen(QtWidgets.QWidget):
                         raise
                 except InputError as e:
                     # The message is for the user to act on, not the log only
-                    outcome = str(e)
+                    outcome = self.input_error = str(e)
                     self.logger.error(outcome)
                 except Exception:
                     self.logger.exception("Could not complete the run")

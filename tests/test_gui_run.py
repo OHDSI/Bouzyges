@@ -80,6 +80,14 @@ class RunTest(WindowTest):
                 status = self.review.run_status.text()
                 self.assertIn(expected, status)
                 self.assertIn(str(self.input), status)
+                # The step is marked, but can be run again
+                inputs = self.window.inputs
+                self.assertFalse(self.window.is_marked_valid(inputs))
+                self.assertTrue(self.review.run_button.isEnabled())
+
+        self.input.write_text("vocab\tcode\tterm\nv\t1\tgout\n", "utf-8")
+        self.window.refresh()
+        self.assertTrue(self.window.is_marked_valid(self.window.inputs))
 
     def test_finished_run_leaves_the_window_usable(self):
         job = mock.Mock(run=mock.AsyncMock(return_value=True))

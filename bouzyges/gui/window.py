@@ -346,8 +346,11 @@ on that screen, to review or resume it.
         """A run that has not begun leaves its settings to be changed."""
         self._show_wizard()
         self.go_to(self.steps.index(self.review))
+        if error := self.run_screen.input_error:
+            self.inputs.refuse(error)
         self.review.outcome = outcome
-        self.review.show_state()
+        # The marks of the steps as well as the review
+        self.refresh()
 
     def to_start(self) -> None:
         """Leave for the home screen, discarding what was entered."""
@@ -454,7 +457,7 @@ on that screen, to review or resume it.
         """Check every step and show the results."""
         for index, page in enumerate(self.steps[:-1]):
             item = self.outline.item(index)
-            problems = page.check()
+            problems = page.check() + page.run_failures()
             page.show_problems(problems)
             valid = not problems
             # No tick for a step the user has not seen
