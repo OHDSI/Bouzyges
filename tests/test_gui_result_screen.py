@@ -93,6 +93,9 @@ class ResultScreenTest(WindowTest):
             self.window.run_screen.table.item(0, 1).text(), "failure (rejected)"
         )
         self.assertFalse(self.screen.reject_button.isEnabled())
+        note = self.window.run_screen.failure_note
+        self.assertIn("rejected the result", note.toPlainText())
+        self.assertFalse(note.isHidden())
         self.assertNotIn(
             "decision",
             [e["event"] for e in read_lines(str(self.history))],

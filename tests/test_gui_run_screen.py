@@ -236,6 +236,8 @@ class GraphsTest(WindowTest):
         self.show()
         self.assertEqual(self.row(), ["failed", "2", "1"])
         self.assertEqual(set(self.screen.hierarchy.boxes), {1, 2, 9})
+        self.assertEqual(self.screen.failure_note.toPlainText(), "Failed: boom")
+        self.assertFalse(self.screen.failure_note.isHidden())
 
     def test_retry_under_way_is_shown_live(self):
         self.chain(2)
@@ -245,6 +247,7 @@ class GraphsTest(WindowTest):
         self.follow()
         self.assertEqual(self.row(), ["running", "1", "0"])
         self.assertEqual(set(self.screen.hierarchy.boxes), {5})
+        self.assertTrue(self.screen.failure_note.isHidden())
 
     def test_finished_hierarchy_opens_on_what_was_accepted(self):
         self.chain(8)

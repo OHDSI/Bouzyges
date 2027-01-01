@@ -179,13 +179,23 @@ class RunScreen(QtWidgets.QWidget):
         self.term_note = QtWidgets.QPlainTextEdit()
         self.term_note.setReadOnly(True)
         self.term_note.setMaximumHeight(4 * self.fontMetrics().lineSpacing())
+        # Why there is no result: a rejected term has nothing to draw
+        self.failure_note = QtWidgets.QPlainTextEdit()
+        self.failure_note.setReadOnly(True)
+        self.failure_note.setMaximumHeight(4 * self.fontMetrics().lineSpacing())
+        self.failure_note.hide()
+        hierarchy = QtWidgets.QWidget()
+        column = QtWidgets.QVBoxLayout(hierarchy)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.addWidget(self.failure_note)
+        column.addWidget(self.hierarchy, 1)
         attributes = QtWidgets.QWidget()
         column = QtWidgets.QVBoxLayout(attributes)
         column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(self.attributes, 1)
         column.addWidget(self.term_note)
         self.tabs = QtWidgets.QTabWidget()
-        self.tabs.addTab(self.hierarchy, "Hierarchy")
+        self.tabs.addTab(hierarchy, "Hierarchy")
         self.tabs.addTab(attributes, "Attributes")
 
         # Above the graphs, not beside them: its columns need the whole width
@@ -229,6 +239,8 @@ class RunScreen(QtWidgets.QWidget):
         self.hierarchy.set_collapsible(False)
         self.attributes.show_boxes([])
         self.term_note.clear()
+        self.failure_note.clear()
+        self.failure_note.hide()
         self.reset_progress()
 
     def open_new(self) -> None:
@@ -443,6 +455,18 @@ class RunScreen(QtWidgets.QWidget):
         if note != self.term_note.toPlainText():
             self.term_note.setPlainText(note)
         self.term_note.setVisible(bool(note))
+
+        reason = ""
+        if shown.status == history.FAILED:
+            reason = (
+                "Failure (rejected): the user rejected the result, and its "
+                "history was deleted."
+                if shown.error == REJECTED
+                else f"Failed: {shown.error}"
+            )
+        if reason != self.failure_note.toPlainText():
+            self.failure_note.setPlainText(reason)
+        self.failure_note.setVisible(bool(reason))
 
     def collapse_groups(self) -> None:
         self._expanded.clear()
