@@ -99,5 +99,6 @@ Pages are in `userdocs/`. Add a new page to `nav` in `mkdocs.yml`. Preview with 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
 | `Requirements` | pull requests and pushes to `dev` and `master` | fails if `uv.lock` or `requirements.txt` is out of step |
+| `Format` | pull requests and pushes to `dev` and `master` | fails if Ruff would reformat a file |
 | `Documentation` | pull requests that touch the documentation or its inputs | builds the documentation |
 | `Documentation` | a published release, or a manual start | builds and publishes it to GitHub Pages |
