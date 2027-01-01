@@ -1,10 +1,10 @@
 # System One
 
-A System One model answers closed questions with probabilities rather than text, and costs much less than a large language model. This is how Bouzyges is meant to run, and it is on by default: System One answers the questions, and the language model takes only those it is not sure about. The default thresholds are guesses, not tuned on data.
+A [System One](https://docs.typesafe.ai/concepts/system-one) model answers closed questions with probabilities rather than text, and costs much less than a large language model. This is how Bouzyges is meant to run, and it is on by default: System One answers the questions, and the language model takes only those it is not sure about. The default thresholds are guesses, not tuned on data.
 
 ## Setting it up
 
-It needs an API key of its own, `S1_API_KEY`. Without one, a headless run fails while preparing, and the window reports it on the "System One" step and does not start the run. To do without System One, turn it off on that step, or set in a config file:
+It needs an API key of its own, `S1_API_KEY`, from [TypeSafe](https://typesafe.ai) or [OpenRouter](https://openrouter.ai), whichever serves the model. Without one, a headless run fails while preparing, and the window reports it on the "System One" step and does not start the run. To do without System One, turn it off on that step, or set in a config file:
 
 ```yaml
 s1:
@@ -21,7 +21,7 @@ s1:
 
 The API key is read from `S1_API_KEY`, in the environment or [a `.env` file](language-models.md#api-keys-and-the-env-file). `S1_ENDPOINT` [wins over](language-models.md#endpoints) `endpoint`; without either, the [TypeSafe API](https://docs.typesafe.ai/api) is used. The language model has to be set up as usual.
 
-Before a run, and on "Test connection", Bouzyges checks that the server lists the model, which costs nothing: it reads `models` beside the endpoint, such as `/v1/models`. The TypeSafe API and OpenRouter name models differently, for example `jev-latest` and `typesafe/jev-latest`, so set `model` to match the endpoint.
+Before a run, and on "Test connection", Bouzyges checks that the server lists the model, which costs nothing: it reads `models` beside the endpoint, such as `/v1/models`. The TypeSafe API and [OpenRouter](https://openrouter.ai/typesafe) name models differently, for example `jev-latest` and `typesafe/jev-latest`, so set `model` to match the endpoint.
 
 ## What goes to the language model
 

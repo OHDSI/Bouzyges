@@ -1,6 +1,6 @@
 # Custom prompts
 
-You can replace the prompts that are sent to the model. `llm.prompts` is for [free text output](language-models.md#structured-output), and [`llm.structured_prompts`](#structured-output-prompts) for structured output. Only what differs from the default is set. Each template is a list of chat messages of any role and shape that the `openai` library declares, and must have exactly its placeholders:
+You can replace the prompts that are sent to the model. `llm.prompts` is for [free text output](language-models.md#structured-output), and [`llm.structured_prompts`](#structured-output-prompts) for structured output. Only what differs from the default is set. Each template is a list of chat messages of any role and shape that the [`openai` library](https://github.com/openai/openai-python) declares, and must have exactly its placeholders:
 
 | Key | Placeholders |
 | --- | --- |

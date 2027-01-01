@@ -11,7 +11,7 @@ uv sync
 uv run bouzyges
 ```
 
-With pip, run it from the clone as `python -m bouzyges`:
+With [pip](https://pip.pypa.io/), run it from the clone as `python -m bouzyges`:
 
 ```bash
 python -m venv venv
@@ -22,7 +22,7 @@ python -m bouzyges
 
 ### Installing without Qt
 
-The graphical interface needs PyQt6 and qasync, which are in the `gui` extra. In a clone, `uv sync` installs them by default, through the dependency group of the same name. For headless runs only, leave the group out:
+The graphical interface needs [PyQt6](https://www.riverbankcomputing.com/software/pyqt/) and [qasync](https://github.com/CabbageDevelopment/qasync), which are in the `gui` extra. In a clone, `uv sync` installs them by default, through the dependency group of the same name. For headless runs only, leave the group out:
 
 ```bash
 uv sync --no-group gui
