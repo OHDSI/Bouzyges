@@ -454,7 +454,7 @@ installed version, so they are part of the schema.
                 for name, template in default.templates.items()
             },
             "words": dataclasses.asdict(default.words),
-            "api_options": dict(default.default_api_options),
+            "api_options": dict(default.api_options),
         }
         text = json.dumps(prompts, sort_keys=True)
         digest = hashlib.sha256(text.encode()).hexdigest()

@@ -10,7 +10,7 @@ A graph opens on what a finished term was accepted as, and during a run follows 
 
 "Stop" keeps what is done in the run history. The [output file](input-output.md#when-the-output-is-written) is written only if no term is left pending.
 
-The "Advanced" step takes [request parameters](language-models.md#request-parameters) for the language model, such as its temperature, as a JSON object.
+The "Advanced" step takes [additional request parameters](language-models.md#request-parameters) for the language model, such as its temperature, as a JSON object.
 
 The run log is hidden until you press "Show run log" or Ctrl+L.
 

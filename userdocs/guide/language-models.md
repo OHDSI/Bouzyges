@@ -11,16 +11,16 @@ In the config file, `llm.openai_endpoint` overrides `OPENAI_BASE_URL`, for an Op
 
 ## Request parameters
 
-`llm.api_options`, "LLM request parameters" on the "Advanced" step of the window, is added to every completion request. Name the parameters as your server does:
+`llm.api_options`, "Additional LLM request parameters" on the "Advanced" step of the window, is added to the request of every question. By default it is `presence_penalty: -0.25`. Name the parameters as your server does:
 
 ```yaml
 llm:
   api_options:
+    presence_penalty: -0.25
     temperature: 0
-    presence_penalty: null
 ```
 
-The only default is `presence_penalty: -0.25`. A null value leaves a parameter out, for a model that rejects it. `model`, `messages` and `stream` are set by Bouzyges. A server that rejects a parameter stops the run or fails the terms. Changed parameters are not answered from the [prompt cache](#prompt-cache).
+What you set replaces the default as a whole: leave `presence_penalty` out, for a model that rejects it, or keep it next to your own parameters to still send it. `{}` sends none. Every value is sent as it is, `null` too. `model`, `messages` and `stream` are set by Bouzyges. A server that rejects a parameter stops the run or fails the terms. Changed parameters are not answered from the [prompt cache](#prompt-cache).
 
 ## Structured output
 

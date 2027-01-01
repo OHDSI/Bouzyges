@@ -1,5 +1,6 @@
 """The outline of the steps, their marks, and what each finds wrong."""
 
+import json
 import os
 import unittest
 
@@ -86,7 +87,14 @@ class ValidationTest(WindowTest):
                 self.assert_invalid(page)
         self.assertEqual(PARAMS.llm.api_options, {"temperature": 0})
         page.options.setPlainText("")
-        self.assertIsNone(PARAMS.llm.api_options)
+        self.assertEqual(PARAMS.llm.api_options, {})
+
+    def test_request_parameters_show_what_is_sent(self):
+        page = next(p for p in self.window.steps if p.title == "Advanced")
+        self.assertEqual(
+            json.loads(page.options.toPlainText()), {"presence_penalty": -0.25}
+        )
+        self.assertEqual(page.options.placeholderText(), "")
 
     def assert_invalid(self, page):
         self.assertTrue(page.problems())

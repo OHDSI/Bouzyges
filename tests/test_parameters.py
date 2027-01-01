@@ -4,7 +4,7 @@ import unittest
 import pydantic
 
 from bouzyges.parameters import PARAMS, LLMParameters, RunParameters
-from bouzyges.prompt import OpenAIPromptFormat
+from bouzyges.prompt import OpenAIPromptFormat, prompt_format_for
 
 
 class ParametersTest(unittest.TestCase):
@@ -54,12 +54,28 @@ class ParametersTest(unittest.TestCase):
         with self.assertRaises(pydantic.ValidationError):
             LLMParameters(api_options={"model": "other"})
 
-    def test_api_options_are_set_over_the_default(self):
-        options = {"temperature": 0, "presence_penalty": None}
-        prompt_format = OpenAIPromptFormat(api_options=options)
-        self.assertEqual(
-            dict(prompt_format.default_api_options), {"temperature": 0}
-        )
+    def test_default_api_options_are_sent(self):
+        for structured in (True, False):
+            with self.subTest(structured=structured):
+                params = LLMParameters(structured_output=structured)
+                prompt = prompt_format_for(params).form_subsumption("t", "A")
+                sent = dict(prompt.api_options)
+                sent.pop("response_format", None)
+                self.assertEqual(sent, {"presence_penalty": -0.25})
+
+    def test_api_options_replace_the_default(self):
+        for options, expected in (
+            ({"temperature": 0}, {"temperature": 0}),
+            ({"presence_penalty": None}, {"presence_penalty": None}),
+            ({}, {}),
+            (None, {"presence_penalty": -0.25}),
+        ):
+            with self.subTest(options=options):
+                params = LLMParameters(api_options=options)
+                prompt_format = OpenAIPromptFormat(
+                    api_options=params.api_options
+                )
+                self.assertEqual(dict(prompt_format.api_options), expected)
 
 
 if __name__ == "__main__":

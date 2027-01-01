@@ -27,6 +27,7 @@ from bouzyges.prompt.templates import (
     render,
 )
 from bouzyges.prompt.validation import words_from
+from bouzyges.parameters.defaults import DEFAULT_API_OPTIONS
 from bouzyges.utils.exceptions import PrompterError
 from bouzyges.utils.types import SCTDescription
 
@@ -35,15 +36,10 @@ class OpenAIPromptFormat(PromptFormat):
     """\
 Default prompt format for the OpenAI API.
 
-Outputs prompts as JSONs and contains sensible API option defaults. Custom
-templates and words replace the default ones of the instance.
+Outputs prompts as JSONs. Custom templates and words replace the default ones of
+the instance.
 """
 
-    default_api_options = frozendict(
-        # We want responses to use tokens we provide
-        presence_penalty=-0.25,
-        # max_tokens=1024,
-    )
     templates: Mapping[str, Template] = DEFAULT_TEMPLATES
 
     def __init__(
@@ -52,15 +48,10 @@ templates and words replace the default ones of the instance.
         api_options: Mapping[str, JsonValue] | None = None,
     ):
         super().__init__()
-        if api_options:
-            # Sorted, so that the order in a file does not miss the cache
-            merged = {
-                **self.default_api_options,
-                **dict(sorted(api_options.items())),
-            }
-            self.default_api_options = frozendict(
-                (k, v) for k, v in merged.items() if v is not None
-            )
+        if api_options is None:
+            api_options = DEFAULT_API_OPTIONS
+        # Sorted, so that the order in a file does not miss the cache
+        self.api_options = frozendict(sorted(api_options.items()))
         if custom is None:
             return
         self.templates = {
@@ -87,7 +78,7 @@ templates and words replace the default ones of the instance.
             render(self.templates[name], values),
             options,
             escape_hatch,
-            self.default_api_options,
+            self.api_options,
         )
 
     def _list_options(

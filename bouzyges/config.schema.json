@@ -212,20 +212,12 @@
           "type": "number"
         },
         "api_options": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "$ref": "#/$defs/JsonValue"
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Parameters added to every completion request, as the server names them, such as\n`temperature` or `reasoning_effort`. They are set over the default,\n`presence_penalty: -0.25`, and a null value leaves a parameter out",
-          "title": "Api Options"
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "description": "Parameters added to the request of every question, as the server names them,\nsuch as `temperature` or `reasoning_effort`. What is set here replaces the\ndefault, so keep `presence_penalty` in it to still send that",
+          "title": "Api Options",
+          "type": "object"
         },
         "prompts": {
           "$ref": "#/$defs/PromptParameters",

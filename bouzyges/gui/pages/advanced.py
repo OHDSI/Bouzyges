@@ -66,15 +66,10 @@ class AdvancedPage(StepPage):
 
         self.options_error: str | None = None
         self.options = QtWidgets.QPlainTextEdit()
-        self.options.setPlaceholderText('{"temperature": 0}')
         self.options.setTabChangesFocus(True)
         self.options.setFixedHeight(100)
         self.options_box = self.add_field(
-            "LLM request parameters",
-            self.options,
-            "A JSON object added to every request, as the server names its "
-            "parameters. presence_penalty is -0.25 unless set here; null "
-            "leaves it out.",
+            "Additional LLM request parameters", self.options
         )
 
         self.cache_row = PathEdit(self._choose_cache, "No cache")
@@ -189,10 +184,7 @@ class AdvancedPage(StepPage):
         self.repeats.setValue(PARAMS.llm.repeat_prompts or 0)
         self.timeout.setValue(PARAMS.llm.request_timeout)
         self.cache_input.setText(PARAMS.run.cache_db or "")
-        options = PARAMS.llm.api_options
-        self.options.setPlainText(
-            json.dumps(options, indent=2) if options else ""
-        )
+        self.options.setPlainText(json.dumps(PARAMS.llm.api_options, indent=2))
         self.options_error = None
         self.level_options.setCurrentIndex(
             list(LOG_LEVELS.values()).index(PARAMS.log.logging_level)
@@ -218,7 +210,7 @@ class AdvancedPage(StepPage):
         try:
             # Assignment is not validated: check as a config file would be
             options = pydantic.TypeAdapter(dict).validate_json(text or "{}")
-            checked = LLMParameters(api_options=options or None)
+            checked = LLMParameters(api_options=options)
             PARAMS.llm.api_options = checked.api_options
             self.options_error = None
         except pydantic.ValidationError as e:
@@ -261,7 +253,9 @@ class AdvancedPage(StepPage):
         )
         options = []
         if self.options_error:
-            message = f"LLM request parameters: {self.options_error}."
+            message = (
+                f"Additional LLM request parameters: {self.options_error}."
+            )
             options = [(self.options_box, message)]
         return self._check_cache() + options + prompts
 

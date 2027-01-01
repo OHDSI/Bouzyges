@@ -9,6 +9,7 @@ from pydantic.json_schema import SkipJsonSchema
 
 from bouzyges.history import HISTORY_FILE
 from bouzyges.parameters.defaults import (
+    DEFAULT_API_OPTIONS,
     DEFAULT_ENTRY_DOMAINS,
     DEFAULT_GUIDE_REPOSITORY,
     DEFAULT_MODEL,
@@ -398,11 +399,13 @@ higher number costs more tokens
 Seconds to wait for a single LLM completion, 0 to wait indefinitely. Doubled
 for every answer that does not come in time
 """
-    api_options: dict[str, pydantic.JsonValue] | None = None
+    api_options: dict[str, pydantic.JsonValue] = pydantic.Field(
+        default_factory=lambda: dict(DEFAULT_API_OPTIONS)
+    )
     """\
-Parameters added to every completion request, as the server names them, such as
-`temperature` or `reasoning_effort`. They are set over the default,
-`presence_penalty: -0.25`, and a null value leaves a parameter out
+Parameters added to the request of every question, as the server names them,
+such as `temperature` or `reasoning_effort`. What is set here replaces the
+default, so keep `presence_penalty` in it to still send that
 """
     prompts: PromptParameters = pydantic.Field(default_factory=PromptParameters)
     """Custom prompts, only those that differ from the default ones"""
@@ -416,6 +419,12 @@ the answer out of free text instead
         default_factory=StructuredPromptParameters
     )
     """Custom prompts of structured output, only what differs from default"""
+
+    @pydantic.field_validator("api_options", mode="before")
+    @classmethod
+    def _unset_options(cls, value):
+        # A section whose settings are all commented out parses as null
+        return dict(DEFAULT_API_OPTIONS) if value is None else value
 
     @pydantic.field_validator("api_options")
     @classmethod

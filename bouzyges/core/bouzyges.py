@@ -382,7 +382,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                     for name, template in prompt_format.templates.items()
                 },
                 "words": dataclasses.asdict(prompt_format.words),
-                "api_options": dict(prompt_format.default_api_options),
+                "api_options": dict(prompt_format.api_options),
             }
         release = await self.snomed.get_release_date()
         self.history.run_started(

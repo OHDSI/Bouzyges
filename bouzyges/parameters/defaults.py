@@ -13,6 +13,13 @@ DEFAULT_SNOMED_URLS: dict[SnomedSchemaOption, Url] = {
 ### Default prompt repetition count
 DEFAULT_REPEAT_PROMPTS: int = 3
 
+### Parameters added to every LLM question unless the settings say otherwise
+DEFAULT_API_OPTIONS = {
+    # We want responses to use tokens we provide
+    "presence_penalty": -0.25,
+    # "max_tokens": 1024,
+}
+
 ### Default LLM request timeout, in seconds
 DEFAULT_REQUEST_TIMEOUT: float = 15
 
