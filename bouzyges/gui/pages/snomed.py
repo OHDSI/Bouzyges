@@ -4,6 +4,7 @@ import os
 
 from PyQt6 import QtCore, QtWidgets
 
+from bouzyges import releases
 from bouzyges.parameters import PARAMS, repeated_message, repeated_sctids
 from bouzyges.parameters.defaults import (
     DEFAULT_ENTRY_DOMAINS,
@@ -20,14 +21,17 @@ from ..connection import (
     snomed_timeout,
 )
 from ..entry_domains import EntryDomains
-from ..widgets import EndpointField, hint, url_problem
+from ..widgets import EndpointField, PathEdit, hint, url_problem
 from .base import Problem, StepPage
 
 
 SOURCE_NAMES = {
-    schema: "RF2 files" if schema == "rf2" else f"{name} API"
+    schema: "RF2 files (recommended)" if schema == "rf2" else f"{name} API"
     for schema, name in AVAILABLE_SNOMED_SCHEMAS.items()
 }
+# The choice of a release that stands for a directory of the user's own
+OWN_FOLDER = "folder"
+OWN_FOLDER_NAME = "My own RF2 folder"
 
 
 SETUP_URL = "https://ohdsi.github.io/Bouzyges/guide/snomed/"
@@ -37,10 +41,11 @@ class SnomedPage(StepPage):
     resets = ("snomed",)
     title = "SNOMED CT source"
     intro = (
-        "Bouzyges supports accessing SNOMED CT content from a supported "
-        "terminology server. Alternatively, you provide RF2 release files "
-        "directly."
+        "Bouzyges reads SNOMED CT from the RF2 files of a release, which it "
+        "can download for you. A terminology server works too."
     )
+
+    releases_requested = QtCore.pyqtSignal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -56,7 +61,30 @@ class SnomedPage(StepPage):
         self.schema_options.addItems(SOURCE_NAMES.values())
         self.add_field("Source", self.schema_options)
 
-        self.url_field = EndpointField(choose=self._choose_snapshot)
+        self.release_options = QtWidgets.QComboBox()
+        self.manage_button = QtWidgets.QPushButton("Manage releases")
+        self.manage_button.clicked.connect(
+            lambda: self.releases_requested.emit()
+        )
+        release_row = QtWidgets.QWidget()
+        row = QtWidgets.QHBoxLayout(release_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.release_options, 1)
+        row.addWidget(self.manage_button)
+        self.release_box = self.add_field("Release", release_row)
+
+        self.folder_field = PathEdit(
+            self._choose_snapshot, "/path/to/SnomedCT_..._.../Snapshot"
+        )
+        self.folder_input = self.folder_field.edit
+        self.folder_box = self.add_field(
+            "RF2 Snapshot directory",
+            self.folder_field,
+            "Any RF2 release will do, such as a national one, but results "
+            "may vary: only the International Edition is supported.",
+        )
+
+        self.url_field = EndpointField()
         self.url_row = self.url_field.row
         self.url_input = self.url_field.edit
         self.url_box = self.add_field("Endpoint", self.url_field)
@@ -79,6 +107,8 @@ class SnomedPage(StepPage):
         self.load()
         self.on(self.schema_options.currentIndexChanged, self.schema_changed)
         self.on(self.url_input.textChanged, self.url_changed)
+        self.on(self.release_options.currentIndexChanged, self.release_chosen)
+        self.on(self.folder_input.textChanged, self.folder_changed)
         self.on(self.entry_domains.edited, self.entry_domains_changed)
 
     def _choose_snapshot(self) -> str:
@@ -90,8 +120,10 @@ class SnomedPage(StepPage):
         self.schema_options.setCurrentIndex(
             list(AVAILABLE_SNOMED_SCHEMAS).index(PARAMS.snomed.api_schema)
         )
-        self._show_url_hints()
+        self._show_source_fields()
         self.url_input.setText(PARAMS.snomed.url)
+        self.folder_input.setText(PARAMS.snomed.rf2.filepath or "")
+        self.show_releases()
         self.entry_domains.set_values(PARAMS.snomed.entry_domain_sctid)
 
     def entry_domains_changed(self) -> None:
@@ -100,19 +132,55 @@ class SnomedPage(StepPage):
             f"Entry domains changed to: {PARAMS.snomed.entry_domain_sctid}"
         )
 
-    def _show_url_hints(self) -> None:
-        """Label the field: the "rf2" schema takes a directory."""
+    def _show_source_fields(self) -> None:
+        """Show the fields of the chosen source: "rf2" reads files."""
         schema = PARAMS.snomed.api_schema
         self.url_field.set_endpoint(ENDPOINTS.get(schema))
-        if schema == "rf2":
-            label = "RF2 Snapshot directory"
-            self.url_input.setPlaceholderText(
-                "/path/to/SnomedCT_..._.../Snapshot"
-            )
+        self.url_row.button.setVisible(False)
+        files = schema == "rf2"
+        self.url_box.setVisible(not files)
+        self.release_box.setVisible(files)
+        self.folder_box.setVisible(
+            files and PARAMS.snomed.rf2.filepath is not None
+        )
+
+    def show_releases(self) -> None:
+        """List the downloaded releases, and the choice of PARAMS."""
+        rf2 = PARAMS.snomed.rf2
+        downloaded = [r.release for r in releases.cached()]
+        newest = releases.iso_date(downloaded[0]) if downloaded else "none yet"
+        choices = [(f"Newest downloaded ({newest})", None)]
+        choices += [(releases.iso_date(r), int(r)) for r in downloaded]
+        if rf2.release is not None and str(rf2.release) not in downloaded:
+            date = releases.iso_date(str(rf2.release))
+            choices.append((f"{date} (not downloaded)", rf2.release))
+        choices.append((OWN_FOLDER_NAME, OWN_FOLDER))
+
+        current = OWN_FOLDER if rf2.filepath is not None else rf2.release
+        # Filled here, not chosen by the user
+        blocked = self.release_options.blockSignals(True)
+        self.release_options.clear()
+        for name, value in choices:
+            self.release_options.addItem(name, value)
+        self.release_options.setCurrentIndex(
+            [value for _, value in choices].index(current)
+        )
+        self.release_options.blockSignals(blocked)
+
+    def release_chosen(self, index: int) -> None:
+        choice = self.release_options.itemData(index)
+        rf2 = PARAMS.snomed.rf2
+        if choice == OWN_FOLDER:
+            rf2.release, rf2.filepath = None, self.folder_input.text()
         else:
-            label = "Endpoint"
-        self.url_label.setText(label)
-        self.url_row.button.setVisible(schema == "rf2")
+            rf2.release, rf2.filepath = choice, None
+        self.folder_box.setVisible(choice == OWN_FOLDER)
+        self.logger.debug(f"RF2 release changed to: {rf2}")
+
+    def folder_changed(self, text: str) -> None:
+        if PARAMS.snomed.rf2.filepath is not None:
+            PARAMS.snomed.rf2.filepath = text
+            self.logger.debug(f"RF2 directory changed to: {text}")
 
     def url_changed(self, text: str) -> None:
         if text:
@@ -127,10 +195,14 @@ class SnomedPage(StepPage):
         schema = list(AVAILABLE_SNOMED_SCHEMAS)[index]
         PARAMS.snomed.api_schema = schema
         self.logger.debug(f"SNOMED CT schema changed to: {schema}")
-        # The placeholder always follows the schema. The field is filled with
-        # the new default only if it is empty or still holds another schema's
-        # default; a user-typed URL is never overwritten.
-        self._show_url_hints()
+        self._show_source_fields()
+        # Files have no address. What was typed for a server stays in the
+        # hidden field, for when one is chosen again
+        if schema == "rf2":
+            PARAMS.snomed.use_default_url()
+            return
+        # The field is filled with the new default only if it is empty or still
+        # holds another schema's default; a user-typed URL is never overwritten.
         current = self.url_input.text()
         if not current or current in DEFAULT_SNOMED_URLS.values():
             # Filled in here, not typed by the user
@@ -138,6 +210,8 @@ class SnomedPage(StepPage):
             self._loading = True
             self.url_input.setText(PARAMS.snomed.url)
             self._loading = False
+        else:
+            PARAMS.snomed.url = Url(current)
 
     def check(self) -> list[Problem]:
         return self._check_url() + self._check_entry_domains()
@@ -152,13 +226,16 @@ class SnomedPage(StepPage):
         return []
 
     def _check_url(self) -> list[Problem]:
-        url = PARAMS.snomed.url.strip()
         if PARAMS.snomed.api_schema == "rf2":
-            if not url:
-                return [(self.url_box, "Select the RF2 Snapshot directory.")]
-            if not os.path.isdir(os.path.expanduser(url)):
-                return [(self.url_box, f"{url} is not a directory.")]
-        elif message := url_problem(url):
+            path = PARAMS.snomed.rf2.filepath
+            # A release that is not downloaded is offered when a run is asked
+            if path is None:
+                return []
+            if not path.strip():
+                return [(self.folder_box, "Select the RF2 Snapshot directory.")]
+            if not os.path.isdir(os.path.expanduser(path.strip())):
+                return [(self.folder_box, f"{path} is not a directory.")]
+        elif message := url_problem(PARAMS.snomed.url.strip()):
             return [(self.url_box, message)]
         return []
 
@@ -170,9 +247,25 @@ class SnomedPage(StepPage):
         self.connection.reset()
         self.entry_domains.reset()
 
+    def _describe_release(self) -> str:
+        rf2 = PARAMS.snomed.rf2
+        if rf2.filepath is not None:
+            return rf2.filepath
+        downloaded = [r.release for r in releases.cached()]
+        if rf2.release is None:
+            if not downloaded:
+                return "newest downloaded release (none yet)"
+            newest = releases.iso_date(downloaded[0])
+            return f"newest downloaded release ({newest})"
+        date = releases.iso_date(str(rf2.release))
+        missing = "" if str(rf2.release) in downloaded else " (not downloaded)"
+        return f"release {date}{missing}"
+
     def summary(self) -> str:
         schema = SOURCE_NAMES[PARAMS.snomed.api_schema]
         where = PARAMS.snomed.url
+        if PARAMS.snomed.api_schema == "rf2":
+            where = self._describe_release()
         endpoint = ENDPOINTS.get(PARAMS.snomed.api_schema)
         if endpoint and endpoint.override():
             where = endpoint.describe(where)

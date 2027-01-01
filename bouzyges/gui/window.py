@@ -9,6 +9,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges.history import HISTORY_FILE
 from bouzyges.parameters import PARAMS, read_config
+from bouzyges.releases import ReleaseNotAvailable
 from bouzyges.resume import Resume, ResumeError, load_resume
 from bouzyges.utils import env
 from bouzyges.utils.logger import LOGGER
@@ -32,6 +33,7 @@ from .pages import (
     StepPage,
     SystemOnePage,
 )
+from .releases import ReleaseManager, missing_release
 from .result_screen import ResultScreen
 from .run_screen import RunScreen
 from .welcome import WelcomeScreen
@@ -159,6 +161,11 @@ on that screen, to review or resume it.
         self.welcome.new_requested.connect(self.start_new)
         self.welcome.open_requested.connect(self.pick_run)
         self.welcome.load_requested.connect(self.load_from_start)
+        # Made when first asked for
+        self.release_manager: ReleaseManager | None = None
+        self.welcome.releases_requested.connect(lambda: self.open_releases())
+        self.snomed.releases_requested.connect(lambda: self.open_releases())
+        self.run_screen.release_missing.connect(self._offer_later)
 
         # Smaller than this, the steps and the log leave each other no room
         # The width is left to the layout, which knows that of the buttons
@@ -338,6 +345,9 @@ on that screen, to review or resume it.
         self.review.show_state()
         if not self.review.run_button.isEnabled():
             return
+        if missing := missing_release():
+            self._offer_later(missing)
+            return
         self.run_screen.open_new()
         self._show_run_screen()
         await self.run_screen.run()
@@ -351,6 +361,50 @@ on that screen, to review or resume it.
         self.review.outcome = outcome
         # The marks of the steps as well as the review
         self.refresh()
+
+    ## SNOMED CT releases
+    def open_releases(self, wanted: str | None = None) -> None:
+        if self.release_manager is None:
+            self.release_manager = ReleaseManager(self)
+            self.release_manager.releases_changed.connect(
+                self._releases_changed
+            )
+            self.release_manager.environment_changed.connect(
+                self._environment_edited
+            )
+        self.release_manager.show_releases(wanted)
+
+    def _releases_changed(self) -> None:
+        self.snomed.show_releases()
+        # What was tested and looked up may be of another release
+        self.snomed.reset()
+        self.refresh()
+
+    def _environment_edited(self) -> None:
+        self.environment.load()
+        self.environment_changed()
+
+    def _offer_later(self, missing: ReleaseNotAvailable) -> None:
+        # Not from within a task: a dialog runs an event loop of its own
+        QtCore.QTimer.singleShot(0, lambda: self.offer_download(missing))
+
+    def offer_download(self, missing: ReleaseNotAvailable) -> None:
+        """Ask to download the release that a run needs."""
+        buttons = QtWidgets.QMessageBox.StandardButton
+        needed = (
+            f"The release {missing.release} is"
+            if missing.release
+            else "A release is"
+        )
+        answer = QtWidgets.QMessageBox.question(
+            self,
+            "Download SNOMED CT first?",
+            f"{needed} needed and not downloaded. Download SNOMED CT first?",
+            buttons.Yes | buttons.No,
+            buttons.Yes,
+        )
+        if answer == buttons.Yes:
+            self.open_releases(missing.release)
 
     def to_start(self) -> None:
         """Leave for the home screen, discarding what was entered."""
@@ -483,6 +537,8 @@ on that screen, to review or resume it.
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         self.run_screen.stop()
+        if self.release_manager is not None:
+            self.release_manager.stop()
         for page in self.steps:
             page.reset()
         super().closeEvent(event)

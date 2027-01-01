@@ -36,6 +36,7 @@ class WelcomeScreen(QtWidgets.QScrollArea):
     new_requested = QtCore.pyqtSignal()
     open_requested = QtCore.pyqtSignal()
     load_requested = QtCore.pyqtSignal()
+    releases_requested = QtCore.pyqtSignal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -76,6 +77,19 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         choices.addWidget(load, 1)
         choices.addWidget(earlier, 1)
 
+        # Not a way to go on, so smaller than those
+        self.releases_button = QtWidgets.QPushButton("SNOMED CT releases")
+        self.releases_button.setToolTip(
+            "Download or delete the releases that runs read"
+        )
+        self.releases_button.clicked.connect(
+            lambda: self.releases_requested.emit()
+        )
+        manage = QtWidgets.QHBoxLayout()
+        manage.addStretch()
+        manage.addWidget(self.releases_button)
+        manage.addStretch()
+
         column = QtWidgets.QWidget()
         # Wider than the ox, for the three choices to fit side by side
         column.setMaximumWidth(self.animation.natural_size().width() * 3 // 2)
@@ -91,6 +105,8 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         layout.addLayout(ox, 1000)
         layout.addSpacing(6)
         layout.addLayout(choices)
+        layout.addSpacing(6)
+        layout.addLayout(manage)
         layout.addStretch(1)
 
         # Centred by stretches: an alignment would cut wrapped text short
