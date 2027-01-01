@@ -60,6 +60,8 @@ class Resume:
         # Both may have been relative, and the directory may have moved
         PARAMS.read.file = self.input_file
         PARAMS.out_dir = os.path.dirname(self.run_dir)
+        # Missing files are reported where the run is checked
+        PARAMS.load_environment()
 
     async def check_release(self, snomed: SnomedAPI) -> None:
         """Raise unless the server has the SNOMED release of the run."""

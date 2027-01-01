@@ -14,7 +14,7 @@ INTRO = """\
 # Configuration reference
 
 All settings of a run are in one YAML file, apart from secrets: API keys come
-from the environment or the `.env` file. So do endpoints, unless the file sets
+from the environment or the files of `env_files`. So do endpoints, unless the file sets
 them. The window edits the same settings.
 
 Any setting may be omitted and takes its default, and unknown settings are

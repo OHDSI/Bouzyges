@@ -14,6 +14,10 @@ def cache_dir() -> Path:
     return platformdirs.user_cache_path(APP_NAME, appauthor=APP_AUTHOR)
 
 
+def config_dir() -> Path:
+    return platformdirs.user_config_path(APP_NAME, appauthor=APP_AUTHOR)
+
+
 def documents_dir() -> Path:
     return platformdirs.user_documents_path()
 

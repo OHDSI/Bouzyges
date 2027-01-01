@@ -41,8 +41,9 @@ Each run makes a directory of its own in `out_dir`, named like `brave-otter-2026
 | Directory | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Cache | `~/.cache/Bouzyges` | `~/Library/Caches/Bouzyges` | `%LOCALAPPDATA%\OHDSI\Bouzyges\Cache` |
+| Configuration | `~/.config/Bouzyges` | `~/Library/Application Support/Bouzyges` | `%LOCALAPPDATA%\OHDSI\Bouzyges` |
 
-In the window, the dialog of input files starts in your documents, and those of config files in `Bouzyges` there.
+The configuration directory holds the list of `.env` files that the window remembers. In the window, the dialog of input files starts in your documents, and those of config files in `Bouzyges` there.
 
 A relative path in a setting is taken from the current directory. A warning at the start of the run says where it leads.
 

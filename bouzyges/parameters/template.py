@@ -14,7 +14,8 @@ from bouzyges.parameters import RunParameters
 HEADER = """\
 # Bouzyges run configuration, with every setting at its default.
 # Any setting may be omitted. Relative paths are resolved against the current
-# directory. Secrets (API keys) are not set here: use the environment or .env.
+# directory. Secrets (API keys) are not set here: use the environment or the
+# files of env_files.
 """
 
 

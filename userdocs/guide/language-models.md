@@ -37,7 +37,12 @@ The two have separate [prompts](prompts.md).
 
 ## API keys and the `.env` file
 
-To avoid accidental exposure of API keys, we strongly recommend using [an `.env` file](https://hexdocs.pm/dotenvy/dotenv-file-format.html) to manage environment variables. Bouzyges will try to automatically load the `.env` file in the working directory using the [python-dotenv](https://pypi.org/project/python-dotenv/) library.
+Bouzyges takes API keys from environment variables. To keep them in files, list [`.env` files](https://hexdocs.pm/dotenvy/dotenv-file-format.html) in the `env_files` setting. No file is read unless it is listed there or given with `--env`, not even a `.env` in the working directory.
+
+```yaml
+env_files:
+  - /home/me/secrets/openai.env
+```
 
 Example content of the `.env` file:
 ```bash
@@ -53,7 +58,22 @@ export AZURE_API_KEY="123abcd...789"
 export AZURE_API_ENDPOINT="https://example.openai.azure.com/"
 ```
 
-Variables already set in the shell win over the file. `--env PATH` loads another file instead of `./.env`.
+Each later source wins:
+
+1. the environment Bouzyges was started with;
+2. the files of `env_files`, in their order;
+3. the files given with `--env`, which may be repeated.
+
+So a listed file overrides a variable set in the shell. A listed file that does not exist stops the run before it starts.
+
+### In the window
+
+The "Environment" step, after the import, lists the files, to add, remove and reorder. The window remembers the list for the next launch, and opening a config file replaces it with the list of that file.
+
+"Environment variables" on that step, and in the Edit menu while you edit the settings, opens a dialog with two tabs:
+
+- **This session** holds the variables in use, with their values hidden. What you change and apply there wins over every file, including `--env`, and a field you clear unsets its variable. They are kept in memory only: they are gone when the window closes, so type them again to [resume](resume.md) a run later.
+- **New .env file** saves the values you fill in to a file that only you can read, and adds it to the end of the list. The dialog to choose it starts in your documents.
 
 ## Prompt cache
 

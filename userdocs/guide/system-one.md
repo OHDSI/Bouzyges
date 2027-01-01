@@ -13,7 +13,7 @@ s1:
   model: typesafe/jev-1.14
 ```
 
-The API key is read from `S1_API_KEY`, in the environment or [the `.env` file](language-models.md#api-keys-and-the-env-file). Without `endpoint`, `S1_ENDPOINT` is used, else the [TypeSafe API](https://docs.typesafe.ai/api). The language model has to be set up as usual.
+The API key is read from `S1_API_KEY`, in the environment or [a `.env` file](language-models.md#api-keys-and-the-env-file). Without `endpoint`, `S1_ENDPOINT` is used, else the [TypeSafe API](https://docs.typesafe.ai/api). The language model has to be set up as usual.
 
 Before a run, and on "Test connection", Bouzyges checks that the server lists the model, which costs nothing: it reads `models` beside the endpoint, such as `/v1/models`. The TypeSafe API and OpenRouter name models differently, for example `jev-latest` and `typesafe/jev-latest`, so set `model` to match the endpoint.
 

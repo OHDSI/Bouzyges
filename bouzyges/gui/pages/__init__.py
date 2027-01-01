@@ -2,6 +2,7 @@
 
 from .advanced import AdvancedPage
 from .base import StepPage
+from .environment import EnvironmentPage
 from .guide import GuidePage
 from .imports import ImportPage
 from .inputs import InputPage
@@ -13,6 +14,7 @@ from .systemone import SystemOnePage
 
 __all__ = [
     "AdvancedPage",
+    "EnvironmentPage",
     "GuidePage",
     "ImportPage",
     "InputPage",

@@ -2,6 +2,8 @@
 
 Start the program with `uv run bouzyges`.
 
+The settings of a run are steps: after importing a config file, if you have one, the "Environment" step takes the [`.env` files with your API keys](language-models.md#in-the-window).
+
 On the run screen, the colors tell whether the language model, [System One](system-one.md) or a rule decided about a concept. Seven or more rejections of one kind under one concept are collapsed into one box.
 
 A graph opens on what a finished term was accepted as, and during a run follows what is being asked about. Once you scroll, zoom or click in it, it stays where you put it until you press "Reset zoom" or select another term.

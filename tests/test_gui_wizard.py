@@ -25,14 +25,15 @@ class NavigationTest(WindowTest):
             [outline.item(i).text() for i in range(outline.count())],
             [
                 "1. Import configuration",
-                "2. SNOMED source",
-                "3. Editorial Guide",
-                "4. Language model",
-                "5. System One",
-                "6. Input",
-                "7. Output",
-                "8. Advanced",
-                "9. Review and run",
+                "2. Environment",
+                "3. SNOMED source",
+                "4. Editorial Guide",
+                "5. Language model",
+                "6. System One",
+                "7. Input",
+                "8. Output",
+                "9. Advanced",
+                "10. Review and run",
             ],
         )
 
@@ -55,8 +56,8 @@ class NavigationTest(WindowTest):
         self.assertFalse(panel.isVisibleTo(self.window))
 
     def test_any_step_can_be_opened_while_others_are_invalid(self):
-        self.window.outline.setCurrentRow(8)
-        self.assertEqual(self.window.stack.currentIndex(), 8)
+        self.window.outline.setCurrentRow(9)
+        self.assertEqual(self.window.stack.currentIndex(), 9)
         self.assertFalse(self.window.next_button.isEnabled())
         self.assertFalse(self.window.review.run_button.isEnabled())
 
@@ -103,7 +104,7 @@ class ValidationTest(WindowTest):
         self.window.inputs.file_input.setText("no such file")
         self.assertEqual(
             self.window.review.run_status.text(),
-            'Status: Not ready, fix <a href="5">6. Input</a>',
+            'Status: Not ready, fix <a href="6">7. Input</a>',
         )
 
     def test_problem_is_shown_under_its_field(self):

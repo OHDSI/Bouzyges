@@ -21,6 +21,7 @@ from bouzyges.parameters.defaults import (
     DEFAULT_S1_REQUEST_TIMEOUT,
     DEFAULT_SNOMED_URLS,
 )
+from bouzyges.utils import env as env_files_loader
 from bouzyges.utils import paths
 from bouzyges.utils.logger import LOGGER
 from bouzyges.utils.types import (
@@ -539,7 +540,8 @@ version.
         raise ValueError("A config file must be a mapping of setting names")
     if "env" in data:
         raise ValueError(
-            "Secrets come from the environment or .env, not the config file"
+            "Secrets come from the environment or .env files, not the config "
+            "file; list those in env_files"
         )
     return data
 
@@ -578,6 +580,12 @@ Parameters for the run of the program.
     """Input"""
     write: OutputParameters = pydantic.Field(default_factory=OutputParameters)
     """Output"""
+    env_files: list[str] = pydantic.Field(default_factory=list)
+    """\
+`.env` files with API keys and endpoints, read in order. A later file wins over
+an earlier one and over the environment Bouzyges was started with; files given
+with `--env` win over these. Every file has to exist
+"""
     format: OutFormat = "JSON"
     """\
 Output format: "JSON" (recommended), "SCG" for a table of SNOMED CT
@@ -610,6 +618,17 @@ Where each run makes a directory of its own for what it writes, by default
         params.env.fill_from_env()
         return params
 
+    def load_environment(self) -> list[str]:
+        """\
+Read `env_files` and take the secrets from the environment. Returns why files
+could not be read.
+"""
+        changed, problems = env_files_loader.apply_files(self.env_files)
+        for name in changed & set(EnvironmentParameters.model_fields):
+            setattr(self.env, name, os.getenv(name))
+        self.env.fill_from_env()
+        return problems
+
     def warn_relative_paths(self) -> None:
         """Say where the relative paths of the settings lead."""
         named = {
@@ -620,7 +639,7 @@ Where each run makes a directory of its own for what it writes, by default
             "snomed.url": (
                 self.snomed.url if self.snomed.api_schema == "rf2" else None
             ),
-        }
+        } | {f"env_files[{i}]": path for i, path in enumerate(self.env_files)}
         for name, path in named.items():
             if path and not os.path.isabs(os.path.expanduser(path)):
                 LOGGER.warning(

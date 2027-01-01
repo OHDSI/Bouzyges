@@ -978,6 +978,14 @@
       "$ref": "#/$defs/OutputParameters",
       "description": "Output"
     },
+    "env_files": {
+      "description": "`.env` files with API keys and endpoints, read in order. A later file wins over\nan earlier one and over the environment Bouzyges was started with; files given\nwith `--env` win over these. Every file has to exist",
+      "items": {
+        "type": "string"
+      },
+      "title": "Env Files",
+      "type": "array"
+    },
     "format": {
       "default": "JSON",
       "description": "Output format: \"JSON\" (recommended), \"SCG\" for a table of SNOMED CT\nCompositional Grammar expressions, \"CRS\" for a table in the layout of the\nOMOP Concept Relationship Stage, or \"history_only\" to write no output file and\nexport the results later",

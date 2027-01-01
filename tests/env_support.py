@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from bouzyges.parameters import PARAMS, EnvironmentParameters
-from bouzyges.utils import paths
+from bouzyges.utils import env, paths
 
 # What Bouzyges reads, and what the OpenAI client reads for Azure
 VARIABLES = (
@@ -24,7 +24,7 @@ from them. The directories of the user are temporary ones.
 """
     directory = tempfile.TemporaryDirectory()
     test.addCleanup(directory.cleanup)
-    for name in ("cache_dir", "documents_dir"):
+    for name in ("cache_dir", "config_dir", "documents_dir"):
         patch = mock.patch.object(
             paths, name, return_value=Path(directory.name) / name
         )
@@ -36,6 +36,10 @@ from them. The directories of the user are temporary ones.
     test.addCleanup(environment.stop)
     for name in VARIABLES:
         os.environ.pop(name, None)
+    # Before the environment is put back
+    test.addCleanup(env.set_overrides, [])
+    test.addCleanup(env.restore)
+    test.addCleanup(env.set_session, {})
 
     test.addCleanup(setattr, PARAMS, "env", PARAMS.env)
     PARAMS.env = EnvironmentParameters()

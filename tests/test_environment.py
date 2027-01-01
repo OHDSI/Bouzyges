@@ -3,9 +3,13 @@
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
+from env_support import isolate_environment
+
 from bouzyges.parameters import PARAMS, EnvironmentParameters
+from bouzyges.utils import env
 from bouzyges.utils.logger import LOGGER
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -15,6 +19,7 @@ try:
 
     from bouzyges.gui import BouzygesWindow
     from bouzyges.gui.environment import EnvironmentDialog
+    from bouzyges.gui.settings import remembered_env_files
 except ImportError:  # pragma: no cover
     QtWidgets = None
 
@@ -37,6 +42,12 @@ class EnvironmentTest(unittest.TestCase):
             PARAMS.env = saved[1]
 
         self.addCleanup(restore)
+        # After, so that it is undone first
+        isolate_environment(self)
+        os.environ.update(SECRETS)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
 
     def assert_secrets(self):
         self.assertEqual(PARAMS.env.AZURE_API_KEY, "key-from-env")
@@ -70,45 +81,99 @@ class GuiEnvironmentTest(EnvironmentTest):
     def test_window_start_reads_the_environment(self):
         self.assert_secrets()
 
-    def load(self, dialog, text: str) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            path = os.path.join(directory, ".env")
-            with open(path, "w", encoding="utf-8") as stream:
-                stream.write(text)
-            with mock.patch.object(dialog, "_choose_file", return_value=path):
-                dialog.load_file()
+    def write(self, name: str, text: str) -> str:
+        path = self.directory / name
+        path.write_text(text, encoding="utf-8")
+        return str(path)
 
-    def test_environment_dialog_keeps_typed_value(self):
+    def test_later_sources_win(self):
+        first = self.write(
+            "a.env", "AZURE_API_KEY=a\nOPENAI_API_KEY=a\nS1_API_KEY=a\n"
+        )
+        second = self.write("b.env", "OPENAI_API_KEY=b\nS1_API_KEY=b\n")
+        env.set_overrides([self.write("c.env", "S1_API_KEY=c\n")])
+        PARAMS.env_files = [first, second]
+        self.assertEqual(PARAMS.load_environment(), [])
+        self.assertEqual(os.environ["AZURE_API_KEY"], "a")
+        self.assertEqual(os.environ["OPENAI_API_KEY"], "b")
+        self.assertEqual(PARAMS.env.S1_API_KEY, "c")
+
+        # A file that is no longer listed has no effect
+        env.set_overrides([])
+        PARAMS.env_files = []
+        PARAMS.load_environment()
+        self.assertEqual(PARAMS.env.AZURE_API_KEY, "key-from-env")
+        self.assertIsNone(PARAMS.env.S1_API_KEY)
+        self.assertNotIn("OPENAI_API_KEY", os.environ)
+
+    def test_missing_file_is_reported(self):
+        PARAMS.env_files = [str(self.directory / "absent.env")]
+        [problem] = PARAMS.load_environment()
+        self.assertIn("absent.env", problem)
+
+    def test_typed_values_win_and_are_not_saved(self):
+        env.set_overrides([self.write("a.env", "AZURE_API_KEY=from-file\n")])
+        dialog = EnvironmentDialog(self.window)
+        self.assertFalse(dialog.apply_button.isEnabled())
+        dialog.fields["AZURE_API_KEY"].setText("typed")
+        dialog.apply()
+        self.assertEqual(os.environ["AZURE_API_KEY"], "typed")
+        self.assertEqual(PARAMS.env.AZURE_API_KEY, "typed")
+        self.assertEqual(PARAMS.env_files, [])
+
+        env.set_overrides([])
+        EnvironmentDialog(self.window).forget()
+        self.assertEqual(PARAMS.env.AZURE_API_KEY, "key-from-env")
+
+    def test_fields_hold_the_values_and_hide_them(self):
         dialog = EnvironmentDialog(self.window)
         edit = dialog.fields["AZURE_API_KEY"]
         self.assertEqual(edit.text(), "key-from-env")
-        edit.setText("typed")
-        dialog.save()
-        PARAMS.update(PARAMS.model_dump())
-        self.assertEqual(PARAMS.env.AZURE_API_KEY, "typed")
-        self.assertEqual(os.environ["AZURE_API_KEY"], "typed")
+        self.assertEqual(edit.echoMode(), QtWidgets.QLineEdit.EchoMode.Password)
+        self.assertEqual(dialog.fields["OPENAI_API_KEY"].text(), "")
 
-    def test_env_file_applies_on_save(self):
+        # Only what is changed is kept, and a cleared field unsets
+        edit.setText("")
+        dialog.apply()
+        self.assertEqual(env.session(), {"AZURE_API_KEY": ""})
+        self.assertNotIn("AZURE_API_KEY", os.environ)
+        self.assertIsNone(PARAMS.env.AZURE_API_KEY)
+
+    def test_save_and_add_lists_a_private_file(self):
         dialog = EnvironmentDialog(self.window)
-        self.load(
-            dialog,
-            "export AZURE_API_KEY=from-file\nOPENAI_BASE_URL=http://b/\n",
+        value = "ty'ped \\ #x"
+        dialog.file_fields["OPENAI_API_KEY"].setText(value)
+        with mock.patch.object(dialog, "_choose_target", return_value=""):
+            dialog.save_and_add()
+        self.assertEqual(PARAMS.env_files, [])
+
+        target = str(self.directory / "kept.env")
+        with mock.patch.object(dialog, "_choose_target", return_value=target):
+            dialog.save_and_add()
+        self.assertEqual(PARAMS.env_files, [target])
+        self.assertEqual(remembered_env_files(), [target])
+        self.assertEqual(os.stat(target).st_mode & 0o777, 0o600)
+        self.assertEqual(os.environ["OPENAI_API_KEY"], value)
+        # Only what was typed
+        with open(target, encoding="utf-8") as f:
+            self.assertNotIn("AZURE", f.read())
+
+    def test_files_are_ordered_on_their_step(self):
+        page = self.window.environment
+        for name in ("a.env", "b.env"):
+            path = self.write(name, f"OPENAI_API_KEY={name}\n")
+            with mock.patch(
+                "bouzyges.gui.pages.environment.choose_env_file",
+                return_value=path,
+            ):
+                page.add_file()
+        self.assertEqual(os.environ["OPENAI_API_KEY"], "b.env")
+        page.move_file(-1)
+        self.assertEqual(os.environ["OPENAI_API_KEY"], "a.env")
+        page.remove_file()
+        self.assertEqual(
+            [os.path.basename(f) for f in PARAMS.env_files], ["a.env"]
         )
-        self.assertEqual(dialog.fields["AZURE_API_KEY"].text(), "from-file")
-        self.assertEqual(os.environ["AZURE_API_KEY"], "key-from-env")
-        # Names are shown, values are not
-        self.assertIn("OPENAI_BASE_URL", dialog.loaded.text())
-        self.assertNotIn("from-file", dialog.loaded.text())
-        dialog.save()
-        self.assertEqual(PARAMS.env.AZURE_API_KEY, "from-file")
-        self.assertEqual(os.environ["OPENAI_BASE_URL"], "http://b/")
-
-    def test_cancelled_env_file_changes_nothing(self):
-        dialog = EnvironmentDialog(self.window)
-        with mock.patch.object(dialog, "_choose_file", return_value=""):
-            dialog.load_file()
-        self.assertEqual(dialog.fields["AZURE_API_KEY"].text(), "key-from-env")
-        self.assertEqual(dialog.extra, {})
 
     def test_cancelled_config_dialogs_do_nothing(self):
         before = PARAMS.model_dump()

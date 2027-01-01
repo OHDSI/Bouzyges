@@ -132,3 +132,24 @@ inside PARAMS.
         self.parameters().quotechar = text
         self.logger.debug(f"Quote character changed to: {text!r}")
         self.changed.emit()
+
+
+def choose_env_file(parent: QtWidgets.QWidget) -> str:
+    """Ask for a .env file, "" if the dialog is cancelled."""
+    dialog = QtWidgets.QFileDialog(parent, "Select a .env file")
+    dialog.setFileMode(QtWidgets.QFileDialog.FileMode.ExistingFile)
+    # The others only if asked for
+    dialog.setNameFilters(
+        ["Environment files (.env .env.* *.env)", "All files (*)"]
+    )
+    # The native dialogs hide dot files
+    dialog.setOption(QtWidgets.QFileDialog.Option.DontUseNativeDialog)
+    dialog.setFilter(
+        QtCore.QDir.Filter.AllEntries
+        | QtCore.QDir.Filter.AllDirs
+        | QtCore.QDir.Filter.Hidden
+        | QtCore.QDir.Filter.NoDotAndDotDot
+    )
+    if not dialog.exec():
+        return ""
+    return dialog.selectedFiles()[0]

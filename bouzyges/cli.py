@@ -11,7 +11,7 @@ import yaml
 
 from bouzyges.parameters import PARAMS, read_config
 from bouzyges.parameters.template import config_template
-from bouzyges.utils.env import load_dotenv
+from bouzyges.utils import env
 from bouzyges.utils.logger import LOGGER
 
 
@@ -39,7 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--env",
         metavar="PATH",
-        help="file with secrets to load instead of ./.env",
+        help="file with secrets, wins over env_files; may be repeated",
+        action="append",
+        default=[],
     )
     parser.add_argument(
         "--print-config",
@@ -60,10 +62,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.headless and args.config is None and args.resume is None:
         parser.error("--headless requires --config or --resume")
 
-    try:
-        load_dotenv(args.env)
-    except FileNotFoundError as e:
-        parser.error(str(e))
+    env.set_overrides(args.env)
+    if missing := env.missing_files([]):
+        parser.error(" ".join(missing))
 
     if args.config is not None:
         try:
@@ -87,6 +88,9 @@ def main(argv: list[str] | None = None) -> None:
 
         if resume:
             resume.apply()
+        if problems := PARAMS.load_environment():
+            LOGGER.error(" ".join(problems))
+            sys.exit(2)
         sys.exit(run_headless(resume))
 
     try:

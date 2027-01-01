@@ -289,6 +289,10 @@ class HeadlessRunTest(CliTestCase):
         return path
 
     def test_run(self):
+        self.config["env_files"] = [
+            self.write("keys.env", "OPENAI_API_KEY=from-listed-file\n")
+        ]
+        # Not read unless listed
         self.write(".env", "OPENAI_API_KEY=from-default-file\n")
         result = self.headless()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -297,7 +301,7 @@ class HeadlessRunTest(CliTestCase):
         self.assertIn(
             "Sore bellows", self.in_run_directory("out.json").read_text()
         )
-        self.assertEqual(set(FakeLLM.keys), {"Bearer from-default-file"})
+        self.assertEqual(set(FakeLLM.keys), {"Bearer from-listed-file"})
         [log] = self.logs()
         self.assertIn("Run: 1/1", log.read_text())
         self.assertEqual(log.parent, self.in_run_directory("out.json").parent)
@@ -310,7 +314,7 @@ class HeadlessRunTest(CliTestCase):
         self.assertIn("snomed_release", header)
         self.assertEqual(events[-1]["event"], "done")
         self.assertIn("decision", [e["event"] for e in events])
-        self.assertNotIn("from-default-file", "".join(lines))
+        self.assertNotIn("from-listed-file", "".join(lines))
         self.assertNotIn("llm_response", [e["event"] for e in events])
 
         # The next run writes to a directory of its own
@@ -339,19 +343,28 @@ class HeadlessRunTest(CliTestCase):
             self.assertTrue(all(e["job"] and e["messages"] for e in answers))
             self.assertIn("llm_vote", [e["event"] for e in events])
 
-    def test_env_file_replaces_the_default_one(self):
-        self.write(".env", "OPENAI_API_KEY=from-default-file\n")
+    def test_env_files_and_their_overrides(self):
+        self.write("listed.env", "OPENAI_API_KEY=from-listed-file\n")
         self.write("other.env", "OPENAI_API_KEY=from-other-file\n")
+        self.config["env_files"] = ["listed.env"]
         self.config["log"] = {"log_to_file": False}
-        result = self.headless("--env", "other.env")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(set(FakeLLM.keys), {"Bearer from-other-file"})
+        # A listed file wins over the shell, and --env over both
+        for args, key in (
+            ((), "from-listed-file"),
+            (("--env", "other.env"), "from-other-file"),
+        ):
+            FakeLLM.keys.clear()
+            result = self.headless(*args, OPENAI_API_KEY="shell")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(set(FakeLLM.keys), {f"Bearer {key}"})
+        self.assertIn("env_files[0] is a relative path", result.stderr)
         self.assertEqual(self.logs(), [])
 
-        FakeLLM.keys.clear()
-        result = self.headless("--env", "other.env", OPENAI_API_KEY="shell")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(set(FakeLLM.keys), {"Bearer shell"})
+    def test_missing_listed_env_file(self):
+        self.config["env_files"] = ["absent.env"]
+        result = self.headless(OPENAI_API_KEY="key")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("No such environment file", result.stderr)
 
     def test_server_that_reports_no_usage(self):
         # Not every OpenAI-compatible server does

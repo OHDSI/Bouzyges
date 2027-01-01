@@ -12,7 +12,7 @@ uv run bouzyges --headless --config run.yaml
 
 ## Secrets and endpoints
 
-API keys are not part of the config file. Put them in the environment or a [`.env` file](../guide/language-models.md#api-keys-and-the-env-file).
+API keys are not part of the config file. Put them in the environment or in [`.env` files](../guide/language-models.md#api-keys-and-the-env-file) listed in `env_files`.
 
 Put sensitive endpoints there too, as `AZURE_API_ENDPOINT` or `OPENAI_BASE_URL`, and leave `llm.azure_endpoint` and `llm.openai_endpoint` unset. A config file is easily shared or committed.
 
@@ -32,7 +32,7 @@ uv run bouzyges --print-config > run.yaml      # a config with every default
 | `--headless` | Run the job of `--config` or `--resume` without a window, and exit |
 | `--config PATH` | YAML config file. Without `--headless` it fills in the window |
 | `--resume DIR` | Continue the run in a run directory, with the settings it had. Not with `--config` |
-| `--env PATH` | File with secrets to load instead of `./.env` |
+| `--env PATH` | File with secrets, wins over `env_files`. May be repeated |
 | `--print-config` | Print a config file with every setting at its default, and exit |
 
 ## Exit codes

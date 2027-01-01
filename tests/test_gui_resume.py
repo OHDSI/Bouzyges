@@ -75,13 +75,13 @@ class ResumeScreenTest(WindowTest):
     def enter_settings(self) -> None:
         def save(dialog):
             dialog.fields["OPENAI_API_KEY"].setText("entered")
-            dialog.save()
+            dialog.apply()
             return True
 
         self.window.welcome.new_button.click()
         with mock.patch.object(EnvironmentDialog, "exec", save):
             self.window.edit_environment()
-        self.window.go_to(3)
+        self.window.go_to(4)
         PARAMS.llm.model_id = "entered-model"
         self.window.model.load()
 
@@ -111,7 +111,7 @@ class ResumeScreenTest(WindowTest):
         self.enter_settings()
         self.leave("No")
         self.assertIs(self.window.screens.currentWidget(), self.window.wizard)
-        self.assertEqual(self.window.stack.currentIndex(), 3)
+        self.assertEqual(self.window.stack.currentIndex(), 4)
         self.assertEqual(PARAMS.llm.model_id, "entered-model")
         self.assertEqual(os.environ["OPENAI_API_KEY"], "entered")
 
