@@ -16,6 +16,7 @@ from ..prompt_editor import (
     Mode,
     PromptDialog,
     S1PromptDialog,
+    StructuredPromptDialog,
 )
 from ..widgets import PathEdit, set_icon
 from .base import Problem, StepPage
@@ -115,6 +116,17 @@ class AdvancedPage(StepPage):
             LLMPromptDialog,
             "What the OpenAI and Azure models are asked, and the words their "
             "answers are recognised by. Kept by File > Save configuration.",
+        )
+        (
+            self.structured_prompts_box,
+            self.structured_blocks_button,
+            self.structured_json_button,
+        ) = self._add_prompts(
+            "LLM structured prompts",
+            StructuredPromptDialog,
+            "What they are asked instead with structured output, which is "
+            "chosen on the Language model step. Note compression is under LLM "
+            "prompts. Kept by File > Save configuration.",
         )
         (
             self.s1_prompts_box,
@@ -231,13 +243,20 @@ class AdvancedPage(StepPage):
         PARAMS.history.llm_detail = checked
 
     def check(self) -> list[Problem]:
-        prompts = [
-            (self.llm_prompts_box, p)
-            for p in prompt_problems(PARAMS.llm.prompts)
-        ] + [
-            (self.s1_prompts_box, p)
-            for p in s1_prompt_problems(PARAMS.s1.prompts)
-        ]
+        prompts = (
+            [
+                (self.llm_prompts_box, p)
+                for p in prompt_problems(PARAMS.llm.prompts)
+            ]
+            + [
+                (self.structured_prompts_box, p)
+                for p in prompt_problems(PARAMS.llm.structured_prompts)
+            ]
+            + [
+                (self.s1_prompts_box, p)
+                for p in s1_prompt_problems(PARAMS.s1.prompts)
+            ]
+        )
         options = []
         if self.options_error:
             message = f"LLM request parameters: {self.options_error}."
@@ -262,7 +281,9 @@ class AdvancedPage(StepPage):
         cache = PARAMS.run.cache_db or "no cache"
         log = ", log file" if PARAMS.log.log_to_file else ""
         custom = (
-            PARAMS.llm.prompts.model_dump() or PARAMS.s1.prompts.model_dump()
+            PARAMS.llm.prompts.model_dump()
+            or PARAMS.llm.structured_prompts.model_dump()
+            or PARAMS.s1.prompts.model_dump()
         )
         prompts = ", custom prompts" if custom else ""
         workers = PARAMS.run.max_concurrent_workers

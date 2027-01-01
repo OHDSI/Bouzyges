@@ -16,6 +16,7 @@ if QtWidgets is not None:
     from bouzyges.gui.prompt_editor import (
         LLMPromptDialog,
         S1PromptDialog,
+        StructuredPromptDialog,
         irc_html,
     )
 
@@ -35,6 +36,29 @@ class PromptEditorTest(WindowTest):
             "question",
             return_value=getattr(buttons, button),
         )
+
+    def test_structured_prompts_are_kept_apart(self):
+        self.addCleanup(
+            setattr,
+            PARAMS.llm,
+            "structured_prompts",
+            PARAMS.llm.structured_prompts,
+        )
+        for mode in ("blocks", "json"):
+            with self.subTest(mode):
+                dialog = StructuredPromptDialog(None, mode)
+                self.assertTrue(dialog.save_button.isEnabled())
+                self.assertEqual(dialog.parameters().model_dump(), {})
+                self.assertIn("True", dialog.words_tab.example_html())
+                for tab in dialog.templates.values():
+                    self.assertNotIn("[", tab.example_html())
+        dialog.words_tab.fields["aye"].setText("Yes")
+        dialog.accept()
+        self.assertEqual(
+            PARAMS.llm.structured_prompts.model_dump(),
+            {"words": {"aye": "Yes"}},
+        )
+        self.assertEqual(PARAMS.llm.prompts.model_dump(), {})
 
     def test_untouched_prompts_stay_default(self):
         for mode in ("blocks", "json"):

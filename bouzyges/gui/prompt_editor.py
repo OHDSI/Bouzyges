@@ -6,6 +6,8 @@ blocks or as JSON, and show what they look like when sent.
 import html
 import json
 from abc import ABCMeta, abstractmethod
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from PyQt6 import QtCore, QtGui, QtWidgets
@@ -14,10 +16,15 @@ from bouzyges.parameters import (
     PARAMS,
     PromptParameters,
     S1PromptParameters,
+    StructuredPromptParameters,
     WordParameters,
 )
-from bouzyges.prompt import OpenAIPromptFormat, Prompt
-from bouzyges.prompt.base import Words
+from bouzyges.prompt import (
+    OpenAIPromptFormat,
+    Prompt,
+    StructuredPromptFormat,
+)
+from bouzyges.prompt.base import StructuredWords, Words
 from bouzyges.prompt.systemone import (
     DEFAULT_S1_PROMPTS,
     DEFAULT_S1_STATE,
@@ -34,6 +41,8 @@ from bouzyges.prompt.templates import (
     DEFAULT_TEMPLATES,
     ONLY_IF_FILLED,
     PLACEHOLDER,
+    STRUCTURED_TEMPLATES,
+    Template,
 )
 from bouzyges.prompt.validation import (
     LABELS,
@@ -236,6 +245,34 @@ class _QtABCMeta(ABCMeta, type(QtWidgets.QWidget)):
     """Lets a Qt widget be an abstract base class."""
 
 
+## Sets of LLM prompts
+@dataclass(frozen=True)
+class PromptSet:
+    """What differs between the prompts of the two kinds of reply."""
+
+    defaults: Mapping[str, Template]
+    words: type[Words]
+    parameters: type[PromptParameters] | type[StructuredPromptParameters]
+    format: Callable[[Any], OpenAIPromptFormat]
+    words_note: str
+
+
+TEXT_PROMPTS = PromptSet(
+    DEFAULT_TEMPLATES,
+    Words,
+    PromptParameters,
+    OpenAIPromptFormat,
+    "Answers are written and read in square brackets.",
+)
+STRUCTURED_OUTPUT_PROMPTS = PromptSet(
+    STRUCTURED_TEMPLATES,
+    StructuredWords,
+    StructuredPromptParameters,
+    StructuredPromptFormat,
+    "Answers are the values that the reply schema allows, without brackets.",
+)
+
+
 ## Tabs
 class Tab(QtWidgets.QWidget, metaclass=_QtABCMeta):
     """One tab of the editor: its fields, their problems and two buttons."""
@@ -314,6 +351,7 @@ class TemplateTab(Tab):
         super().__init__()
         self.name = name
         self.words_tab = words_tab
+        self.prompt_set = words_tab.prompt_set
         self.show_template(template)
 
     @abstractmethod
@@ -332,15 +370,15 @@ class TemplateTab(Tab):
         return check_template(self.name, template)
 
     def reset(self) -> None:
-        self.show_template(list(DEFAULT_TEMPLATES[self.name]))
+        self.show_template(list(self.prompt_set.defaults[self.name]))
 
     def example_html(self) -> str:
         # With the words as they are being edited, if they can be used
         words = self.words_tab.words()
-        custom = PromptParameters(**{self.name: self.template()})
+        custom = self.prompt_set.parameters(**{self.name: self.template()})
         if not check_words(words):
             custom.words = self.words_tab.parameters()
-        fmt = OpenAIPromptFormat(custom)
+        fmt = self.prompt_set.format(custom)
         return irc_html(example_prompt(self.name, fmt).prompt_message)
 
 
@@ -558,12 +596,13 @@ class WordsTab(Tab):
         ("none_of_the_above", "What the refusal is called among the options"),
     )
 
-    def __init__(self, custom: WordParameters | None) -> None:
+    def __init__(
+        self, custom: WordParameters | None, prompt_set: PromptSet
+    ) -> None:
         super().__init__()
+        self.prompt_set = prompt_set
         self.fields: dict[str, QtWidgets.QWidget] = {}
-        self.body.addWidget(
-            hint("Answers are written and read in square brackets.")
-        )
+        self.body.addWidget(hint(prompt_set.words_note))
         for name, label in self.FIELDS:
             if name == "escape_instruction":
                 field = _editor()
@@ -575,7 +614,7 @@ class WordsTab(Tab):
             self.body.addWidget(QtWidgets.QLabel(label))
             self.body.addWidget(field)
         self.body.addStretch()
-        self.show_words(words_from(custom))
+        self.show_words(words_from(custom, prompt_set.words))
 
     def show_words(self, words: Words) -> None:
         for name, field in self.fields.items():
@@ -586,7 +625,7 @@ class WordsTab(Tab):
                 field.setPlainText(value)
 
     def words(self) -> Words:
-        return Words(
+        return self.prompt_set.words(
             **{
                 name: field.text()
                 if isinstance(field, QtWidgets.QLineEdit)
@@ -597,7 +636,7 @@ class WordsTab(Tab):
 
     def parameters(self) -> WordParameters | None:
         """The words that differ from the default ones."""
-        words, default = self.words(), Words()
+        words, default = self.words(), self.prompt_set.words()
         changed = {
             name: getattr(words, name)
             for name in self.fields
@@ -609,10 +648,12 @@ class WordsTab(Tab):
         return check_words(self.words())
 
     def reset(self) -> None:
-        self.show_words(Words())
+        self.show_words(self.prompt_set.words())
 
     def example_html(self) -> str:
-        fmt = OpenAIPromptFormat(PromptParameters(words=self.parameters()))
+        fmt = self.prompt_set.format(
+            self.prompt_set.parameters(words=self.parameters())
+        )
         # A choice and a yes-or-no question show every word
         return irc_html(
             [
@@ -916,33 +957,43 @@ Save is disabled while anything is wrong.
 
 class LLMPromptDialog(PromptDialog):
     subject = "LLM prompts"
+    prompt_set = TEXT_PROMPTS
+    setting = "prompts"  # Of `PARAMS.llm`
 
     def pages(self, mode: Mode) -> list[tuple[str, Tab]]:
-        custom = PARAMS.llm.prompts
-        self.words_tab = WordsTab(custom.words)
+        custom = getattr(PARAMS.llm, self.setting)
+        self.words_tab = WordsTab(custom.words, self.prompt_set)
         tab_type = JsonTab if mode == "json" else BlocksTab
         self.templates: dict[str, TemplateTab] = {}
-        for name in DEFAULT_TEMPLATES:
+        for name, default in self.prompt_set.defaults.items():
             template = getattr(custom, name)
             if template is None:
-                template = list(DEFAULT_TEMPLATES[name])
+                template = list(default)
             self.templates[name] = tab_type(name, template, self.words_tab)
         return [
             *((LABELS[name], tab) for name, tab in self.templates.items()),
             (WORDS_LABEL, self.words_tab),
         ]
 
-    def parameters(self) -> PromptParameters:
+    def parameters(self) -> PromptParameters | StructuredPromptParameters:
         """What was edited, without what is as by default."""
         changed = {
             name: tab.template()
             for name, tab in self.templates.items()
-            if tab.template() != list(DEFAULT_TEMPLATES[name])
+            if tab.template() != list(self.prompt_set.defaults[name])
         }
-        return PromptParameters(**changed, words=self.words_tab.parameters())
+        return self.prompt_set.parameters(
+            **changed, words=self.words_tab.parameters()
+        )
 
     def save(self) -> None:
-        PARAMS.llm.prompts = self.parameters()
+        setattr(PARAMS.llm, self.setting, self.parameters())
+
+
+class StructuredPromptDialog(LLMPromptDialog):
+    subject = "LLM structured prompts"
+    prompt_set = STRUCTURED_OUTPUT_PROMPTS
+    setting = "structured_prompts"
 
 
 class S1PromptDialog(PromptDialog):

@@ -31,7 +31,7 @@ The prompts are checked before every run.
 
 With [structured output](language-models.md#structured-output), `llm.structured_prompts` is used instead of `llm.prompts`. It has the same keys and placeholders, except `note_compression`, which is always taken from `llm.prompts`. The two sets are separate: a change to one does not change the other.
 
-Its `words` are the values that `answer` may have, written without brackets: `True`, `False` and `None` by default.
+Its `words` are the values that `answer` may have, written without brackets: `True`, `False` and `None` by default. In the window, "LLM structured prompts" on the "Advanced" step edits them.
 
 ```yaml
 llm:

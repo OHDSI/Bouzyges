@@ -83,6 +83,15 @@ class ModelPage(StepPage):
             "the configuration file.",
         )
 
+        self.structured = QtWidgets.QCheckBox("Structured output")
+        self.add_field(
+            "",
+            self.structured,
+            "Asks for a JSON reply limited to the offered answers. The server "
+            "and the model have to support it. Its prompts are on the "
+            "Advanced step.",
+        )
+
         self.connection = ConnectionTest(ping_model, lambda: LLM_TIMEOUT)
         self.body.addWidget(self.connection)
         self.changed.connect(self.connection.reset)
@@ -92,6 +101,7 @@ class ModelPage(StepPage):
             self.prompter_options.currentIndexChanged, self.prompter_changed
         )
         self.on(self.model_input.textChanged, self.model_id_changed)
+        self.on(self.structured.toggled, self.structured_changed)
         for prompter, edit in self.endpoints.items():
             self.on(
                 edit.textChanged,
@@ -105,6 +115,7 @@ class ModelPage(StepPage):
             list(AVAILABLE_PROMPTERS).index(PARAMS.llm.prompter)
         )
         self.model_input.setText(PARAMS.llm.model_id)
+        self.structured.setChecked(PARAMS.llm.structured_output)
         for prompter, edit in self.endpoints.items():
             setting, _ = ENDPOINTS[prompter]
             edit.setText(getattr(PARAMS.llm, setting) or "")
@@ -142,6 +153,10 @@ class ModelPage(StepPage):
     def model_id_changed(self, text: str) -> None:
         PARAMS.llm.model_id = text or DEFAULT_MODEL
         self.logger.debug(f"LLM model_id set to: {PARAMS.llm.model_id}")
+
+    def structured_changed(self, checked: bool) -> None:
+        PARAMS.llm.structured_output = checked
+        self.logger.debug(f"Structured output changed to: {checked}")
 
     def endpoint_changed(self, prompter: str, text: str) -> None:
         setting, _ = ENDPOINTS[prompter]
@@ -190,4 +205,6 @@ class ModelPage(StepPage):
             else:
                 parts.append("default endpoint")
         parts.append(f"each prompt asked up to {repeats} times")
+        if PARAMS.llm.structured_output:
+            parts.append("structured output")
         return ", ".join(parts)

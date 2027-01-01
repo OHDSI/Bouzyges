@@ -24,7 +24,7 @@ The only default is `presence_penalty: -0.25`. A null value leaves a parameter o
 
 ## Structured output
 
-By default the answer is read out of free text, where the model writes it in square brackets. With `llm.structured_output: true`, each question is sent with `response_format` set to a strict JSON schema. The reply is then an object with a short `reasoning` and an `answer` that has to be one of the offered values.
+By default the answer is read out of free text, where the model writes it in square brackets. With `llm.structured_output: true`, "Structured output" on the "Language model" step of the window, each question is sent with `response_format` set to a strict JSON schema. The reply is then an object with a short `reasoning` and an `answer` that has to be one of the offered values.
 
 ```yaml
 llm:
