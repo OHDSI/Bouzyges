@@ -24,18 +24,16 @@ The only default is `presence_penalty: -0.25`. A null value leaves a parameter o
 
 ## Structured output
 
-By default each question is sent with `response_format` set to a strict JSON schema. The reply is then an object with a short `reasoning` and an `answer` that has to be one of the offered values. With `llm.structured_output: false`, or with "Structured output" unchecked on the "Language model" step of the window, the answer is read out of free text, where the model writes it in square brackets.
+The model answers with a JSON object that a schema limits to the offered options, so the server and the model have to support [structured outputs](https://platform.openai.com/docs/guides/structured-outputs). A list of options too long for one schema is asked about in parts, and then the winners are asked about again.
+
+Unstructured (free text) output is also supported, for local deployment with smaller models. Uncheck "Structured output" on the "Language model" step of the window, or set it in the config file:
 
 ```yaml
 llm:
   structured_output: false
 ```
 
-The server and the model have to support [structured outputs](https://platform.openai.com/docs/guides/structured-outputs), for Azure also in the API version. One that rejects the request, or replies with anything else, stops the run or fails the terms. There is no fallback to free text: turn structured output off for such a server.
-
-The schema holds at most 1000 options, or 15,000 characters of them once there are more than 250. A longer list is split into parts of about equal size, each asked as a question of its own, and the answers that won are asked about again, in as many rounds as needed. A single winner is taken as it is. System One and free text do not split lists this way.
-
-Structured output has [prompts of its own](prompts.md#structured-output-prompts). The note compression of the [Editorial Guide](editorial-guide.md) stays free text.
+The two have separate [prompts](prompts.md).
 
 ## API keys and the `.env` file
 
