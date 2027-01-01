@@ -8,7 +8,7 @@ You can replace the prompts that are sent to the model. `llm.prompts` is for [fr
 | `attr_presence` | `{term}` `{attribute}` `{term_context}` `{eg_attribute_context}` `{yes}` `{no}` |
 | `attr_value` | `{term}` `{attribute}` `{term_context}` `{eg_attribute_context}` `{options}` `{escape_instruction}` |
 | `subsumption` | `{term}` `{supertype}` `{term_context}` `{supertype_context}` `{yes}` `{no}` |
-| `note_compression` | `{section}` |
+| `note_compression` (in `llm.compression_prompts`) | `{section}` |
 
 A message marked `only_if_filled: true` is left out when any of its placeholders is empty for a question. By default these are the messages with `{term_context}`, `{eg_attribute_context}` and `{supertype_context}`. The mark is not sent to the model. `{escape_instruction}` is empty where an answer may not be refused.
 
@@ -20,6 +20,7 @@ llm:
     words:
       aye: "YES"
       nay: "NO"
+  compression_prompts:
     note_compression:
       - {role: developer, content: "Define the attribute in one sentence."}
       - {role: user, content: "{section}"}
@@ -29,7 +30,7 @@ The prompts are checked before every run.
 
 ## Structured output prompts
 
-`llm.structured_prompts` has the same keys and placeholders, except `note_compression`, which is always taken from `llm.prompts`. Its `aye`, `nay` and `none` are `True`, `False` and `None` by default, written without brackets. In the window, "Prompts" on the "Advanced" step edits them, and "Unstructured prompts" edits `llm.prompts`.
+`llm.structured_prompts` has the same keys and placeholders, except `note_compression`, which is set in `llm.compression_prompts`. Its `aye`, `nay` and `none` are `True`, `False` and `None` by default, written without brackets. In the window, each set has a row under "Prompts" on the "Advanced" step.
 
 ## System One prompts
 

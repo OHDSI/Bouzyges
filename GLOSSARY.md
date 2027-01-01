@@ -74,12 +74,12 @@ _Avoid_: Options (which are what one question offers)
 **MRCM**:
 The Machine Readable Concept Model of SNOMED CT: which **Attributes** apply under which concepts, and their **Attribute ranges**. Its "domain" is that set of concepts, which is not an **Entry domain**.
 
-**SNOMED source**:
+**SNOMED CT source**:
 Where Bouzyges reads SNOMED CT from: a Snowstorm or Hermes terminology server, or the files of an RF2 release.
-_Avoid_: Backend, API schema, SNOMED server
+_Avoid_: Backend, API schema, SNOMED CT server
 
 **Release**:
-The dated version of SNOMED CT that a **SNOMED source** serves. A **Guide edition** matches a release.
+The dated version of SNOMED CT that a **SNOMED CT source** serves. A **Guide edition** matches a release.
 _Avoid_: Edition, which means the International or a national variant of SNOMED CT
 
 **Editorial Guide**:

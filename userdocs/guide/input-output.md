@@ -28,7 +28,7 @@ Every row needs a `vocab` and a `code`, and the pair of `vocab` and `code` ident
 
 Each run makes a directory of its own in `out_dir`, named like `brave-otter-20261227`, with the results and the failed terms. The log and the [run history](../developer/history.md) go there too. The log can be turned off. The window and headless runs do the same.
 
-`out_dir` is created if it does not exist. The output file name is a name, not a path.
+`out_dir` is created if it does not exist. The output file is `output.json`, or `output.csv` for `SCG` and `CRS`.
 
 ## Where files go
 

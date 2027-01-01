@@ -1,12 +1,12 @@
 # Bouzyges
 
-Bouzyges (pronounced boo-zee-jes) is a Python program to interactively generate semantic graphs of medical terms utilizing the SNOMED CT attribute-value pairs. The script can be interfaced with a LLM model to generate graphs in automated fashion. End result of the script is a set of SNOMED CT concepts, that serve as the closest possible strict supertypes that together fully capture the meaning of the input term.
+Bouzyges (pronounced boo-zee-jes) is a Python program that uses a System One decision model, with a large language model as its fallback, to generate semantic graphs of medical terms out of SNOMED CT attribute-value pairs, in automated fashion. End result of the script is a set of SNOMED CT concepts, that serve as the closest possible strict supertypes that together fully capture the meaning of the input term.
 
 **[Documentation](https://ohdsi.github.io/Bouzyges/)**
 
 ## Quick start
 
-Python 3.14 or later, [uv](https://docs.astral.sh/uv/), a SNOMED CT source and an LLM API key are required.
+Python 3.14 or later, [uv](https://docs.astral.sh/uv/), a SNOMED CT source, a System One API key and an LLM API key are required.
 
 ```bash
 git clone https://github.com/OHDSI/Bouzyges.git
@@ -15,10 +15,20 @@ uv sync
 uv run bouzyges
 ```
 
-See [Getting started](https://ohdsi.github.io/Bouzyges/getting-started/) for the SNOMED CT source, the model and headless runs.
+See [Getting started](https://ohdsi.github.io/Bouzyges/getting-started/) for the SNOMED CT source, the models and headless runs.
 
 > [!WARNING]
 > A run makes many API calls and can consume many tokens.
+
+## Graphical interface
+
+`uv run bouzyges` opens a window. Its home screen sets up a new run, loads a configuration file, or opens an earlier run by its `history.jsonl`.
+
+A new run is set up in steps: the SNOMED CT source, the Editorial Guide, System One, the large language model, the input file, the output, advanced settings, and the `.env` files with API keys. "Review and run" lists what is still missing and starts the run. The run screen then shows the decisions on each term as they are made.
+
+The input is a tab-separated file, called CSV here as is usual in OHDSI, with the columns `vocab`, `code` and `term`.
+
+More is in the [guide to the graphical interface](https://ohdsi.github.io/Bouzyges/guide/gui/)
 
 ## Citing Bouzyges
 

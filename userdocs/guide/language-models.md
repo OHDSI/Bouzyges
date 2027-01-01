@@ -3,11 +3,25 @@
 Bouzyges works with two providers:
 
 - [OpenAI](https://platform.openai.com/docs/api-reference/introduction), or any server with a compatible API. Set `OPENAI_API_KEY`.
-- [Azure OpenAI](https://platform.openai.com/docs/libraries/azure-openai-libraries). Set `AZURE_API_KEY` and `AZURE_API_ENDPOINT`, and give the name of your deployment as `llm.model_id`.
+- [Azure OpenAI](https://platform.openai.com/docs/libraries/azure-openai-libraries). Set `AZURE_API_KEY` and `AZURE_OPENAI_ENDPOINT`, and give the name of your deployment as `llm.model_id`.
 
 ## Endpoints
 
-In the config file, `llm.openai_endpoint` overrides `OPENAI_BASE_URL`, for an OpenAI-compatible server, and `llm.azure_endpoint` overrides `AZURE_API_ENDPOINT`.
+The address of each server is taken from the first of these that is there:
+
+1. An environment variable, from the shell, a [`.env` file](#api-keys-and-the-env-file) or the window.
+2. The config file, or the "Endpoint" field of the window.
+3. The built-in default.
+
+| Server | Variable | Config file | Default |
+| --- | --- | --- | --- |
+| OpenAI or compatible | `OPENAI_BASE_URL` | `llm.openai_endpoint` | OpenAI API |
+| Azure OpenAI | `AZURE_OPENAI_ENDPOINT`, then `AZURE_API_ENDPOINT` | `llm.azure_endpoint` | none |
+| [System One](system-one.md) | `S1_ENDPOINT` | `s1.endpoint` | TypeSafe API |
+| [Snowstorm](snomed.md) | `SNOWSTORM_ENDPOINT` | `snomed.url` | `http://localhost:8080/` |
+| [Hermes](snomed.md) | `HERMES_ENDPOINT` | `snomed.url` | `http://localhost:8090/` |
+
+A run logs a warning when a variable replaces an address set in the config file.
 
 ## Request parameters
 
@@ -26,7 +40,7 @@ What you set replaces the default as a whole: leave `presence_penalty` out, for 
 
 The model answers with a JSON object that a schema limits to the offered options, so the server and the model have to support [structured outputs](https://platform.openai.com/docs/guides/structured-outputs). A list of options too long for one schema is asked about in parts, and then the winners are asked about again.
 
-Unstructured (free text) output is also supported, for local deployment with smaller models. Uncheck "Structured output" on the "Language model" step of the window, or set it in the config file:
+Unstructured (free text) output is also supported, for local deployment with smaller models. Uncheck "Structured output" on the "Large Language Model" step of the window, or set it in the config file:
 
 ```yaml
 llm:
@@ -55,7 +69,7 @@ export OPENAI_BASE_URL="https://llm.example.org/v1"
 # Azure OpenAI interface requirements
 # Attainable at your organization's infrastructure team
 export AZURE_API_KEY="123abcd...789"
-export AZURE_API_ENDPOINT="https://example.openai.azure.com/"
+export AZURE_OPENAI_ENDPOINT="https://example.openai.azure.com/"
 ```
 
 Each later source wins:
@@ -70,7 +84,7 @@ So a listed file overrides a variable set in the shell. A listed file that does 
 
 The "Environment" step, after the import, lists the files, to add, remove and reorder. The window remembers the list for the next launch, and opening a config file replaces it with the list of that file.
 
-"Environment variables" on that step, and in the Edit menu while you edit the settings, opens a dialog with two tabs:
+"Edit environment variables" on that step, and in the Edit menu while you edit the settings, opens a dialog with two tabs:
 
 - **This session** holds the variables in use, with their values hidden. What you change and apply there wins over every file, including `--env`, and a field you clear unsets its variable. They are kept in memory only: they are gone when the window closes, so type them again to [resume](resume.md) a run later.
 - **New .env file** saves the values you fill in to a file that only you can read, and adds it to the end of the list. The dialog to choose it starts in your documents.

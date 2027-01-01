@@ -1,12 +1,12 @@
 # SNOMED CT sources
 
-Bouzyges gets SNOMED CT from a terminology server over REST, or reads an RF2 release itself. Three schemas are supported, chosen with `snomed.api_schema` in the config file or the "Source" box on the "SNOMED source" step of the GUI:
+Bouzyges gets SNOMED CT from a terminology server over REST, or reads an RF2 release itself. Three schemas are supported, chosen with `snomed.api_schema` in the config file or the "Source" box on the "SNOMED CT source" step of the GUI:
 
 - `snowstorm` (default endpoint `http://localhost:8080/`)
-- `hermes` (default endpoint `http://127.0.0.1:8090/`)
+- `hermes` (default endpoint `http://localhost:8090/`)
 - `rf2` (no server; `snomed.url` is the path to the `Snapshot` directory of a release)
 
-Set `snomed.url` to the endpoint of your server. If it is omitted, the default of the schema is used.
+Set `snomed.url` to the endpoint of your server. If it is omitted, the default of the schema is used. `SNOWSTORM_ENDPOINT` and `HERMES_ENDPOINT` [win over it](language-models.md#endpoints).
 
 ## Entry domains
 
@@ -37,7 +37,7 @@ snomed:
 
 It serves active concepts of the International Edition with en-US terms. The release is parsed at every start, which takes several seconds; no cache is written.
 
-Snowstorm version 10 with SNOMED International (July 2024 release) was tested. We recommend using the Docker image provided by SNOMED International to run Snowstorm locally and loading the SNOMED RF2 release archive via the Swagger UI.
+Snowstorm version 10 with SNOMED International (July 2024 release) was tested. We recommend using the Docker image provided by SNOMED International to run Snowstorm locally and loading the SNOMED CT RF2 release archive via the Swagger UI.
 
 ## External links
 

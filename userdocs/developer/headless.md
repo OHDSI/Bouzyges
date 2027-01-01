@@ -6,7 +6,7 @@ A headless run needs no window and no Qt, so it suits servers, schedulers and sc
 
 ```bash
 uv run bouzyges --print-config > run.yaml   # every setting, with its default
-# edit run.yaml: SNOMED source, model, input file, out_dir
+# edit run.yaml: SNOMED CT source, model, input file, out_dir
 uv run bouzyges --headless --config run.yaml
 ```
 
@@ -14,7 +14,7 @@ uv run bouzyges --headless --config run.yaml
 
 API keys are not part of the config file. Put them in the environment or in [`.env` files](../guide/language-models.md#api-keys-and-the-env-file) listed in `env_files`.
 
-Put sensitive endpoints there too, as `AZURE_API_ENDPOINT` or `OPENAI_BASE_URL`, and leave `llm.azure_endpoint` and `llm.openai_endpoint` unset. A config file is easily shared or committed.
+Put sensitive endpoints there too, as `AZURE_OPENAI_ENDPOINT` or `OPENAI_BASE_URL`, and leave `llm.azure_endpoint` and `llm.openai_endpoint` unset. A config file is easily shared or committed.
 
 ## Command line
 

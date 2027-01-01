@@ -2,7 +2,7 @@
 
 Start the program with `uv run bouzyges`.
 
-The settings of a run are steps: after importing a config file, if you have one, the "Environment" step takes the [`.env` files with your API keys](language-models.md#in-the-window).
+The settings of a run are steps. The "Environment" step, before "Review and run", takes the [`.env` files with your API keys](language-models.md#in-the-window).
 
 On the run screen, the colors tell whether the language model, [System One](system-one.md) or a rule decided about a concept. Seven or more rejections of one kind under one concept are collapsed into one box.
 
