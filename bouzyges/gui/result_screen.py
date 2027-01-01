@@ -33,7 +33,7 @@ USAGE_COLUMNS = (
 )
 SHARE_COLUMNS = ("Question", "Rules", "System One", "LLM")
 TOKEN_WARNING = (
-    "Counted over every attempt that the history still has. Re-runs add to "
+    "Counted over every attempt that the history still has. Retries and resumes add to "
     "them, and rejecting a term drops what it had taken."
 )
 
