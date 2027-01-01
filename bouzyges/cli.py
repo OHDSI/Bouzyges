@@ -11,6 +11,7 @@ import yaml
 
 from bouzyges.parameters import PARAMS, read_config
 from bouzyges.parameters.template import config_template
+from bouzyges.releases import ReleaseError
 from bouzyges.utils import env
 from bouzyges.utils.logger import LOGGER
 
@@ -102,6 +103,13 @@ def main(argv: list[str] | None = None) -> None:
         if problems := PARAMS.load_environment():
             LOGGER.error(" ".join(problems))
             sys.exit(2)
+        # Before a run directory is made: a run does not download
+        if PARAMS.snomed.api_schema == "rf2":
+            try:
+                PARAMS.snomed.rf2.snapshot()
+            except ReleaseError as e:
+                LOGGER.error(str(e))
+                sys.exit(2)
         sys.exit(run_headless(resume))
 
     try:

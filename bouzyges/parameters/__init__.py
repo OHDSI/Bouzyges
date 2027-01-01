@@ -2,12 +2,14 @@ import json
 import logging
 import os
 from collections import Counter
+from pathlib import Path
 from typing import Any, Literal
 
 import pydantic
 import yaml
 from pydantic.json_schema import SkipJsonSchema
 
+from bouzyges import releases
 from bouzyges.parameters.defaults import (
     DEFAULT_API_OPTIONS,
     DEFAULT_ENTRY_DOMAINS,
@@ -82,25 +84,72 @@ def repeated_message(sctids: list[int]) -> str:
     return f"Listed more than once: {', '.join(map(str, sctids))}"
 
 
-class SnomedParameters(ConfigModel):
+class RF2Parameters(ConfigModel):
     """\
-The SNOMED CT server. `api_schema` selects its API dialect ("snowstorm" or
-"hermes") and `url` is the endpoint of the server speaking that dialect. With
-"rf2" there is no server: `url` is the path to an RF2 Snapshot directory.
+Which release the "rf2" schema reads: a downloaded one, named by `release`, or a
+Snapshot directory of your own. With neither, the newest downloaded release.
 """
 
-    api_schema: SnomedSchemaOption = "snowstorm"
+    release: int | None = pydantic.Field(None, ge=19000000, le=99999999)
     """\
-Kind of the SNOMED CT backend: a Snowstorm server, a Hermes server, or "rf2" to read
-release files without a server
+Date of a downloaded International Edition release as YYYYMMDD, the version date
+of its core module. `snomedctl download` fetches it; a run never does
 """
-    url: Url = DEFAULT_SNOMED_URLS["snowstorm"]
+    filepath: str | None = None
     """\
-URL of the SNOMED CT server, or the RF2 Snapshot directory for "rf2". If omitted,
-the default of `api_schema` is used: "http://localhost:8080/" for
-snowstorm, "http://localhost:8090/" for hermes; rf2 has none.
-`SNOWSTORM_ENDPOINT` and `HERMES_ENDPOINT` win over this
+Path to the `Snapshot` directory of an RF2 release, instead of a downloaded one
 """
+
+    @pydantic.field_validator("release")
+    @classmethod
+    def a_date(cls, release: int | None) -> int | None:
+        if release is not None:
+            try:
+                releases.parse_release(str(release))
+            except releases.ReleaseError as e:
+                raise ValueError(str(e)) from e
+        return release
+
+    @pydantic.model_validator(mode="after")
+    def one_or_the_other(self):
+        if self.release is not None and self.filepath is not None:
+            raise ValueError("Set `release` or `filepath`, not both")
+        return self
+
+    def snapshot(self) -> Path:
+        """The Snapshot directory to read. Nothing is downloaded."""
+        if self.filepath is None:
+            release = None if self.release is None else str(self.release)
+            return releases.find(release).path
+        if not self.filepath.strip():
+            raise releases.ReleaseError(
+                "Set `snomed.rf2.filepath` to the path of an RF2 Snapshot "
+                "directory"
+            )
+        return Path(self.filepath.strip()).expanduser()
+
+
+class SnomedParameters(ConfigModel):
+    """\
+Where SNOMED CT comes from. With the "rf2" schema, the default, Bouzyges reads
+the files of a release itself, as `rf2` says. "snowstorm" and "hermes" are
+terminology servers, and `url` is the endpoint of the one used.
+"""
+
+    api_schema: SnomedSchemaOption = "rf2"
+    """\
+Kind of the SNOMED CT source: "rf2" to read release files without a server, a
+Snowstorm server, or a Hermes server
+"""
+    url: Url = DEFAULT_SNOMED_URLS["rf2"]
+    """\
+URL of the terminology server, not used with "rf2". If omitted, the default of
+`api_schema` is used: "http://localhost:8080/" for snowstorm,
+"http://localhost:8090/" for hermes. `SNOWSTORM_ENDPOINT` and
+`HERMES_ENDPOINT` win over this
+"""
+    rf2: RF2Parameters = pydantic.Field(default_factory=RF2Parameters)
+    """The release that the "rf2" schema reads"""
     entry_domain_sctid: list[pydantic.PositiveInt] = pydantic.Field(
         default_factory=lambda: list(DEFAULT_ENTRY_DOMAINS), min_length=1
     )
@@ -123,14 +172,32 @@ suggestions from the routes of upstream Hermes only. Turn off to use
             raise ValueError(repeated_message(repeated))
         return sctids
 
+    @pydantic.field_validator("rf2", mode="before")
+    @classmethod
+    def _unset_section(cls, value):
+        # A section whose settings are all commented out parses as null
+        return {} if value is None else value
+
     @pydantic.model_validator(mode="after")
     def default_url_of_schema(self):
-        if "url" not in self.model_fields_set:
+        # An empty address is none
+        if not self.url or "url" not in self.model_fields_set:
             self.use_default_url()
+        elif self.api_schema == "rf2":
+            raise ValueError(
+                "`url` is the address of a terminology server. Set "
+                "`api_schema` to the kind of yours, or remove `url` and give "
+                "the path of a Snapshot directory as `rf2.filepath`"
+            )
         return self
 
     def server_url(self) -> Url:
-        """Where the source is: a variable of the server wins over `url`."""
+        """\
+Where the source is: for a server, its variable wins over `url`; for "rf2", the
+Snapshot directory, if the release is there.
+"""
+        if self.api_schema == "rf2":
+            return Url(self.rf2.snapshot())
         endpoint = ENDPOINTS.get(self.api_schema)
         return self.url if endpoint is None else Url(endpoint.url(self.url))
 
@@ -496,6 +563,9 @@ Parameters that reflect the environment variables.
     S1_ENDPOINT: str | None = None
     SNOWSTORM_ENDPOINT: str | None = None
     HERMES_ENDPOINT: str | None = None
+    MLDS_USERNAME: str | None = None
+    MLDS_PASSWORD: str | None = None
+    UMLS_API_KEY: str | None = None
 
     def fill_from_env(self) -> None:
         """\

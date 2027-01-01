@@ -6,7 +6,7 @@ DEFAULT_MODEL = "gpt-4o-mini"
 DEFAULT_SNOMED_URLS: dict[SnomedSchemaOption, Url] = {
     "snowstorm": "http://localhost:8080/",
     "hermes": "http://localhost:8090/",
-    # A directory, not a URL: there is no sensible default
+    # Reads files, not a server
     "rf2": "",
 }
 
