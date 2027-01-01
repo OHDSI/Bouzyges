@@ -184,7 +184,7 @@ class RunScreen(QtWidgets.QWidget):
         # Why there is no result: a rejected term has nothing to draw
         self.failure_note = QtWidgets.QPlainTextEdit()
         self.failure_note.setReadOnly(True)
-        self.failure_note.setMaximumHeight(4 * self.fontMetrics().lineSpacing())
+        self.failure_note.setMaximumHeight(3 * self.fontMetrics().lineSpacing())
         self.failure_note.hide()
         hierarchy = QtWidgets.QWidget()
         column = QtWidgets.QVBoxLayout(hierarchy)
