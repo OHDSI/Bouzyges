@@ -2,7 +2,7 @@
 
 import os
 
-from PyQt6 import QtWidgets
+from PyQt6 import QtCore, QtWidgets
 
 from bouzyges.parameters import PARAMS, repeated_message, repeated_sctids
 from bouzyges.parameters.defaults import (
@@ -30,8 +30,12 @@ SOURCE_NAMES = {
 }
 
 
+SETUP_URL = "https://ohdsi.github.io/Bouzyges/guide/snomed/"
+
+
 class SnomedPage(StepPage):
-    title = "SNOMED source"
+    resets = ("snomed",)
+    title = "SNOMED CT source"
     intro = (
         "Bouzyges reads SNOMED CT from a running terminology server, or from "
         "the files of an RF2 release."
@@ -39,6 +43,13 @@ class SnomedPage(StepPage):
 
     def __init__(self) -> None:
         super().__init__()
+        self.intro_label.setText(
+            f'{self.intro}<br><a href="{SETUP_URL}">'
+            "How do I set up SNOMED CT source</a>"
+        )
+        # Qt guesses by the first line only, which has no tags
+        self.intro_label.setTextFormat(QtCore.Qt.TextFormat.RichText)
+        self.intro_label.setOpenExternalLinks(True)
 
         self.schema_options = QtWidgets.QComboBox()
         self.schema_options.addItems(SOURCE_NAMES.values())

@@ -25,16 +25,15 @@ class NavigationTest(WindowTest):
         self.assertEqual(
             [outline.item(i).text() for i in range(outline.count())],
             [
-                "1. Import configuration",
-                "2. Environment",
-                "3. SNOMED source",
-                "4. Editorial Guide",
-                "5. Language model",
-                "6. System One",
-                "7. Input",
-                "8. Output",
-                "9. Advanced",
-                "10. Review and run",
+                "1. SNOMED CT source",
+                "2. Editorial Guide",
+                "3. System One",
+                "4. Large Language Model",
+                "5. Input",
+                "6. Output",
+                "7. Advanced",
+                "8. Environment",
+                "9. Review and run",
             ],
         )
 
@@ -57,8 +56,8 @@ class NavigationTest(WindowTest):
         self.assertFalse(panel.isVisibleTo(self.window))
 
     def test_any_step_can_be_opened_while_others_are_invalid(self):
-        self.window.outline.setCurrentRow(9)
-        self.assertEqual(self.window.stack.currentIndex(), 9)
+        self.window.outline.setCurrentRow(8)
+        self.assertEqual(self.window.stack.currentIndex(), 8)
         self.assertFalse(self.window.next_button.isEnabled())
         self.assertFalse(self.window.review.run_button.isEnabled())
 
@@ -112,7 +111,7 @@ class ValidationTest(WindowTest):
         self.window.inputs.file_input.setText("no such file")
         self.assertEqual(
             self.window.review.run_status.text(),
-            'Status: Not ready, fix <a href="6">7. Input</a>',
+            'Status: Not ready, fix <a href="4">5. Input</a>',
         )
 
     def test_problem_is_shown_under_its_field(self):
@@ -124,6 +123,30 @@ class ValidationTest(WindowTest):
         page.file_input.setText(str(self.input))
         self.assertFalse(error.isVisibleTo(page))
         self.assertEqual(page.contents.text(), "0 terms in the file.")
+
+    def test_a_step_is_marked_once_left(self):
+        window = self.window
+        index = window.steps.index(window.inputs)
+        window.inputs.file_input.setText("")
+
+        from bouzyges.gui.window import _mark
+
+        def look(icon):
+            return icon.pixmap(18, 18).toImage()
+
+        item = window.outline.item(index)
+        window.go_to(index)
+        self.assertEqual(look(item.icon()), look(_mark(None)))
+        window.go_to(0)
+        self.assertEqual(look(item.icon()), look(_mark(False)))
+
+    def test_variable_is_named_but_not_shown(self):
+        os.environ["S1_ENDPOINT"] = "http://secret.test/"
+        self.window.environment_changed()
+        field = self.window.systemone.endpoint_field
+        self.assertFalse(field.warning.isHidden())
+        self.assertIn("S1_ENDPOINT", field.warning.text())
+        self.assertNotIn("secret", field.warning.text())
 
     def test_endpoint_without_scheme(self):
         self.window.snomed.url_input.setText("localhost:8080")

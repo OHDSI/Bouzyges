@@ -155,13 +155,8 @@ class RunScreenTest(WindowTest):
         self.assertIs(self.window.screens.currentWidget(), self.window.wizard)
         self.assertEqual(PARAMS.llm.model_id, "from-file")
 
-    def test_skip_goes_on_as_next_does(self):
-        self.window.importer.skip_button.click()
-        self.assertEqual(self.window.stack.currentIndex(), 1)
-
     def test_imported_configuration_marks_every_step(self):
-        self.window.show_imported("run.yaml")
-        self.assertIn("run.yaml", self.window.importer.loaded.text())
+        self.window.show_imported()
         outline = self.window.outline
         for row in range(len(self.window.steps) - 1):
             self.assertFalse(outline.item(row).icon().isNull(), row)

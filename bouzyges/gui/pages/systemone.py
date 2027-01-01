@@ -19,6 +19,11 @@ ABOUT_URL = "https://typesafe.ai/blog/introducing-system-one-models-and-jev"
 
 
 class SystemOnePage(StepPage):
+    resets = (
+        "s1.enabled",
+        "s1.endpoint",
+        "s1.model",
+    )
     title = "System One"
     intro = """\
 Modifies the traversal loop to prompt System One class model instead of an \

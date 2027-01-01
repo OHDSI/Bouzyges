@@ -21,6 +21,7 @@ _GITHUB_URL = re.compile(r"\Ahttps://github\.com/(.*?)(\.git)?/?\Z")
 
 
 class GuidePage(StepPage):
+    resets = ("eg",)
     title = "Editorial Guide"
     intro = (
         "Each question about an attribute can carry the attribute's "

@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from PyQt6 import QtCore, QtWidgets
 
+from bouzyges.parameters import PARAMS, RunParameters
 from bouzyges.utils.logger import LOGGER
 
 from ..widgets import heading, hint
@@ -25,6 +26,8 @@ they edit, and knows what is wrong with those.
     intro: str
     fill = False
     """The step takes the whole height, not only what its fields need"""
+    resets: tuple[str, ...] = ()
+    """The parts of PARAMS that "Reset this page" resets, as dotted names"""
     changed = QtCore.pyqtSignal()
     """A setting of this step was changed by the user"""
 
@@ -49,6 +52,12 @@ they edit, and knows what is wrong with those.
         outer.addWidget(body, 1 if self.fill else 0)
         if not self.fill:
             outer.addStretch()
+        if self.resets:
+            self.default_button = QtWidgets.QPushButton("Reset this page")
+            self.default_button.clicked.connect(self.restore_defaults)
+            outer.addWidget(
+                self.default_button, 0, QtCore.Qt.AlignmentFlag.AlignRight
+            )
 
     ## Building
     def add_field(
@@ -94,6 +103,18 @@ they edit, and knows what is wrong with those.
                 self.changed.emit()
 
         signal.connect(forward)
+
+    def restore_defaults(self) -> None:
+        defaults = RunParameters()
+        for path in self.resets:
+            *sections, name = path.split(".")
+            target, source = PARAMS, defaults
+            for section in sections:
+                target = getattr(target, section)
+                source = getattr(source, section)
+            setattr(target, name, getattr(source, name))
+        self.load()
+        self.changed.emit()
 
     ## Protocol
     def load(self) -> None:

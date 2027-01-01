@@ -1,4 +1,5 @@
 import asyncio
+import os
 import webbrowser
 from importlib import resources
 
@@ -6,6 +7,7 @@ import qasync
 import yaml
 from PyQt6 import QtCore, QtGui, QtWidgets
 
+from bouzyges.history import HISTORY_FILE
 from bouzyges.parameters import PARAMS, read_config
 from bouzyges.resume import Resume, ResumeError, load_resume
 from bouzyges.utils import env
@@ -22,7 +24,6 @@ from .pages import (
     AdvancedPage,
     GuidePage,
     EnvironmentPage,
-    ImportPage,
     InputPage,
     ModelPage,
     OutputPage,
@@ -115,7 +116,6 @@ on that screen, to review or resume it.
         self.run_screen = RunScreen(
             lambda: [p for page in settings for p in page.problems()]
         )
-        self.importer = ImportPage()
         self.environment = EnvironmentPage()
         self.snomed = SnomedPage()
         self.guide = GuidePage()
@@ -125,15 +125,14 @@ on that screen, to review or resume it.
         self.output = OutputPage()
         self.advanced = AdvancedPage()
         settings += [
-            self.importer,
-            self.environment,
             self.snomed,
             self.guide,
-            self.model,
             self.systemone,
+            self.model,
             self.inputs,
             self.output,
             self.advanced,
+            self.environment,
         ]
         self.steps: list[StepPage] = [*settings, self.review]
         self.visited: set[StepPage] = set()
@@ -150,8 +149,6 @@ on that screen, to review or resume it.
         self.environment.environment_changed.connect(self.environment_changed)
         self.model.environment_requested.connect(self.edit_environment)
         self.systemone.environment_requested.connect(self.edit_environment)
-        self.importer.load_requested.connect(self.load_config)
-        self.importer.skip_requested.connect(lambda: self.next_button.click())
         self.review.run_requested.connect(self.start_run)
         self.run_screen.start_requested.connect(self.to_start)
         self.run_screen.failed_to_start.connect(self.back_to_review)
@@ -169,7 +166,7 @@ on that screen, to review or resume it.
         self.resize(980, 800)
         self.go_to(0)
         if imported:
-            self.show_imported(imported)
+            self.show_imported()
         if resume and resume.remaining:
             self.open_resume(resume)
         elif resume:
@@ -394,9 +391,8 @@ on that screen, to review or resume it.
                 setattr(PARAMS, name, getattr(fresh, name))
         PARAMS.log.update(PARAMS.log.logging_level)
         PARAMS.load_environment()
-        self.importer.path = None
         self.go_to(0)
-        self.visited = {self.steps[0]}
+        self.visited = set()
         self.load_pages()
 
     def resume_run(self, run_dir: str) -> None:
@@ -420,12 +416,15 @@ on that screen, to review or resume it.
             self.loop.call_soon(self.run_screen.resume_now)
 
     def pick_run(self) -> None:
-        run_dir = QtWidgets.QFileDialog.getExistingDirectory(
-            self, "Select the directory of the run", PARAMS.out_dir
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self,
+            "Select the history of the run",
+            PARAMS.out_dir,
+            f"Run history ({HISTORY_FILE})",
         )
-        if not run_dir:  # empty if the dialog was cancelled
+        if not path:  # empty if the dialog was cancelled
             return
-        self.open_view(run_dir)
+        self.open_view(os.path.dirname(path))
 
     def open_view(self, run_dir: str) -> None:
         """Show an earlier run."""
@@ -450,8 +449,11 @@ on that screen, to review or resume it.
             self.outline.setCurrentRow(index)
 
     def _show_step(self, index: int) -> None:
+        # A step is judged once the user has left it
+        left = self.stack.currentIndex()
+        if left != index:
+            self.visited.add(self.steps[left])
         self.stack.setCurrentIndex(index)
-        self.visited.add(self.steps[index])
         self.back_button.setEnabled(index > 0)
         self.next_button.setEnabled(index < len(self.steps) - 1)
         self.refresh()
@@ -463,8 +465,7 @@ on that screen, to review or resume it.
             problems = page.check() + page.run_failures()
             page.show_problems(problems)
             valid = not problems
-            # No tick for a step the user has not seen
-            mark = None if valid and page not in self.visited else valid
+            mark = valid if page in self.visited else None
             item.setIcon(_mark(mark))
             item.setToolTip("\n".join(m for _, m in problems))
             item.setData(QtCore.Qt.ItemDataRole.UserRole, valid)
@@ -493,9 +494,8 @@ on that screen, to review or resume it.
             page.load()
         self.refresh()
 
-    def show_imported(self, file: str) -> None:
-        """Show the settings of `file`, and judge every step by them."""
-        self.importer.path = file
+    def show_imported(self) -> None:
+        """Show the settings of a file, and judge every step by them."""
         self.visited.update(self.steps[:-1])
         self.load_pages()
 
@@ -637,7 +637,7 @@ Bouzyges logo is generated by DALL-E model by OpenAI and is not copyrightable.
         for problem in PARAMS.load_environment():
             self.logger.warning(problem)
         remember_env_files(PARAMS.env_files)
-        self.show_imported(file[0])
+        self.show_imported()
         self.logger.info(f"Configuration loaded from {file[0]}")
         return True
 

@@ -48,8 +48,8 @@ class ResumeScreenTest(WindowTest):
     def pick(self, directory: Path) -> mock.Mock:
         dialog = mock.patch.object(
             QtWidgets.QFileDialog,
-            "getExistingDirectory",
-            return_value=str(directory),
+            "getOpenFileName",
+            return_value=(str(directory / "history.jsonl"), ""),
         )
         with dialog, mock.patch.object(QtWidgets.QMessageBox, "warning") as box:
             self.window.welcome.open_button.click()
@@ -102,7 +102,7 @@ class ResumeScreenTest(WindowTest):
 
         self.window.welcome.new_button.click()
         self.assertEqual(self.window.stack.currentIndex(), 0)
-        self.assertEqual(self.window.visited, {self.window.steps[0]})
+        self.assertEqual(self.window.visited, set())
         self.assertEqual(
             self.window.model.model_input.text(), fresh["llm"]["model_id"]
         )

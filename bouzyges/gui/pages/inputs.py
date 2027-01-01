@@ -68,6 +68,7 @@ def read_preview(path: str, sep: str, quotechar: str) -> Preview:
 
 
 class InputPage(StepPage):
+    resets = ("read",)
     title = "Input"
     intro = "The CSV file with the terms to process."
     fill = True
@@ -246,6 +247,8 @@ class InputPage(StepPage):
         )
 
     def summary(self) -> str:
+        if not PARAMS.read.file:
+            return "No file chosen"
         path = os.path.abspath(PARAMS.read.file)
         if not self.problems():
             preview = self._inspect()

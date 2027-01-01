@@ -27,8 +27,18 @@ AZURE_FALLBACKS = {
 
 
 class ModelPage(StepPage):
-    title = "Language model"
-    intro = "The model that answers the questions, and how to reach it."
+    resets = (
+        "llm.prompter",
+        "llm.model_id",
+        "llm.openai_endpoint",
+        "llm.azure_endpoint",
+        "llm.structured_output",
+    )
+    title = "Large Language Model"
+    intro = (
+        "The fallback: it answers what System One is not sure of, or "
+        "everything if System One is off."
+    )
 
     environment_requested = QtCore.pyqtSignal()
 

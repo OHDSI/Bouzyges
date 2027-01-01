@@ -55,6 +55,11 @@ FORMAT_DESCRIPTIONS = {
 
 
 class OutputPage(StepPage):
+    resets = (
+        "write",
+        "format",
+        "out_dir",
+    )
     title = "Output"
     intro = "Where to write the results, and in which format."
 

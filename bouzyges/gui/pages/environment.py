@@ -11,6 +11,7 @@ from .base import Problem, StepPage
 
 
 class EnvironmentPage(StepPage):
+    resets = ("env_files",)
     title = "Environment"
     intro = (
         "API keys and endpoints come from environment variables. List the .env "
@@ -57,6 +58,10 @@ class EnvironmentPage(StepPage):
     def _load(self) -> None:
         self.files.clear()
         self.files.addItems(PARAMS.env_files)
+
+    def restore_defaults(self) -> None:
+        # As removing every file would: remembered, and the environment reread
+        self._set_files([], 0)
 
     def add_file(self) -> None:
         path = choose_env_file(self)

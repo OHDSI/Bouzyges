@@ -62,9 +62,8 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         self.load_button.clicked.connect(lambda: self.load_requested.emit())
         earlier = _Choice(
             "Open a run",
-            "Review or resume an earlier run: pick the directory with its "
-            "history.jsonl.",
-            "Choose directory",
+            "Review or resume an earlier run: pick its history.jsonl.",
+            "Choose file",
         )
         self.open_button = earlier.button
         set_icon(self.open_button, QtGui.QIcon.ThemeIcon.FolderOpen)
