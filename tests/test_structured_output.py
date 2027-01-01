@@ -16,7 +16,11 @@ from bouzyges.prompt import (
     prompt_format_for,
 )
 from bouzyges.prompt.validation import prompt_problems
-from bouzyges.prompter import OpenAIPrompter, Prompter
+from bouzyges.prompter import (
+    OpenAIAzurePrompter,
+    OpenAIPrompter,
+    Prompter,
+)
 from bouzyges.utils.constants import NULL_ANSWER
 from bouzyges.utils.exceptions import PrompterError
 
@@ -31,6 +35,10 @@ def enum_of(prompt) -> list[str]:
 
 
 class Format(unittest.TestCase):
+    def test_azure_api_version_has_structured_output(self):
+        # The first version that does is 2024-08-01-preview
+        self.assertGreater(OpenAIAzurePrompter.DEFAULT_VERSION, "2024-08-01")
+
     def test_settings_choose_the_format(self):
         text = LLMParameters(structured_output=False)
         self.assertNotIsInstance(

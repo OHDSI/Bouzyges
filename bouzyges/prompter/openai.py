@@ -383,7 +383,7 @@ class OpenAIAzurePrompter(OpenAIPrompter):
 A prompter that interfaces with the OpenAI API using Azure.
 """
 
-    DEFAULT_VERSION = "2024-06-01"
+    DEFAULT_VERSION = "2024-10-21"  # Has structured output
     # The last GA data-plane version known to list deployments
     DEPLOYMENTS_VERSION = "2024-10-21"
 
