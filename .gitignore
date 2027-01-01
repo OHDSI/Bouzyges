@@ -174,5 +174,3 @@ cython_debug/
 # Downloaded SNOMED CT Editorial Guide, which has no licence
 editorial_guide_cache/
 
-# ICD-11 files
-LinearizationMiniOutput-MMS-en.txt
