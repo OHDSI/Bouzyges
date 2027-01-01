@@ -95,7 +95,8 @@ on that screen, to review or resume it.
         # An opened config says which files to read, else what was used last
         if imported is not None:
             remember_env_files(PARAMS.env_files)
-        elif resume is None:
+        # A finished run is only shown, so its settings do not come in place
+        elif resume is None or not resume.remaining:
             PARAMS.env_files = remembered_env_files()
         # Missing files are a problem of the model step
         PARAMS.load_environment()

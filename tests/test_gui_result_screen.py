@@ -14,6 +14,14 @@ from bouzyges.history import (
 )
 from bouzyges.history.lines import read_lines
 from bouzyges.parameters import PARAMS
+from bouzyges.resume import load_resume
+from bouzyges.utils.logger import LOGGER
+
+try:
+    from bouzyges.gui import BouzygesWindow
+    from bouzyges.gui.settings import remember_env_files
+except ImportError:  # pragma: no cover
+    pass
 
 YES = QtWidgets and QtWidgets.QMessageBox.StandardButton.Yes
 
@@ -68,6 +76,19 @@ class ResultScreenTest(WindowTest):
             }
 
         self.assertFalse({"asking", "candidate"} & listed())
+
+    def test_resuming_a_finished_run_shows_it_and_keeps_the_env_files(self):
+        listed = str(self.directory / "keys.env")
+        remember_env_files([listed])
+        window = BouzygesWindow(
+            loop=None,
+            resume=load_resume(str(self.run_dir), allow_finished=True),
+        )
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(LOGGER.removeHandler, window.log_display)
+
+        self.assertIs(window.screens.currentWidget(), window.result_screen)
+        self.assertEqual(PARAMS.env_files, [listed])
 
     def test_export_saves_what_is_previewed(self):
         options = self.screen.format_options
