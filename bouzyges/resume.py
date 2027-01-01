@@ -9,6 +9,7 @@ import dataclasses
 import os
 
 from bouzyges.decider import MODELS
+from bouzyges.export import write_output
 from bouzyges.file_io import FileReader
 from bouzyges.history import (
     HISTORY_FILE,
@@ -53,6 +54,23 @@ class Resume:
     def remaining(self) -> int:
         """Jobs left to do."""
         return len(self.jobs - self.done)
+
+    def write_output(self) -> None:
+        """\
+Write the output file of the run anew, whatever is on disk, if the run is
+completed. Takes no server, as all of it is in the history.
+"""
+        params = RunParameters(**self.config)
+        if params.format == "history_only":
+            return
+        history = RunHistory.load(os.path.join(self.run_dir, HISTORY_FILE))
+        if history.completed(self.jobs):
+            write_output(
+                history,
+                os.path.join(self.run_dir, params.write.file),
+                params.format,
+                params.write,
+            )
 
     def apply(self) -> None:
         """Set PARAMS to the recorded settings. Secrets stay as they are."""

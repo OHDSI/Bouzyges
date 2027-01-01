@@ -78,10 +78,21 @@ def main(argv: list[str] | None = None) -> None:
         from bouzyges.resume import ResumeError, load_resume
 
         try:
-            resume = load_resume(args.resume)
+            resume = load_resume(args.resume, allow_finished=True)
         except ResumeError as e:
             LOGGER.error(f"Can not resume: {e}")
             sys.exit(2)
+
+    # Nothing to run, but the output file is asked for all the same
+    if resume and not resume.remaining:
+        try:
+            resume.write_output()
+        except Exception:
+            LOGGER.exception("Could not write the output file")
+            if args.headless:
+                sys.exit(1)
+        if args.headless:
+            return
 
     if args.headless:
         from bouzyges.headless import run_headless

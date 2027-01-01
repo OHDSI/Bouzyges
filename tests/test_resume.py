@@ -351,6 +351,17 @@ class TestOutputFile(RunCase):
         rows = self.out.read_text().splitlines()[1:]
         self.assertEqual({r.split("\t")[5] for r in rows}, {"2001-02-03"})
 
+    async def test_resume_writes_the_file_of_a_finished_run_anew(self):
+        await self.run_job()
+        written = self.out.read_text()
+        for left_behind in (None, "spoilt"):
+            if left_behind is None:
+                self.out.unlink()
+            else:
+                self.out.write_text(left_behind)
+            load_resume(str(self.directory), allow_finished=True).write_output()
+            self.assertEqual(self.out.read_text(), written)
+
     async def test_history_only_writes_nothing(self):
         PARAMS.format = "history_only"
         self.assertTrue(await self.run_job())

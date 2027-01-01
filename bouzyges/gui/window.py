@@ -169,8 +169,10 @@ on that screen, to review or resume it.
         self.go_to(0)
         if imported:
             self.show_imported(imported)
-        if resume:
+        if resume and resume.remaining:
             self.open_resume(resume)
+        elif resume:
+            self.open_view(resume.run_dir)
         elif welcome:
             self._show_welcome()
         self.logger.info("Logging to GUI is initialized")

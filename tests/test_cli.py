@@ -609,6 +609,15 @@ class HeadlessRunTest(CliTestCase):
                 )
                 if format_ != "CRS":
                     self.assertEqual(output.read_text().count("Sore wing"), 1)
+
+                # Nothing is left to do, and no server is asked
+                completed = output.read_text()
+                output.unlink()
+                FakeLLM.keys.clear()
+                result = self.run_cli("--headless", "--resume", str(run_dir))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(output.read_text(), completed)
+                self.assertEqual(FakeLLM.keys, [])
                 shutil.rmtree(run_dir)
 
     def test_history_only_writes_no_output(self):

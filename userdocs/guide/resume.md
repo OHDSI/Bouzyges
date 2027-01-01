@@ -7,6 +7,8 @@ If a run failed, was stopped or crashed, you can continue it instead of starting
 - Questions a model has already answered are not asked again, so you do not pay for them twice.
 - Everything goes to the same run directory. When the run is completed, the [output file](input-output.md#when-the-output-is-written) is written anew, with the results of all its terms.
 
+`--resume` writes the output file anew whatever is on disk, also when nothing is left to do, for instance if the file was deleted or could not be written. With nothing left, no server or API key is needed, and in the window the run opens on its results. "Open a run" only shows a finished run and writes nothing.
+
 ## How to resume
 
 In the window, use "Open a run" on the home screen.
