@@ -157,13 +157,8 @@ class FakePrompter:
         pass
 
 
-class FakeWriter:
-    async def write_chosen(self, results, snomed):
-        pass
-
-
 def make_worker(snomed: FakeSnomed, prompter: FakePrompter):
-    # Skip __init__: it needs a full Bouzyges and a configured file writer
+    # Skip __init__: it needs a full Bouzyges
     worker = BouzygesWorker.__new__(BouzygesWorker)
     worker.source_term = "term"
     worker.portrait = SemanticPortrait("term")
@@ -172,7 +167,6 @@ def make_worker(snomed: FakeSnomed, prompter: FakePrompter):
     worker.prompter = prompter
     worker._BouzygesWorker__mrcm_entries = snomed.mrcm_entries
     worker._BouzygesWorker__llm_rejected = set()
-    worker.writer = FakeWriter()
     return worker
 
 

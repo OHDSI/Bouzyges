@@ -1,6 +1,5 @@
 """What the history of a run says about its terms."""
 
-import asyncio
 import json
 import tempfile
 import unittest
@@ -191,7 +190,7 @@ class TestOutcomes(Recorded):
 
     def exported(self) -> dict:
         self.view.update()
-        text = asyncio.run(export(self.view, "JSON", OutputParameters())).main
+        text = export(self.view, "JSON", OutputParameters()).main
         return json.loads(text)
 
     def test_stopped_retry_of_a_failure_stays_failed(self):

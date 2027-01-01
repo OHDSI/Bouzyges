@@ -1,113 +1,53 @@
 """\
-The results of a run made from its history: the files that the run would have
-written in a given format, and figures about how its questions were answered.
+The results of a run made from its history: its output files in a given format,
+and figures about how its questions were answered.
 """
 
 from __future__ import annotations
 
 import collections
 import dataclasses
-import os
-import tempfile
-from collections.abc import Iterable
 
-from frozendict import frozendict
-
-from bouzyges.file_io import FileWriter
-from bouzyges.history import Attempt, Decision, RunHistory, TermState
-from bouzyges.models import FailedTerm, SemanticPortrait, WrappedResult
+from bouzyges.file_io import Finished, Rendered, remove_stale, render, save
+from bouzyges.history import Decision, RunHistory
 from bouzyges.parameters import IOParameters
 from bouzyges.utils.types import OutFormat
 
 
-def recorded_portrait(term: TermState, attempt: Attempt) -> SemanticPortrait:
-    """The portrait of a term, with the result that an attempt at it has got."""
-    portrait = SemanticPortrait(
-        term.term,
-        metadata=frozendict(
-            (k, v)
-            for k, v in (("vocab", term.vocab), ("code", term.code))
-            if v is not None
-        ),
-    )
-    portrait.ancestor_anchors = {anchor.sctid for anchor in attempt.anchors}
-    portrait.attributes = {v.attribute: v.value for v in attempt.values}
-    return portrait
-
-
-class _RecordedNames:
-    """Stands in for the SNOMED server, with the names in the history."""
-
-    def __init__(self) -> None:
-        self.names: dict[int, str] = {}
-
-    async def get_concepts(self, sctids: Iterable[int]) -> dict:
-        return {
-            sctid: collections.namedtuple("Named", "pt")(
-                self.names.get(sctid, str(sctid))
-            )
-            for sctid in sctids
-        }
-
-
-@dataclasses.dataclass
-class Export:
-    main: str | None
-    """Text of the output file, None if there is nothing to put in it"""
-    failures: str | None
-    """Text of the table of failed terms, which the CSV formats keep apart"""
-
-
-async def export(
+def export(
     history: RunHistory, format: OutFormat, parameters: IOParameters
-) -> Export:
-    names = _RecordedNames()
-    results, failures = [], []
-    # In the order that the terms got their outcomes
-    for term in sorted(
-        (term for term in history.terms.values() if term.outcome),
-        key=lambda term: term.outcome.order,
-    ):
-        outcome = term.outcome
-        portrait = recorded_portrait(term, outcome)
-        if term.failed:
-            failures.append(FailedTerm(portrait, outcome.error or ""))
-            continue
-        for value in outcome.values:
-            for sctid, name in (
-                (value.attribute, value.attribute_term),
-                (value.value, value.value_term),
-            ):
-                if name:
-                    names.names[sctid] = name
-        anchors = {
-            anchor.sctid: anchor.term or "Unknown" for anchor in outcome.anchors
-        }
-        results.append(WrappedResult(portrait, anchors))
-
-    # Through the writer itself, so that this is what it would write
-    with tempfile.TemporaryDirectory() as directory:
-        writer = FileWriter(
-            os.path.join(directory, "export"),
-            write_parameters=parameters,
-            append=True,
-            format=format,
+) -> Rendered:
+    """The text of the output files for the outcomes recorded in `history`."""
+    terms = [
+        Finished(
+            term.term,
+            term.vocab,
+            term.code,
+            term.outcome.anchors,
+            term.outcome.values,
+            (term.outcome.error or "") if term.failed else None,
         )
-        if results or format == "JSON":
-            await writer.write_chosen(results, names)
-        if failures:
-            writer.write_failures(failures)
+        for term in history.terms.values()
+        if term.outcome
+    ]
+    started = history.header and history.header.started
+    # The date is the start of the time stamp
+    return render(terms, format, parameters, (started or "")[:10])
 
-        def text(path: str) -> str | None:
-            if not os.path.exists(path):
-                return None
-            with open(path, encoding="utf-8", newline="") as f:
-                return f.read()
 
-        return Export(
-            text(writer.path),
-            None if format == "JSON" else text(writer.failures_path),
-        )
+def write_output(
+    history: RunHistory,
+    path: str,
+    format: OutFormat,
+    parameters: IOParameters,
+) -> None:
+    """\
+Write the output file of a run at `path`, with the table of failed terms that
+goes with it, in place of what an earlier completion has left there.
+"""
+    rendered = export(history, format, parameters)
+    save(rendered, path)
+    remove_stale(rendered, path, table=format != "JSON")
 
 
 @dataclasses.dataclass

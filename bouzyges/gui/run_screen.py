@@ -12,9 +12,9 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges import history
 from bouzyges.core import Bouzyges
-from bouzyges.export import recorded_portrait
 from bouzyges.file_io import create_run_directory
 from bouzyges.history import HISTORY_FILE, REJECTED, RunHistory
+from bouzyges.models import scg_expression
 from bouzyges.parameters import PARAMS, config_yaml
 from bouzyges.resume import Resume, ResumeError, load_resume
 from bouzyges.utils.exceptions import InputError
@@ -300,11 +300,8 @@ class RunScreen(QtWidgets.QWidget):
 
     def complete(self) -> bool:
         """Whether every term of the run shown is done or has failed."""
-        if self.resume and self.resume.pending:
-            return False  # Some of the input is not even in the history
-        return bool(self.view.terms) and all(
-            term.outcome for term in self.view.terms.values()
-        )
+        # Some of the input may not even be in the history
+        return self.view.completed(self.resume.jobs if self.resume else ())
 
     @property
     def run_dir(self) -> str | None:
@@ -453,7 +450,10 @@ class RunScreen(QtWidgets.QWidget):
         )
         note = shown.error or ""
         if shown.status == history.DONE:
-            note = recorded_portrait(term, shown).to_scg()
+            note = scg_expression(
+                [anchor.sctid for anchor in shown.anchors],
+                {v.attribute: v.value for v in shown.values},
+            )
         if note != self.term_note.toPlainText():
             self.term_note.setPlainText(note)
         self.term_note.setVisible(bool(note))
@@ -520,7 +520,7 @@ class RunScreen(QtWidgets.QWidget):
                 self.logger.info(f"Run directory: {run_dir}")
                 self._job = asyncio.ensure_future(self._run_job(run_dir))
                 try:
-                    # Results of the terms done are written either way
+                    # Results of the terms done are kept either way
                     outcome = (
                         "Finished"
                         if await self._job
@@ -543,7 +543,7 @@ class RunScreen(QtWidgets.QWidget):
         finally:
             self._timer.stop()
             if self._stopping:
-                outcome = "Stopped. Results already written are kept"
+                outcome = "Stopped. Results already obtained are kept"
                 self.logger.warning("The run was stopped")
             self._job = None
             self.outcome = outcome
@@ -575,7 +575,7 @@ class RunScreen(QtWidgets.QWidget):
         return await bouzyges.run(progress_callback=self.update_progress)
 
     def stop(self) -> None:
-        """Abandon the run under way. What it has written stays."""
+        """Abandon the run under way. What it has recorded stays."""
         if self._job is None or self._stopping:
             return
         self._stopping = True

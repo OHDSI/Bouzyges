@@ -320,16 +320,23 @@ are one job.
         """\
 Convert a SemanticPortrait to a SNOMED CT Post-Coordinated Expression
 """
-        # Always Subtype
-        prefix = "<<<"
-        focus_concepts = "+".join(str(a) for a in sorted(self.ancestor_anchors))
-        attributes = ",".join(f"{a}={v}" for a, v in self.attributes.items())
-        return SCGExpression(
-            prefix
-            + (focus_concepts or str(ROOT_CONCEPT))
-            + ":" * bool(attributes)
-            + attributes
-        )
+        return scg_expression(self.ancestor_anchors, self.attributes)
+
+
+def scg_expression(
+    anchors: Iterable[int], attributes: Mapping[int, int]
+) -> SCGExpression:
+    """The Post-Coordinated Expression of these anchors and attributes."""
+    # Always Subtype
+    prefix = "<<<"
+    focus_concepts = "+".join(str(a) for a in sorted(anchors))
+    pairs = ",".join(f"{a}={v}" for a, v in attributes.items())
+    return SCGExpression(
+        prefix
+        + (focus_concepts or str(ROOT_CONCEPT))
+        + ":" * bool(pairs)
+        + pairs
+    )
 
 
 class WrappedResult:

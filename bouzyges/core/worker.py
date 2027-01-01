@@ -2,7 +2,6 @@ import asyncio
 from collections import Counter
 import dataclasses
 import datetime
-import os
 import re
 from collections.abc import AsyncIterator, Callable, Iterable, Sequence
 from typing import TYPE_CHECKING
@@ -17,7 +16,6 @@ from bouzyges.decider import (
     Question,
     Verdict,
 )
-from bouzyges.file_io import FileWriter
 from bouzyges.history import Answers, Decision, History, Ref
 from bouzyges.models import (
     AttributeConstraints,
@@ -25,12 +23,10 @@ from bouzyges.models import (
     SemanticPortrait,
     WrappedResult,
 )
-from bouzyges.parameters import PARAMS
 from bouzyges.snomed.editorial_guide import EditorialGuide
 from bouzyges.utils.constants import NULL_ANSWER
 from bouzyges.utils.exceptions import (
     BouzygesError,
-    OutputError,
 )
 from bouzyges.utils.types import (
     SCTID,
@@ -75,8 +71,6 @@ source term.
     answers = Answers()
     # Answers the questions, by default by asking the prompter
     decider: Decider | None = None
-    # Its earlier result was rejected, and may be in the output file
-    rejected = False
 
     def __init__(
         self, idx: int, portrait: SemanticPortrait, bouzyges: Bouzyges
@@ -106,18 +100,6 @@ source term.
         self.__mrcm_entries = bouzyges.snomed.mrcm_entries
 
         self.logger.info(f"Worker for '{self.source_term}' is ready")
-        self.writer = FileWriter(
-            os.path.join(bouzyges.run_dir, PARAMS.write.file),
-            write_parameters=PARAMS.write,
-            format=PARAMS.format,
-            append=True,
-            logger=self.logger,
-        )
-
-    def forget_rejected(self) -> None:
-        """Take out of the output the result that this run replaces."""
-        if self.rejected:
-            self.writer.remove_result(self.portrait)
 
     async def run(self, report_progress) -> WrappedResult:
         """\
@@ -204,13 +186,7 @@ Run the worker thread.
             anchors,
             {sctid: concept.pt for sctid, concept in named.items()},
         )
-        self.logger.info("Worker finished, writing result")
-        try:
-            self.forget_rejected()
-            await self.writer.write_chosen([result], self.snomed)
-        except (OSError, ValueError) as e:
-            # No fault of the term: the output itself can not be written
-            raise OutputError(f"Could not write to the output: {e}") from e
+        self.logger.info("Worker finished")
         report_progress(self)
         return result
 

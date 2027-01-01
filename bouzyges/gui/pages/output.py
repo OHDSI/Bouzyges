@@ -4,7 +4,7 @@ import os
 
 from PyQt6 import QtWidgets
 
-from bouzyges.file_io import FileWriter
+from bouzyges.file_io import FORMATS as FILE_FORMATS
 from bouzyges.parameters import PARAMS, file_name_problem
 
 from ..widgets import CsvOptionsWidget, PathEdit, hint
@@ -19,7 +19,7 @@ FORMAT_NAMES = {
 }
 
 # What the step offers: the files a run can write, or none of them
-FORMATS = [*FileWriter.get_formats(), "history_only"]
+FORMATS = [*FILE_FORMATS, "history_only"]
 
 
 FORMAT_DESCRIPTIONS = {
@@ -48,7 +48,7 @@ FORMAT_DESCRIPTIONS = {
         "<code>vocab</code> and <code>code</code>."
     ),
     "history_only": (
-        "No output file is written during the run. Export the results in any "
+        "The run writes no output file. Export the results in any "
         "format from the result screen afterwards."
     ),
 }

@@ -38,6 +38,8 @@ class Header:
     config: dict | None
     input_file: str | None
     snomed_release: str | None
+    started: str | None = None
+    """When the run was first started, as a time stamp"""
 
 
 @dataclasses.dataclass
@@ -52,8 +54,6 @@ class Attempt:
     values: list[Value] = dataclasses.field(default_factory=list)
     """Attributes of the result"""
     error: str | None = None
-    order: int = 0
-    """Where among the ends of all attempts this one is"""
 
     @property
     def step(self) -> str:
@@ -142,7 +142,6 @@ input and output tokens.
 """
         self.path: str | None = None
         self._offset = 0
-        self._ends = 0
 
     @classmethod
     def load(cls, path: str) -> RunHistory:
@@ -170,6 +169,17 @@ about, first seen first.
     def name(self, sctid: int) -> str:
         return self.names.get(sctid, str(sctid))
 
+    def completed(self, jobs: Iterable[str] = ()) -> bool:
+        """\
+Whether no predicate is pending: every one seen, and every one of `jobs`, which
+the input has, has an outcome.
+"""
+        return (
+            bool(self.terms)
+            and all(term.outcome for term in self.terms.values())
+            and all(job in self.terms for job in jobs)
+        )
+
     def _take(self, events: Iterable[dict]) -> list[str]:
         changed: dict[str, None] = {}
         for event in events:
@@ -181,6 +191,7 @@ about, first seen first.
                         event.get("config"),
                         event.get("input_file"),
                         event.get("snomed_release"),
+                        event.get("time"),
                     )
                 case "usage":
                     totals = self.usage.setdefault(
@@ -247,8 +258,6 @@ about, first seen first.
     def _end(self, term: TermState, status: str) -> None:
         attempt = term.latest
         attempt.status, attempt.concepts.step = status, ""
-        self._ends += 1
-        attempt.order = self._ends
         term.outcome = attempt
 
     def _done(self, attempt: Attempt, event: dict) -> None:

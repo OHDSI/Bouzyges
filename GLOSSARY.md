@@ -239,6 +239,10 @@ _Avoid_: Cancelled, aborted (these say why it stopped)
 A **Predicate** with no **Outcome**.
 _Avoid_: Unfinished
 
+**Completed run**:
+A **Run** with no **Pending predicate**: every predicate is **Done** or **Failed**. Its output file is written then.
+_Avoid_: Finished run, successful run (it may hold failures)
+
 **Result**:
 What a **Done** predicate ends with: its **Proximal ancestors**, attribute-value pairs and **Expression**.
 
@@ -265,7 +269,7 @@ _Avoid_: History file, records, log (the log is a separate diagnostic text)
 Figures on a finished **Run**: requests and tokens, who decided, and **Disagreements**. Decisions of every **Predicate** count, from one **Attempt** each: the one that gave its **Outcome**, else the latest. Requests and tokens count all attempts. They are not an account of costs.
 
 **Output format**:
-The layout of **Results**: JSON, SCG (a table of **Expressions**), CRS (OMOP Concept Relationship Stage, "Is a" rows from code to **Proximal ancestor**), or none during the run ("Decide later", `history_only`).
+The layout of **Results**: JSON, SCG (a table of **Expressions**), CRS (OMOP Concept Relationship Stage, "Is a" rows from code to **Proximal ancestor**), or none for the run itself ("Decide later", `history_only`).
 
 **Export**:
 Producing output from the **Run history** after a **Run**, in any **Output format**.
@@ -276,7 +280,7 @@ Producing output from the **Run history** after a **Run**, in any **Output forma
 Where a **Run** is watched, opened or resumed.
 
 **Result screen**:
-Where a **Run** whose predicates all have an **Outcome** is reviewed: its predicates, **Statistics** and **Export**, with rejecting and **Retry**.
+Where a **Completed run** is reviewed: its predicates, **Statistics** and **Export**, with rejecting and **Retry**.
 
 **Run status**:
 What the **Run screen** says about the run as a whole, such as ready, under way, stopping or finished. It is not the **Predicate status**.

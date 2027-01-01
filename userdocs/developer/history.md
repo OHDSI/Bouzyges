@@ -23,4 +23,6 @@ Every run or resume that works on a term makes one attempt at it, which starts w
 - statistics count the decisions of every term, whether done, failed or pending, taken from one attempt: the one that gave the outcome, or the latest if none has. Requests and tokens are counted over all attempts;
 - a resumed run does not ask again what a model has answered in any attempt.
 
+The [output file](../guide/input-output.md#when-the-output-is-written) is made from the history alone, as an export is.
+
 In the code, only the `bouzyges.history` package knows the lines. A run records through `History`, which has a method for each kind of event, and everything else reads the terms from `RunHistory`.

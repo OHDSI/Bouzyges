@@ -145,7 +145,7 @@ class RunTest(WindowTest):
 
         asyncio.run(scenario())
         self.assertEqual(cancelled, [True])
-        self.assert_status("Stopped. Results already written are kept")
+        self.assert_status("Stopped. Results already obtained are kept")
         # Not a step of the settings, so there is nothing to set them for
         self.assertFalse(self.window.environment_action.isEnabled())
 
@@ -183,7 +183,7 @@ class RunTest(WindowTest):
         self.assertEqual(len(started), 2)
         self.assertCountEqual(cancelled, started)
         snomed.async_client.aclose.assert_awaited_once()
-        self.assert_status("Stopped. Results already written are kept")
+        self.assert_status("Stopped. Results already obtained are kept")
 
     def test_invalid_settings_block_the_run(self):
         PARAMS.read.file = "no such file"

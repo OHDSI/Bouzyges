@@ -47,6 +47,12 @@ The configuration directory holds the list of `.env` files that the window remem
 
 A relative path in a setting is taken from the current directory. A warning at the start of the run says where it leads.
 
+## When the output is written
+
+The output file is written when the run is completed, that is when every term is done or has failed. The window then shows the [result screen](gui.md#results). Nothing is written to it during the run. A run that stops or crashes with terms still pending leaves no output file, and its results are in the [run history](../developer/history.md): [resume](resume.md) the run to complete it. A stopped retry of a failed term leaves the term failed, so the run stays completed.
+
+Every completion writes the whole file anew, together with the table of failed terms of `SCG` and `CRS`. So after you reject results or retry terms, the files keep what they had until the run is completed again.
+
 ## Output formats
 
 The `format` setting takes `JSON` (recommended), `SCG` (SNOMED CT Compositional Grammar) or `CRS` (Concept Relationship Stage). With `history_only`, "Decide later" in the window, the run writes no output file, and you export the results from the [result screen](gui.md#results) afterwards.
@@ -67,8 +73,8 @@ A `failed` list is added if a term [fails](errors.md#some-terms-fail). The CSV o
 
 ### SNOMED CT Compositional Grammar (`SCG`)
 
-Columns: `vocab`, `code`, `term`, one for each attribute, `scg`, `ancestors_json` and `ancestors_scg`. An attribute first met after the table was started gets its column at the end. Grouping rules are not applied.
+Columns: `vocab`, `code`, `term`, one for each attribute, `scg`, `ancestors_json` and `ancestors_scg`. Grouping rules are not applied.
 
 ### Concept Relationship Stage (`CRS`)
 
-Columns: `concept_code_1`, `vocabulary_id_1`, `concept_code_2`, `vocabulary_id_2`, `relationship_id`, `valid_start_date`, `valid_end_date` and `invalid_reason`.
+Columns: `concept_code_1`, `vocabulary_id_1`, `concept_code_2`, `vocabulary_id_2`, `relationship_id`, `valid_start_date`, `valid_end_date` and `invalid_reason`. `valid_start_date` is the date the run was first started, also if it was resumed or exported later.

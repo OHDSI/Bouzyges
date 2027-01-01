@@ -8,7 +8,7 @@ On the run screen, the colors tell whether the language model, [System One](syst
 
 A graph opens on what a finished term was accepted as, and during a run follows what is being asked about. Once you scroll, zoom or click in it, it stays where you put it until you press "Reset zoom" or select another term.
 
-"Stop" keeps the results written so far.
+"Stop" keeps what is done in the run history. The [output file](input-output.md#when-the-output-is-written) is written only if no term is left pending.
 
 The "Advanced" step takes [request parameters](language-models.md#request-parameters) for the language model, such as its temperature, as a JSON object.
 
@@ -24,6 +24,6 @@ When every term of a run is done or has failed, the window goes to the result sc
 
 "Retry failures" runs the failed terms again.
 
-To turn down a result, select one or more terms and press "Reject selected results". This deletes their history for good, and they count as failed with the error `rejected` until you retry. An output file already written keeps the old result until the term is run again. If the [answer cache](language-models.md) is on, a retry will likely repeat the rejected result unless you clear the cache first.
+To turn down a result, select one or more terms and press "Reject selected results". This deletes their history for good, and they count as failed with the error `rejected` until you retry. An output file already written keeps the old result until the run is completed again. If the [answer cache](language-models.md) is on, a retry will likely repeat the rejected result unless you clear the cache first.
 
 A saved configuration also serves [headless runs](../developer/headless.md).

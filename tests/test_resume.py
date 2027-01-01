@@ -1,5 +1,6 @@
 """Resuming a run from its history."""
 
+import asyncio
 import dataclasses
 import datetime
 import hashlib
@@ -20,6 +21,7 @@ from bouzyges.history import (
     History,
     Ref,
     RunHistory,
+    reject_terms,
 )
 from bouzyges.history.lines import read_lines
 from bouzyges.models import WrappedResult
@@ -176,6 +178,8 @@ class RunCase(Directory):
         PARAMS.read.file = str(source)
         PARAMS.out_dir = str(self.directory)
         self.ran: list[str] = []
+        self.during = lambda term: None
+        self.anchors: dict = {}
 
     def snomed(self, release=None):
         snomed = mock.Mock()
@@ -204,14 +208,25 @@ class RunCase(Directory):
         async def run(worker, report_progress):
             term = worker.source_term
             self.ran.append(term)
+            self.during(term)
+            await asyncio.sleep(0)  # where a stopped run takes effect
             if term in bad:
                 raise ValueError("no")
-            result = WrappedResult(worker.portrait, {})
-            await worker.writer.write_chosen([result], worker.snomed)
+            result = WrappedResult(worker.portrait, self.anchors)
             return result
 
         with mock.patch.object(BouzygesWorker, "run", run):
-            return await job.run(lambda *_: None)
+            self.running = asyncio.create_task(job.run(lambda *_: None))
+            return await self.running
+
+    def cancel_at(self, term: str):
+        """Stop the run, as the user does, when `term` is worked on."""
+
+        def during(running: str) -> None:
+            if running == term:
+                self.running.cancel()
+
+        return during
 
     def output(self) -> dict:
         return json.loads((self.directory / PARAMS.write.file).read_text())
@@ -264,6 +279,86 @@ class TestResumedRun(RunCase):
         self.assertEqual(
             load_resume(str(self.directory), allow_finished=True).remaining, 0
         )
+
+
+class TestOutputFile(RunCase):
+    """The output file is written whole, once no predicate is pending."""
+
+    def setUp(self):
+        super().setUp()
+        PARAMS.run.max_concurrent_workers = 1  # one predicate after another
+        self.out = self.directory / PARAMS.write.file
+
+    async def test_nothing_is_written_while_predicates_run(self):
+        seen = []
+        self.during = lambda term: seen.append(self.out.exists())
+        await self.run_job()
+        self.assertEqual(seen, [False] * 3)
+        self.assertEqual(len(self.output()["items"]), 3)
+
+    async def test_stopped_run_with_pending_predicates_writes_nothing(self):
+        self.during = self.cancel_at("bad")
+        for earlier in (None, "from an earlier completion"):
+            if earlier:
+                self.out.write_text(earlier)
+            with self.assertRaises(asyncio.CancelledError):
+                await self.run_job()
+            self.assertEqual(
+                self.out.read_text() if self.out.exists() else None, earlier
+            )
+
+    async def test_stopped_retry_completes_the_run(self):
+        await self.run_job(bad=("bad", "late"))
+        self.out.unlink()
+        self.during = self.cancel_at("late")
+        with self.assertRaises(asyncio.CancelledError):
+            await self.run_job(resume=load_resume(str(self.directory)))
+        output = self.output()
+        self.assertEqual(
+            sorted(i["term"] for i in output["items"]), ["bad", "good"]
+        )
+        self.assertEqual([f["term"] for f in output["failed"]], ["late"])
+
+    async def test_rejecting_leaves_the_file_until_the_next_completion(self):
+        PARAMS.format = "SCG"
+        PARAMS.write.file = "out.tsv"
+        self.out = self.directory / PARAMS.write.file
+        await self.run_job()
+        written = self.out.read_text()
+        reject_terms(str(self.path), set(RunHistory.load(str(self.path)).terms))
+        self.assertEqual(self.out.read_text(), written)
+
+        await self.run_job(
+            bad=("good", "bad", "late"),
+            resume=load_resume(str(self.directory)),
+        )
+        # Nothing is left of the results, and the table of failures appears
+        self.assertFalse(self.out.exists())
+        failures = self.directory / "out.failed.tsv"
+        self.assertEqual(len(failures.read_text().splitlines()), 4)
+
+    async def test_start_date_is_that_of_the_first_run(self):
+        PARAMS.format = "CRS"
+        PARAMS.write.file = "out.tsv"
+        self.out = self.directory / PARAMS.write.file
+        self.anchors = {1: "One"}
+        await self.run_job(bad=("bad",))
+        lines = self.path.read_text().splitlines()
+        first = json.loads(lines[0]) | {"time": "2001-02-03T04:05:06+00:00"}
+        self.path.write_text("\n".join([json.dumps(first), *lines[1:]]) + "\n")
+
+        await self.run_job(resume=load_resume(str(self.directory)))
+        rows = self.out.read_text().splitlines()[1:]
+        self.assertEqual({r.split("\t")[5] for r in rows}, {"2001-02-03"})
+
+    async def test_history_only_writes_nothing(self):
+        PARAMS.format = "history_only"
+        self.assertTrue(await self.run_job())
+        self.assertFalse(self.out.exists())
+
+    async def test_unwritable_output_fails_the_run(self):
+        self.out.mkdir()
+        self.assertFalse(await self.run_job())
 
 
 class TestRefusals(RunCase):

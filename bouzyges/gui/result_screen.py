@@ -4,15 +4,13 @@ they were decided, and the export of the results. It shows the run that the run
 screen has read.
 """
 
-import asyncio
-import concurrent.futures
 import itertools
 import os
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from bouzyges.export import Export, Statistics, export, statistics
-from bouzyges.file_io import FileWriter
+from bouzyges.export import Statistics, export, statistics
+from bouzyges.file_io import FORMATS, Rendered, failures_path, save
 from bouzyges.history import (
     HISTORY_FILE,
     reject_terms,
@@ -92,7 +90,7 @@ class ResultScreen(QtWidgets.QWidget):
         self.logger = LOGGER.getChild("GUI").getChild(type(self).__name__)
         self.run = run
         self.csv = OutputParameters()
-        self._export = Export(None, None)
+        self._export = Rendered(None)
         self._build()
         run.table.itemSelectionChanged.connect(self._gate_reject)
 
@@ -146,7 +144,7 @@ class ResultScreen(QtWidgets.QWidget):
         column.addWidget(self.disagreement)
 
         self.format_options = QtWidgets.QComboBox()
-        for format in FileWriter.get_formats():
+        for format in FORMATS:
             self.format_options.addItem(FORMAT_NAMES[format], format)
         self.format_options.currentIndexChanged.connect(self.show_preview)
         self.csv_options = CsvOptionsWidget(lambda: self.csv, "Export")
@@ -245,14 +243,10 @@ class ResultScreen(QtWidgets.QWidget):
         format = self.format_options.currentData()
         self.csv_options.setEnabled(format != "JSON")
         try:
-            # The GUI may be on a running loop, so on a thread with its own
-            with concurrent.futures.ThreadPoolExecutor(1) as thread:
-                self._export = thread.submit(
-                    asyncio.run, export(self.run.view, format, self.csv)
-                ).result()
+            self._export = export(self.run.view, format, self.csv)
         except Exception as e:  # Shown in place of the text
             self.logger.exception("Could not prepare the export")
-            self._export = Export(None, None)
+            self._export = Rendered(None)
             self.preview.setPlainText("")
             self.preview_note.setText(f"Can not export: {e}")
             self.export_button.setEnabled(False)
@@ -285,9 +279,7 @@ class ResultScreen(QtWidgets.QWidget):
         if os.path.basename(path) == HISTORY_FILE:
             self._warn("Not exported", f"{HISTORY_FILE} is the run history.")
             return
-        stem, extension = os.path.splitext(path)
-        failures = f"{stem}.failed{extension}"
-        files = [(path, self._export.main), (failures, self._export.failures)]
+        failures = failures_path(path)
         # The dialog has asked about the first of them only
         if (
             self._export.failures is not None
@@ -296,11 +288,7 @@ class ResultScreen(QtWidgets.QWidget):
         ):
             return
         try:
-            for file, text in files:
-                if text is not None:
-                    with open(file, "w", encoding="utf-8", newline="") as f:
-                        f.write(text)
-                    self.logger.info(f"Exported to {file}")
+            save(self._export, path)
         except OSError as e:
             self._warn("Could not export", str(e))
 

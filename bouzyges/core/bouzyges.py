@@ -14,6 +14,7 @@ from bouzyges.history import (
     Answers,
     History,
     Ref,
+    RunHistory,
     Value,
     end_last_line,
 )
@@ -23,7 +24,8 @@ from bouzyges.systemone import AnswerCache, SystemOneClient
 
 from bouzyges.utils.logger import LOGGER
 from .worker import BouzygesWorker
-from bouzyges.file_io import FileReader, FileWriter
+from bouzyges.export import write_output
+from bouzyges.file_io import FileReader, failures_path
 
 from typing import (
     Callable,
@@ -425,6 +427,30 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             ],
         )
 
+    def _write_output(self) -> bool | None:
+        """\
+Write the output file if no predicate is pending. Return whether it was written,
+or None if there was nothing to write yet, or ever.
+"""
+        if PARAMS.format == "history_only":
+            return None
+        try:
+            history = RunHistory()
+            history.follow(self.history.path)
+            history.update()
+            if not history.completed(self.portraits):
+                return None
+            write_output(
+                history,
+                os.path.join(self.run_dir, PARAMS.write.file),
+                PARAMS.format,
+                PARAMS.write,
+            )
+        except Exception:  # noqa: BLE001, must not hide why the run ended
+            self.logger.exception("Could not write the output file")
+            return False
+        return True
+
     async def _run(self, progress_callback) -> bool:
         """Main routine"""
         start_time = datetime.datetime.now()
@@ -437,8 +463,6 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         )
         # Terms that a resumed run has finished already are left alone
         finished = self.resume.done if self.resume else set()
-        failed_before = self.resume.failed if self.resume else set()
-        rejected = self.resume.rejected if self.resume else set()
         if self.resume and self.history.path:
             end_last_line(self.history.path)
         # Jobs that have no terminal event yet
@@ -450,11 +474,6 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             if job_id in unfinished
         ]
 
-        for worker in workers:
-            job_id = worker.portrait.job_id
-            if job_id in rejected:
-                worker.rejected = True
-
         done: list[BouzygesWorker] = []
 
         def report_progress(worker: BouzygesWorker):
@@ -465,13 +484,6 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         progress_callback(len(finished), len(self.portraits))
 
         semaphore = asyncio.Semaphore(PARAMS.run.max_concurrent_workers)
-        writer = FileWriter(
-            os.path.join(self.run_dir, PARAMS.write.file),
-            write_parameters=PARAMS.write,
-            format=PARAMS.format,
-            append=True,
-            logger=self.logger,
-        )
         self.failures = []
         consecutive_failures = 0
         checking = asyncio.Lock()
@@ -497,15 +509,6 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                 )
                 consecutive_failures = 0
 
-        def forget_failure(portrait: SemanticPortrait) -> None:
-            """Take out what an earlier attempt at a term has left behind."""
-            if portrait.job_id not in failed_before:
-                return
-            try:
-                writer.remove_failure(portrait)
-            except (OSError, ValueError) as e:
-                raise OutputError(f"Could not write to the output: {e}") from e
-
         async def run_limited(worker: BouzygesWorker) -> WrappedResult | None:
             nonlocal consecutive_failures
             async with semaphore:
@@ -519,14 +522,6 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                         worker.portrait, f"{type(e).__name__}: {e}"
                     )
                     self.failures.append(failure)
-                    forget_failure(worker.portrait)
-                    try:
-                        worker.forget_rejected()
-                    except (OSError, ValueError) as error:
-                        raise OutputError(
-                            f"Could not write to the output: {error}"
-                        ) from error
-                    writer.write_failures([failure])
                     job_id = worker.portrait.job_id
                     self.history.for_job(job_id).failed(failure.error)
                     unfinished.discard(job_id)
@@ -541,7 +536,6 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                         await abort_if_down(e)
                     return None
                 consecutive_failures = 0
-                forget_failure(worker.portrait)
                 job_id = worker.portrait.job_id
                 self._record_done(job_id, result)
                 unfinished.discard(job_id)
@@ -565,6 +559,8 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             with contextlib.suppress(OutputError):
                 for job_id in sorted(unfinished):
                     self.history.for_job(job_id).stopped(cancelled=stopped)
+            # Before anything is awaited: a stopped retry completes the run too
+            written = self._write_output()
             self.logger.info("Closing SNOMED server connection")
             await self.snomed.async_client.aclose()
 
@@ -576,14 +572,14 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             and (result := task.result()) is not None
         ]
         if self.failures:
+            where = self.history.path
+            if written and PARAMS.format != "history_only":
+                where = os.path.join(self.run_dir, PARAMS.write.file)
+                if PARAMS.format != "JSON":
+                    where = failures_path(where)
             self.logger.error(
                 f"{len(self.failures)} of {len(workers)} terms failed; "
-                f"recorded in "
-                + (
-                    self.history.path
-                    if PARAMS.format == "history_only"
-                    else writer.failures_path
-                )
+                f"recorded in {where}"
             )
 
         self.logger.info("Routine finished")
@@ -592,7 +588,7 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             f"{(datetime.datetime.now() - start_time).total_seconds()}"
         )
 
-        return completed and not self.failures
+        return completed and not self.failures and written is not False
 
     async def run(self, progress_callback) -> bool:
         """\

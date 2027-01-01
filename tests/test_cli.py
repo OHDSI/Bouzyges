@@ -1,6 +1,5 @@
 """The command line, and headless runs against a fake LLM server."""
 
-import asyncio
 import json
 import os
 import shutil
@@ -466,8 +465,8 @@ class HeadlessRunTest(CliTestCase):
         return result
 
     def failed_terms(self) -> list:
-        output = json.loads(self.in_run_directory("out.json").read_text())
-        return output["failed"]
+        path = str(self.in_run_directory("history.jsonl"))
+        return [t for t in RunHistory.load(path).terms.values() if t.failed]
 
     def test_run_stops_if_the_server_check_fails_too(self):
         FakeLLM.status, FakeLLM.revoke = 403, True
@@ -475,6 +474,8 @@ class HeadlessRunTest(CliTestCase):
         self.assertIn("Run aborted: 5 terms in a row", result.stderr)
         self.assertIn("(4 terms were not processed)", result.stderr)
         self.assertEqual(len(self.failed_terms()), 5)
+        # With predicates pending, there is no output file
+        self.assertEqual(list(self.directory.glob("*/out.json")), [])
 
     def test_run_goes_on_while_the_server_check_passes(self):
         FakeLLM.status = 403
@@ -575,12 +576,10 @@ class HeadlessRunTest(CliTestCase):
 
                 # What can be exported is what the run wrote
                 events = read_lines(str(history))
-                exported = asyncio.run(
-                    export(
-                        RunHistory.load(str(history)),
-                        format_,
-                        OutputParameters(**PARAMS_WRITE),
-                    )
+                exported = export(
+                    RunHistory.load(str(history)),
+                    format_,
+                    OutputParameters(**PARAMS_WRITE),
                 )
                 self.assertEqual(exported.main, written)
 
@@ -623,9 +622,7 @@ class HeadlessRunTest(CliTestCase):
         recorded = RunHistory.load(path)
         figures = statistics(recorded)
         self.assertGreater(sum(row[2] for row in figures.usage), 0)
-        exported = asyncio.run(
-            export(recorded, "JSON", OutputParameters(**PARAMS_WRITE))
-        )
+        exported = export(recorded, "JSON", OutputParameters(**PARAMS_WRITE))
         self.assertIn("Sore wing", exported.main)
 
     def test_unwritable_output_stops_the_run(self):
@@ -633,7 +630,7 @@ class HeadlessRunTest(CliTestCase):
         self.config["write"]["file"] = "x" * 300  # no file system takes it
         result = self.headless(OPENAI_API_KEY="key")
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("Run aborted: Could not write", result.stderr)
+        self.assertIn("Could not write the output file", result.stderr)
 
 
 @unittest.skipIf(QtWidgets is None, "PyQt6 is not installed")
