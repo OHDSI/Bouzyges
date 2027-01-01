@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 from collections import Counter
 from typing import Any, Literal
@@ -21,6 +22,7 @@ from bouzyges.parameters.defaults import (
     DEFAULT_S1_REQUEST_TIMEOUT,
     DEFAULT_SNOMED_URLS,
 )
+from bouzyges.parameters.endpoints import ENDPOINTS
 from bouzyges.utils import env as env_files_loader
 from bouzyges.utils import paths
 from bouzyges.utils.logger import LOGGER
@@ -96,7 +98,8 @@ release files without a server, which needs the "rf2" extra
     """\
 URL of the SNOMED server, or the RF2 Snapshot directory for "rf2". If omitted,
 the default of `api_schema` is used: "http://localhost:8080/" for
-snowstorm, "http://127.0.0.1:8090/" for hermes; rf2 has none.
+snowstorm, "http://localhost:8090/" for hermes; rf2 has none.
+`SNOWSTORM_ENDPOINT` and `HERMES_ENDPOINT` win over this
 """
     entry_domain_sctid: list[pydantic.PositiveInt] = pydantic.Field(
         default_factory=lambda: list(DEFAULT_ENTRY_DOMAINS), min_length=1
@@ -123,8 +126,23 @@ suggestions from the routes of upstream Hermes only, without
     @pydantic.model_validator(mode="after")
     def default_url_of_schema(self):
         if "url" not in self.model_fields_set:
-            self.url = DEFAULT_SNOMED_URLS[self.api_schema]
+            self.use_default_url()
         return self
+
+    def server_url(self) -> Url:
+        """Where the source is: a variable of the server wins over `url`."""
+        endpoint = ENDPOINTS.get(self.api_schema)
+        return self.url if endpoint is None else Url(endpoint.url(self.url))
+
+    def use_default_url(self) -> None:
+        """Follow the schema, as if no address had been given."""
+        self.url = DEFAULT_SNOMED_URLS[self.api_schema]
+        self.model_fields_set.discard("url")
+
+    def warn_if_overridden(self, logger: logging.Logger) -> None:
+        if endpoint := ENDPOINTS.get(self.api_schema):
+            configured = self.url if "url" in self.model_fields_set else None
+            endpoint.warn_if_overridden(configured, logger)
 
 
 class EditorialGuideParameters(ConfigModel):
@@ -258,8 +276,8 @@ Ask the System One model first. The run stops if it can not be reached
     endpoint: Url | None = None
     """\
 URL that questions are posted to, e.g.
-"https://openrouter.ai/api/v1/systemone". If unset, it is read from
-`S1_ENDPOINT`, else the TypeSafe API is used
+"https://openrouter.ai/api/v1/systemone", by default that of the TypeSafe API.
+`S1_ENDPOINT` wins over this
 """
     model: str = DEFAULT_S1_MODEL
     """Model to ask, e.g. "typesafe/jev-1.14" on OpenRouter"""
@@ -379,13 +397,13 @@ Model to ask. For Azure, the name of your deployment, not of the model
 """
     openai_endpoint: Url | None = None
     """\
-OpenAI-compatible server for the "openai" prompter. If unset, the client
-falls back to `OPENAI_BASE_URL`, then to the OpenAI API
+OpenAI-compatible server for the "openai" prompter, by default the OpenAI API.
+`OPENAI_BASE_URL` wins over this
 """
     azure_endpoint: Url | None = None
     """\
-Azure OpenAI resource for the "azure" prompter. If unset, it is read from
-`AZURE_API_ENDPOINT`
+Azure OpenAI resource for the "azure" prompter. `AZURE_OPENAI_ENDPOINT`, or
+else `AZURE_API_ENDPOINT`, wins over this
 """
     repeat_prompts: int | None = pydantic.Field(None, ge=1)
     """\
@@ -460,10 +478,13 @@ Parameters that reflect the environment variables.
 
     OPENAI_API_KEY: str | None = None
     AZURE_API_KEY: str | None = None
+    AZURE_OPENAI_ENDPOINT: str | None = None
     AZURE_API_ENDPOINT: str | None = None
     OPENAI_BASE_URL: str | None = None
     S1_API_KEY: str | None = None
     S1_ENDPOINT: str | None = None
+    SNOWSTORM_ENDPOINT: str | None = None
+    HERMES_ENDPOINT: str | None = None
 
     def fill_from_env(self) -> None:
         """\
@@ -647,7 +668,10 @@ could not be read.
 
     def save(self, file: str) -> None:
         with open(file, "w", encoding="utf-8") as f:
-            f.write(config_yaml(self.model_dump()))
+            # An address nobody gave stays out, so as not to count as one
+            unset = "url" not in self.snomed.model_fields_set
+            exclude = {"snomed": {"url"}} if unset else None
+            f.write(config_yaml(self.model_dump(exclude=exclude)))
 
 
 def config_yaml(config: dict) -> str:

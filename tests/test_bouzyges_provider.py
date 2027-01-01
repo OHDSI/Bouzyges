@@ -6,6 +6,7 @@ import unittest
 from unittest import mock
 
 import httpx2
+from env_support import isolate_environment
 
 from bouzyges.core.bouzyges import Bouzyges
 from bouzyges.parameters import PARAMS, LLMParameters
@@ -40,6 +41,7 @@ def fake_backend(name: str) -> type:
 
 class ParamsCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
+        isolate_environment(self)
         saved = (
             PARAMS.snomed.api_schema,
             PARAMS.snomed.url,

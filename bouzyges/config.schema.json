@@ -174,7 +174,7 @@
             }
           ],
           "default": null,
-          "description": "OpenAI-compatible server for the \"openai\" prompter. If unset, the client\nfalls back to `OPENAI_BASE_URL`, then to the OpenAI API",
+          "description": "OpenAI-compatible server for the \"openai\" prompter, by default the OpenAI API.\n`OPENAI_BASE_URL` wins over this",
           "title": "Openai Endpoint"
         },
         "azure_endpoint": {
@@ -187,7 +187,7 @@
             }
           ],
           "default": null,
-          "description": "Azure OpenAI resource for the \"azure\" prompter. If unset, it is read from\n`AZURE_API_ENDPOINT`",
+          "description": "Azure OpenAI resource for the \"azure\" prompter. `AZURE_OPENAI_ENDPOINT`, or\nelse `AZURE_API_ENDPOINT`, wins over this",
           "title": "Azure Endpoint"
         },
         "repeat_prompts": {
@@ -675,7 +675,7 @@
         },
         "url": {
           "default": "http://localhost:8080/",
-          "description": "URL of the SNOMED server, or the RF2 Snapshot directory for \"rf2\". If omitted,\nthe default of `api_schema` is used: \"http://localhost:8080/\" for\nsnowstorm, \"http://127.0.0.1:8090/\" for hermes; rf2 has none.",
+          "description": "URL of the SNOMED server, or the RF2 Snapshot directory for \"rf2\". If omitted,\nthe default of `api_schema` is used: \"http://localhost:8080/\" for\nsnowstorm, \"http://localhost:8090/\" for hermes; rf2 has none.\n`SNOWSTORM_ENDPOINT` and `HERMES_ENDPOINT` win over this",
           "title": "Url",
           "type": "string"
         },
@@ -795,7 +795,7 @@
             }
           ],
           "default": null,
-          "description": "URL that questions are posted to, e.g.\n\"https://openrouter.ai/api/v1/systemone\". If unset, it is read from\n`S1_ENDPOINT`, else the TypeSafe API is used",
+          "description": "URL that questions are posted to, e.g.\n\"https://openrouter.ai/api/v1/systemone\", by default that of the TypeSafe API.\n`S1_ENDPOINT` wins over this",
           "title": "Endpoint"
         },
         "model": {

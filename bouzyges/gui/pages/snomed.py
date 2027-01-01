@@ -9,6 +9,7 @@ from bouzyges.parameters.defaults import (
     DEFAULT_ENTRY_DOMAINS,
     DEFAULT_SNOMED_URLS,
 )
+from bouzyges.parameters.endpoints import ENDPOINTS
 from bouzyges.utils.constants import AVAILABLE_SNOMED_SCHEMAS
 from bouzyges.utils.types import Url
 
@@ -19,7 +20,7 @@ from ..connection import (
     snomed_timeout,
 )
 from ..entry_domains import EntryDomains
-from ..widgets import PathEdit
+from ..widgets import EndpointField, hint, url_problem
 from .base import Problem, StepPage
 
 
@@ -43,9 +44,10 @@ class SnomedPage(StepPage):
         self.schema_options.addItems(SOURCE_NAMES.values())
         self.add_field("Source", self.schema_options)
 
-        self.url_row = PathEdit(self._choose_snapshot)
-        self.url_input = self.url_row.edit
-        self.url_box = self.add_field("Endpoint URL", self.url_row)
+        self.url_field = EndpointField(choose=self._choose_snapshot)
+        self.url_row = self.url_field.row
+        self.url_input = self.url_field.edit
+        self.url_box = self.add_field("Endpoint", self.url_field)
         self.url_label = self.url_box.label
 
         self.connection = ConnectionTest(ping_snomed, snomed_timeout)
@@ -54,10 +56,11 @@ class SnomedPage(StepPage):
 
         self.entry_domains = EntryDomains(look_up_entry_domains, snomed_timeout)
         self.entry_domains_box = self.add_field(
-            "Entry domains",
-            self.entry_domains,
-            "The concepts a term can start from, by SCTID. The model picks "
-            "one for each term.",
+            "Entry domains", self.entry_domains
+        )
+        # Above the fields it is about, right under the label
+        self.entry_domains_box.layout().insertWidget(
+            1, hint("SCTID of concepts to start hierarchy exploration from.")
         )
         self.changed.connect(self.entry_domains.reset)
 
@@ -86,37 +89,43 @@ class SnomedPage(StepPage):
         )
 
     def _show_url_hints(self) -> None:
-        """Label the URL field: the "rf2" schema takes a directory."""
+        """Label the field: the "rf2" schema takes a directory."""
         schema = PARAMS.snomed.api_schema
+        self.url_field.set_endpoint(ENDPOINTS.get(schema))
         if schema == "rf2":
             label = "RF2 Snapshot directory"
-            placeholder = "/path/to/SnomedCT_..._.../Snapshot"
+            self.url_input.setPlaceholderText(
+                "/path/to/SnomedCT_..._.../Snapshot"
+            )
         else:
-            label = "Endpoint URL"
-            placeholder = DEFAULT_SNOMED_URLS[schema]
+            label = "Endpoint"
         self.url_label.setText(label)
-        self.url_input.setPlaceholderText(placeholder)
         self.url_row.button.setVisible(schema == "rf2")
 
     def url_changed(self, text: str) -> None:
-        if not text:
-            text = DEFAULT_SNOMED_URLS[PARAMS.snomed.api_schema]
-        PARAMS.snomed.url = Url(text)
-        self.logger.debug(f"SNOMED server URL changed to: {text}")
+        if text:
+            PARAMS.snomed.url = Url(text)
+        else:
+            PARAMS.snomed.use_default_url()
+        self.logger.debug(
+            f"SNOMED CT server URL changed to: {PARAMS.snomed.url}"
+        )
 
     def schema_changed(self, index: int) -> None:
         schema = list(AVAILABLE_SNOMED_SCHEMAS)[index]
         PARAMS.snomed.api_schema = schema
-        self.logger.debug(f"SNOMED schema changed to: {schema}")
+        self.logger.debug(f"SNOMED CT schema changed to: {schema}")
         # The placeholder always follows the schema. The field is filled with
         # the new default only if it is empty or still holds another schema's
         # default; a user-typed URL is never overwritten.
         self._show_url_hints()
         current = self.url_input.text()
         if not current or current in DEFAULT_SNOMED_URLS.values():
-            self.url_input.setText(DEFAULT_SNOMED_URLS[schema])
-            # setText does not fire textChanged when the text is unchanged
-            self.url_changed(self.url_input.text())
+            # Filled in here, not typed by the user
+            PARAMS.snomed.use_default_url()
+            self._loading = True
+            self.url_input.setText(PARAMS.snomed.url)
+            self._loading = False
 
     def check(self) -> list[Problem]:
         return self._check_url() + self._check_entry_domains()
@@ -137,10 +146,13 @@ class SnomedPage(StepPage):
                 return [(self.url_box, "Select the RF2 Snapshot directory.")]
             if not os.path.isdir(os.path.expanduser(url)):
                 return [(self.url_box, f"{url} is not a directory.")]
-        elif not url.startswith(("http://", "https://")):
-            message = "The endpoint URL must start with http:// or https://."
+        elif message := url_problem(url):
             return [(self.url_box, message)]
         return []
+
+    def show_problems(self, problems: list[Problem]) -> None:
+        super().show_problems(problems)
+        self.url_field.refresh()
 
     def reset(self) -> None:
         self.connection.reset()
@@ -148,7 +160,11 @@ class SnomedPage(StepPage):
 
     def summary(self) -> str:
         schema = SOURCE_NAMES[PARAMS.snomed.api_schema]
-        summary = f"{schema}: {PARAMS.snomed.url}"
+        where = PARAMS.snomed.url
+        endpoint = ENDPOINTS.get(PARAMS.snomed.api_schema)
+        if endpoint and endpoint.override():
+            where = endpoint.describe(where)
+        summary = f"{schema}: {where}"
         if sorted(PARAMS.snomed.entry_domain_sctid) != DEFAULT_ENTRY_DOMAINS:
             listed = ", ".join(map(str, PARAMS.snomed.entry_domain_sctid))
             summary += f", from {listed}"

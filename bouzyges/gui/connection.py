@@ -15,7 +15,7 @@ import qasync
 from PyQt6 import QtGui, QtWidgets
 
 from bouzyges.parameters import PARAMS, EnvironmentParameters, LLMParameters
-from bouzyges.parameters.defaults import DEFAULT_S1_ENDPOINT
+from bouzyges.parameters.endpoints import ENDPOINTS
 from bouzyges.prompt import OpenAIPromptFormat
 from bouzyges.prompter import OpenAIAzurePrompter, OpenAIPrompter
 from bouzyges.snomed import AVAILABLE_SCHEMAS
@@ -44,7 +44,9 @@ def snomed_timeout() -> float:
 async def ping_snomed() -> str:
     schema = PARAMS.snomed.api_schema
     async with httpx2.AsyncClient(timeout=httpx2.Timeout(60.0)) as client:
-        await AVAILABLE_SCHEMAS[schema](PARAMS.snomed.url, client).ping()
+        await AVAILABLE_SCHEMAS[schema](
+            PARAMS.snomed.server_url(), client
+        ).ping()
     if schema == "rf2":
         return "The release was loaded."
     return f"{AVAILABLE_SNOMED_SCHEMAS[schema]} answered."
@@ -54,7 +56,8 @@ async def look_up_entry_domains(sctids: list[int]):
     """What the configured SNOMED source says about these SCTIDs."""
     schema = PARAMS.snomed.api_schema
     async with httpx2.AsyncClient(timeout=httpx2.Timeout(60.0)) as client:
-        api = AVAILABLE_SCHEMAS[schema](PARAMS.snomed.url, client)
+        url = PARAMS.snomed.server_url()
+        api = AVAILABLE_SCHEMAS[schema](url, client)
         await api.ping()
         found, problems = await api.find_entry_domains(sctids)
         warnings = await api.entry_domain_warnings(found.values())
@@ -99,7 +102,9 @@ def _create_prompter(
         case "azure":
             return OpenAIAzurePrompter(
                 api_key=env.AZURE_API_KEY,
-                azure_endpoint=params.azure_endpoint or env.AZURE_API_ENDPOINT,
+                azure_endpoint=ENDPOINTS["azure"].client_argument(
+                    params.azure_endpoint
+                ),
                 **common,
             )
         case _:
@@ -134,9 +139,7 @@ async def ping_systemone() -> str:
         timeout=httpx2.Timeout(60.0),
     ) as client:
         unchecked = await SystemOneClient(
-            PARAMS.s1.endpoint
-            or os.getenv("S1_ENDPOINT")
-            or DEFAULT_S1_ENDPOINT,
+            ENDPOINTS["systemone"].url(PARAMS.s1.endpoint),
             PARAMS.s1.model,
             api_key,
             client,

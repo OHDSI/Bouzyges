@@ -61,7 +61,7 @@ class TestSnomedOptions(WindowTest):
         self.assertEqual(self.url.text(), "")
         self.assertEqual(PARAMS.snomed.url, "")
         self.choose("hermes")
-        self.assertEqual(self.window.snomed.url_label.text(), "Endpoint URL")
+        self.assertEqual(self.window.snomed.url_label.text(), "Endpoint")
         self.assertEqual(self.url.text(), DEFAULT_SNOMED_URLS["hermes"])
 
     def test_typing_updates_params(self):
@@ -92,6 +92,15 @@ class TestSnomedOptions(WindowTest):
         )
         self.assertEqual(PARAMS.snomed.api_schema, "hermes")
         self.assertEqual(PARAMS.snomed.url, "http://kept.host:9/")
+
+    def test_only_a_typed_address_is_configured(self):
+        given = PARAMS.snomed.model_fields_set
+        self.window.snomed.schema_options.setCurrentIndex(1)
+        self.assertNotIn("url", given)
+        self.url.setText("http://my.host/")
+        self.assertIn("url", given)
+        self.url.setText("")
+        self.assertNotIn("url", given)
 
 
 if __name__ == "__main__":

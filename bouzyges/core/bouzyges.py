@@ -50,9 +50,9 @@ from bouzyges.prompt.validation import run_prompt_problems
 from bouzyges.parameters.defaults import (
     DEFAULT_GUIDE_CACHE_DIR,
     DEFAULT_REPEAT_PROMPTS,
-    DEFAULT_S1_ENDPOINT,
 )
 
+from bouzyges.parameters.endpoints import ENDPOINTS
 from bouzyges.prompter import (
     Prompter,
     OpenAIAzurePrompter,
@@ -199,10 +199,11 @@ Read the input file and parse it into a list of SemanticPortrait objects.
         """\
 Initialize the SnomedAPI object for the configured schema.
 """
-        logger.info("Initializing SNOMED server connection...")
+        logger.info("Initializing SNOMED CT server connection...")
+        PARAMS.snomed.warn_if_overridden(logger)
         try:
             snomed = await AVAILABLE_SCHEMAS[PARAMS.snomed.api_schema].init(
-                PARAMS.snomed.url, http_client
+                PARAMS.snomed.server_url(), http_client
             )
         except Exception as e:
             logger.error("Could not connect to SNOMED server", exc_info=e)
@@ -257,6 +258,12 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
             else PARAMS.llm.repeat_prompts
         )
         prompter: Prompter
+        configured = {
+            "openai": PARAMS.llm.openai_endpoint,
+            "azure": PARAMS.llm.azure_endpoint,
+        }.get(PARAMS.llm.prompter)
+        if endpoint := ENDPOINTS.get(PARAMS.llm.prompter):
+            endpoint.warn_if_overridden(configured, logger)
         match PARAMS.llm.prompter:
             case "openai":
                 prompter = OpenAIPrompter(
@@ -276,8 +283,9 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
                     http_client=http_client,
                     repeat_prompts=repeat_prompts,
                     api_key=PARAMS.env.AZURE_API_KEY,
-                    azure_endpoint=PARAMS.llm.azure_endpoint
-                    or PARAMS.env.AZURE_API_ENDPOINT,
+                    azure_endpoint=ENDPOINTS["azure"].client_argument(
+                        PARAMS.llm.azure_endpoint
+                    ),
                     model=PARAMS.llm.model_id,
                 )
 
@@ -301,10 +309,10 @@ Load the Editorial Guide for the release of the SNOMED server, if enabled.
         cache = None
         if PARAMS.run.cache_db is not None:
             cache = AnswerCache(PARAMS.run.cache_db)
+        endpoint = ENDPOINTS["systemone"]
+        endpoint.warn_if_overridden(PARAMS.s1.endpoint, LOGGER)
         client = SystemOneClient(
-            PARAMS.s1.endpoint
-            or os.getenv("S1_ENDPOINT")
-            or DEFAULT_S1_ENDPOINT,
+            endpoint.url(PARAMS.s1.endpoint),
             PARAMS.s1.model,
             api_key,
             http_client,

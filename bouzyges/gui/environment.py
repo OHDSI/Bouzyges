@@ -15,8 +15,8 @@ from .settings import remember_env_files
 from .widgets import hint
 
 VARIABLES = tuple(EnvironmentParameters.model_fields)
-# Read by the Azure client if ours are not set, shown when they are
-FALLBACKS = ("AZURE_OPENAI_API_KEY", "AZURE_OPENAI_ENDPOINT")
+# Read by the Azure client if ours is not set, shown when it is
+FALLBACKS = ("AZURE_OPENAI_API_KEY",)
 
 
 def _fields(form: QtWidgets.QFormLayout) -> dict[str, QtWidgets.QLineEdit]:

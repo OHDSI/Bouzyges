@@ -1,13 +1,21 @@
 """Widgets shared by the steps."""
 
 import csv
+import os
 from collections.abc import Callable
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges.parameters import IOParameters
+from bouzyges.parameters.endpoints import Endpoint
 from bouzyges.utils.constants import CSV_SEPARATORS, QUOTING_POLICY
 from bouzyges.utils.logger import LOGGER
+
+
+WARNING_STYLE = (
+    "background: #fdf0d5; color: #7a4b00; border: 1px solid #d99a1b;"
+    "border-radius: 4px; padding: 6px; font-weight: bold;"
+)
 
 
 def hint(text: str = "") -> QtWidgets.QLabel:
@@ -56,6 +64,88 @@ class PathEdit(QtWidgets.QWidget):
     def select(self) -> None:
         if path := self.choose():  # empty if the dialog was cancelled
             self.edit.setText(path)
+
+
+class EndpointField(QtWidgets.QWidget):
+    """\
+The address of a server: the field for the config file, the variables that win
+over it, and a warning when one of them does.
+"""
+
+    def __init__(
+        self,
+        endpoint: Endpoint | None = None,
+        choose: Callable[[], str] = lambda: "",
+    ) -> None:
+        super().__init__()
+        # The "Browse" button is for a source that reads files instead
+        self.row = PathEdit(choose)
+        self.edit = self.row.edit
+        self.row.button.hide()
+        self.warning = QtWidgets.QLabel()
+        self.warning.setWordWrap(True)
+        self.warning.setStyleSheet(WARNING_STYLE)
+        self.note = hint()
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        layout.addWidget(self.row)
+        layout.addWidget(self.warning)
+        layout.addWidget(self.note)
+        self.set_endpoint(endpoint)
+
+    def set_endpoint(self, endpoint: Endpoint | None) -> None:
+        self.endpoint = endpoint
+        if endpoint is not None:
+            self.edit.setPlaceholderText(endpoint.default or "Required")
+            names = ", then ".join(endpoint.variables)
+            self.note.setText(f"Overridable by {names}.")
+        self.refresh()
+
+    def refresh(self) -> None:
+        """The environment may have changed."""
+        variable = self.endpoint and self.endpoint.override()
+        # Names the variable, never its value
+        self.warning.setText(f"\u26a0 Overridden by {variable}")
+        self.warning.setVisible(bool(variable))
+        # The warning names the variable already
+        self.note.setVisible(self.endpoint is not None and not variable)
+
+
+class CredentialsField(QtWidgets.QWidget):
+    """\
+Where the keys of an API come from: the button for the variables, and which of
+the keys and endpoint variables are set. Never shows a value.
+"""
+
+    NOTE = "Keys are never saved to the configuration."
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.button = QtWidgets.QPushButton("Edit environment variables")
+        set_icon(self.button, QtGui.QIcon.ThemeIcon.DocumentProperties)
+        self.status = hint()
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.button, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.status)
+
+    def show_status(self, keys: dict[str, bool], endpoint: Endpoint) -> None:
+        """`keys` tells whether each key that may be used is set."""
+        variables = {v: bool(os.environ.get(v)) for v in endpoint.variables}
+        self.status.setText(
+            "\n".join(
+                f"{name}: {'set' if is_set else 'not set'}"
+                for name, is_set in (keys | variables).items()
+            )
+        )
+
+
+def url_problem(url: str) -> str | None:
+    """What is wrong with an address that was typed for a server."""
+    if url.startswith(("http://", "https://")):
+        return None
+    return "The endpoint URL must start with http:// or https://."
 
 
 class CsvOptionsWidget(QtWidgets.QWidget):

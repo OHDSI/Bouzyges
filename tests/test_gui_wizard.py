@@ -139,7 +139,8 @@ class ValidationTest(WindowTest):
         model = self.window.model
         self.assert_invalid(model)
         self.assertEqual(
-            model.credential_status.text(), "OPENAI_API_KEY: not set"
+            model.credential_status.text().splitlines(),
+            ["OPENAI_API_KEY: not set", "OPENAI_BASE_URL: not set"],
         )
 
     def test_azure_needs_key_and_endpoint(self):
@@ -147,7 +148,7 @@ class ValidationTest(WindowTest):
         model.prompter_options.setCurrentIndex(1)
         self.assertEqual(len(model.problems()), 2)
         PARAMS.env.AZURE_API_KEY = "key"
-        PARAMS.env.AZURE_API_ENDPOINT = "https://a.example/"
+        os.environ["AZURE_API_ENDPOINT"] = "https://a.example/"
         self.window.environment_changed()
         self.assertEqual(model.problems(), [])
 

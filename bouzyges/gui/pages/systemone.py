@@ -6,13 +6,13 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges.parameters import PARAMS
 from bouzyges.parameters.defaults import (
-    DEFAULT_S1_ENDPOINT,
     DEFAULT_S1_MODEL,
 )
+from bouzyges.parameters.endpoints import ENDPOINTS
 
 from ..connection import LLM_TIMEOUT, ConnectionTest, ping_systemone
 from .base import Problem, StepPage
-from ..widgets import hint, set_icon
+from ..widgets import CredentialsField, EndpointField, hint, url_problem
 
 # Setting and label of the thresholds of each kind of question
 NOUL_THRESHOLDS = (
@@ -93,27 +93,21 @@ the latter.
         self.body.addWidget(self.settings)
         outer, self.body = self.body, column
 
-        self.endpoint = QtWidgets.QLineEdit()
-        self.endpoint.setPlaceholderText(
-            f"S1_ENDPOINT, else {DEFAULT_S1_ENDPOINT}"
-        )
-        self.endpoint_box = self.add_field("Endpoint", self.endpoint)
+        self.endpoint_field = EndpointField(ENDPOINTS["systemone"])
+        self.endpoint = self.endpoint_field.edit
+        self.endpoint_box = self.add_field("Endpoint", self.endpoint_field)
         self.model_input = QtWidgets.QLineEdit()
         self.model_input.setPlaceholderText(DEFAULT_S1_MODEL)
         self.add_field("Model ID", self.model_input)
 
-        self.environment_button = QtWidgets.QPushButton("Environment variables")
-        set_icon(
-            self.environment_button, QtGui.QIcon.ThemeIcon.DocumentProperties
-        )
+        credentials = CredentialsField()
+        self.environment_button = credentials.button
         self.environment_button.clicked.connect(self.environment_requested)
-        self.credential_status = QtWidgets.QLabel()
-        credentials = QtWidgets.QWidget()
-        row = QtWidgets.QHBoxLayout(credentials)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.addWidget(self.environment_button)
-        row.addWidget(self.credential_status, 1)
-        self.credential_box = self.add_field("Credentials", credentials)
+        self.credentials = credentials
+        self.credential_status = credentials.status
+        self.credential_box = self.add_field(
+            "Credentials", credentials, CredentialsField.NOTE
+        )
 
         self.thresholds: dict[str, QtWidgets.QDoubleSpinBox] = {}
         self.threshold_boxes: dict[str, QtWidgets.QWidget] = {}
@@ -206,9 +200,9 @@ the latter.
 
     def show_problems(self, problems: list[Problem]) -> None:
         super().show_problems(problems)
-        # Whether it is set, never what it is
-        state = "set" if os.getenv("S1_API_KEY") else "not set"
-        self.credential_status.setText(f"S1_API_KEY: {state}")
+        self.endpoint_field.refresh()
+        keys = {"S1_API_KEY": bool(os.getenv("S1_API_KEY"))}
+        self.credentials.show_status(keys, ENDPOINTS["systemone"])
 
     def check(self) -> list[Problem]:
         if not PARAMS.s1.enabled:
@@ -220,6 +214,9 @@ the latter.
             box = self.threshold_boxes["noul_accept"]
             message = 'The "yes" threshold is below the "no" threshold.'
             problems.append((box, message))
+        url = PARAMS.s1.endpoint
+        if url and (message := url_problem(url)):
+            problems.append((self.endpoint_box, message))
         return problems
 
     def reset(self) -> None:
@@ -228,12 +225,5 @@ the latter.
     def summary(self) -> str:
         if not PARAMS.s1.enabled:
             return "Not used: the language model answers all questions"
-        endpoint = (
-            PARAMS.s1.endpoint or os.getenv("S1_ENDPOINT") or "default endpoint"
-        )
-        return (
-            f"Model {PARAMS.s1.model}, {endpoint}, yes-or-no band "
-            f"{PARAMS.s1.noul_reject:g}-{PARAMS.s1.noul_accept:g}, choice "
-            f"band {PARAMS.s1.choice_band:g}, least probability "
-            f"{PARAMS.s1.choice_min_probability:g}"
-        )
+        endpoint = ENDPOINTS["systemone"].describe(PARAMS.s1.endpoint)
+        return f"Model {PARAMS.s1.model}, {endpoint}"

@@ -13,7 +13,7 @@ from bouzyges.parameters import PARAMS
 from bouzyges.utils import paths
 from bouzyges.utils.constants import CSV_SEPARATORS
 
-from ..widgets import CsvOptionsWidget, PathEdit, hint
+from ..widgets import WARNING_STYLE, CsvOptionsWidget, PathEdit, hint
 from .base import Problem, StepPage
 
 REQUIRED_COLUMNS = ("vocab", "code", "term")
@@ -22,10 +22,6 @@ PREVIEW_ROWS = 50
 PREVIEW_BYTES = 64 * 1024
 # Wider columns are cut short, so that the others stay in sight
 COLUMN_WIDTH = 320
-WARNING_STYLE = (
-    "background: #fdf0d5; color: #7a4b00; border: 1px solid #d99a1b;"
-    "border-radius: 4px; padding: 6px; font-weight: bold;"
-)
 # pandas unpacks these by the file name
 COMPRESSED = (".gz", ".bz2", ".zip", ".xz", ".zst")
 

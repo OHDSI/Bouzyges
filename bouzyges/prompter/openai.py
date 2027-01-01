@@ -4,6 +4,7 @@ import itertools
 import json
 
 import httpx2
+from bouzyges.parameters.endpoints import ENDPOINTS
 from bouzyges.history import record_usage
 from bouzyges.parameters import LLMParameters
 from bouzyges.prompt import OpenAIPromptFormat, Prompt
@@ -90,7 +91,9 @@ A prompter that interfaces with the OpenAI API using.
 
         self._model_id = model
         self._request_timeout = llm_parameters.request_timeout
-        self._endpoint = llm_parameters.openai_endpoint
+        self._endpoint = ENDPOINTS["openai"].client_argument(
+            llm_parameters.openai_endpoint
+        )
         self._init_client(*args, http_client=http_client, **kwargs)
 
         if repeat_prompts is not None:
@@ -391,7 +394,7 @@ A prompter that interfaces with the OpenAI API using Azure.
         self,
         http_client: httpx2.AsyncClient,
         api_key: str,
-        azure_endpoint: str,
+        azure_endpoint: str | None,
         **kwargs,
     ):
         _ = kwargs  # Settings of the base classes, passed along
@@ -405,9 +408,9 @@ A prompter that interfaces with the OpenAI API using Azure.
         )
         self._ping_headers = {"api-key": self._client.api_key}
         self._http_client = http_client
-        self._deployments_url = (
-            f"{azure_endpoint.rstrip('/')}/openai/deployments"
-        )
+        # The client knows the address even if it read it from the environment
+        base_url = str(self._client.base_url).rstrip("/")
+        self._deployments_url = f"{base_url}/deployments"
 
     # Azure lists base models, while completions name a deployment
     def _check_model(self, models) -> str:

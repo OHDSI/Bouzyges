@@ -2,9 +2,10 @@
 
 import os
 
-from PyQt6 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtWidgets
 
 from bouzyges.parameters import PARAMS
+from bouzyges.parameters.endpoints import ENDPOINTS
 from bouzyges.parameters.defaults import (
     DEFAULT_MODEL,
     DEFAULT_REPEAT_PROMPTS,
@@ -12,20 +13,16 @@ from bouzyges.parameters.defaults import (
 from bouzyges.utils.constants import AVAILABLE_PROMPTERS
 
 from ..connection import LLM_TIMEOUT, ConnectionTest, ping_model
-from ..widgets import hint, set_icon
+from ..widgets import CredentialsField, EndpointField, hint, url_problem
 from .base import Problem, StepPage
 
 # The secret each prompter needs
 CREDENTIALS = {"openai": "OPENAI_API_KEY", "azure": "AZURE_API_KEY"}
-# The setting that holds the endpoint of each, and the variable it defaults to
-ENDPOINTS = {
-    "openai": ("openai_endpoint", "OPENAI_BASE_URL"),
-    "azure": ("azure_endpoint", "AZURE_API_ENDPOINT"),
-}
+# The setting that holds the endpoint of each
+SETTINGS = {"openai": "openai_endpoint", "azure": "azure_endpoint"}
 # Also read by the Azure client, if ours is not set
 AZURE_FALLBACKS = {
     "AZURE_API_KEY": "AZURE_OPENAI_API_KEY",
-    "AZURE_API_ENDPOINT": "AZURE_OPENAI_ENDPOINT",
 }
 
 
@@ -51,36 +48,22 @@ class ModelPage(StepPage):
         self.model_box.layout().addWidget(self.model_note)
 
         # One field for each prompter, all built alike
+        self.endpoint_fields: dict[str, EndpointField] = {}
         self.endpoints: dict[str, QtWidgets.QLineEdit] = {}
         self.endpoint_boxes: dict[str, QtWidgets.QWidget] = {}
-        for prompter, (_, variable) in ENDPOINTS.items():
-            edit = QtWidgets.QLineEdit()
-            edit.setPlaceholderText(f"From {variable}")
-            fallback = ", else the OpenAI API" if prompter == "openai" else ""
-            self.endpoints[prompter] = edit
-            self.endpoint_boxes[prompter] = self.add_field(
-                f"{AVAILABLE_PROMPTERS[prompter]} endpoint",
-                edit,
-                f"Overrides {variable}. Leave empty to read it from the "
-                f"environment or a .env file{fallback}.",
-            )
+        for prompter in SETTINGS:
+            field = EndpointField(ENDPOINTS[prompter])
+            self.endpoint_fields[prompter] = field
+            self.endpoints[prompter] = field.edit
+            self.endpoint_boxes[prompter] = self.add_field("Endpoint", field)
 
-        self.environment_button = QtWidgets.QPushButton("Environment variables")
-        set_icon(
-            self.environment_button, QtGui.QIcon.ThemeIcon.DocumentProperties
-        )
+        credentials = CredentialsField()
+        self.environment_button = credentials.button
         self.environment_button.clicked.connect(self.environment_requested)
-        self.credential_status = QtWidgets.QLabel()
-        credentials = QtWidgets.QWidget()
-        row = QtWidgets.QHBoxLayout(credentials)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.addWidget(self.environment_button)
-        row.addWidget(self.credential_status, 1)
+        self.credentials = credentials
+        self.credential_status = credentials.status
         self.credential_box = self.add_field(
-            "Credentials",
-            credentials,
-            "Keys come from environment variables or a .env file, never from "
-            "the configuration file.",
+            "Credentials", credentials, CredentialsField.NOTE
         )
 
         self.structured = QtWidgets.QCheckBox("Structured output")
@@ -117,7 +100,7 @@ class ModelPage(StepPage):
         self.model_input.setText(PARAMS.llm.model_id)
         self.structured.setChecked(PARAMS.llm.structured_output)
         for prompter, edit in self.endpoints.items():
-            setting, _ = ENDPOINTS[prompter]
+            setting = SETTINGS[prompter]
             edit.setText(getattr(PARAMS.llm, setting) or "")
         self._show_relevant()
 
@@ -140,10 +123,17 @@ class ModelPage(StepPage):
 
     def show_problems(self, problems: list[Problem]) -> None:
         super().show_problems(problems)
-        # Whether it is set, never what it is
-        if name := CREDENTIALS.get(PARAMS.llm.prompter):
-            state = "set" if self._variable(name) else "not set"
-            self.credential_status.setText(f"{name}: {state}")
+        for field in self.endpoint_fields.values():
+            field.refresh()
+        prompter = PARAMS.llm.prompter
+        name = CREDENTIALS[prompter]
+        keys = {name: bool(self._variable(name))}
+        if fallback := AZURE_FALLBACKS.get(name):
+            keys = {
+                name: bool(PARAMS.env.AZURE_API_KEY),
+                fallback: bool(os.getenv(fallback)),
+            }
+        self.credentials.show_status(keys, ENDPOINTS[prompter])
 
     def prompter_changed(self, index: int) -> None:
         PARAMS.llm.prompter = list(AVAILABLE_PROMPTERS)[index]
@@ -159,22 +149,22 @@ class ModelPage(StepPage):
         self.logger.debug(f"Structured output changed to: {checked}")
 
     def endpoint_changed(self, prompter: str, text: str) -> None:
-        setting, _ = ENDPOINTS[prompter]
+        setting = SETTINGS[prompter]
         setattr(PARAMS.llm, setting, text.strip() or None)
         self.logger.debug(f"{setting} set to: {text}")
 
     def check(self) -> list[Problem]:
         prompter = PARAMS.llm.prompter
         problems: list[Problem] = []
-        setting, variable = ENDPOINTS[prompter]
+        endpoint = ENDPOINTS[prompter]
+        configured = getattr(PARAMS.llm, SETTINGS[prompter])
+        box = self.endpoint_boxes[prompter]
         # The OpenAI API has an address of its own, Azure resources do not
-        if (
-            prompter == "azure"
-            and not getattr(PARAMS.llm, setting)
-            and not self._variable(variable)
-        ):
-            message = f"Set the endpoint here or in {variable}."
-            problems.append((self.endpoint_boxes[prompter], message))
+        if not endpoint.url(configured):
+            names = " or ".join(endpoint.variables)
+            problems.append((box, f"Set the endpoint here or in {names}."))
+        elif configured and (message := url_problem(configured)):
+            problems.append((box, message))
         name = CREDENTIALS[prompter]
         if not self._variable(name):
             message = f"{name} is not set."
@@ -196,14 +186,9 @@ class ModelPage(StepPage):
             f"{AVAILABLE_PROMPTERS[PARAMS.llm.prompter]}: {kind} "
             f"{PARAMS.llm.model_id}"
         ]
-        if PARAMS.llm.prompter in ENDPOINTS:
-            setting, variable = ENDPOINTS[PARAMS.llm.prompter]
-            if endpoint := getattr(PARAMS.llm, setting):
-                parts.append(endpoint)
-            elif self._variable(variable):
-                parts.append(f"endpoint from {variable}")
-            else:
-                parts.append("default endpoint")
+        prompter = PARAMS.llm.prompter
+        configured = getattr(PARAMS.llm, SETTINGS[prompter])
+        parts.append(ENDPOINTS[prompter].describe(configured))
         parts.append(f"each prompt asked up to {repeats} times")
         if PARAMS.llm.structured_output:
             parts.append("structured output")
