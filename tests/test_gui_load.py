@@ -23,7 +23,7 @@ class LoadConfigTest(WindowTest):
                 "run": {"max_concurrent_workers": 3, "cache_db": "loaded.db"},
                 "log": {"log_to_file": False, "logging_level": 30},
                 "read": {"file": "loaded.tsv", "sep": ","},
-                "write": {"file": "loaded.json", "quoting": 1},
+                "write": {"quoting": 1},
                 "format": "SCG",
                 "out_dir": "loaded-dir",
             }
@@ -62,7 +62,6 @@ class LoadConfigTest(WindowTest):
             "loaded.db",
             "WARNING",
             "loaded.tsv",
-            "loaded.json",
             "SNOMED CT Compositional Grammar (SCG)",
             "loaded-dir",
         ):

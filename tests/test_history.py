@@ -15,7 +15,7 @@ from bouzyges.core.bouzyges import Bouzyges
 from bouzyges.core.worker import BouzygesWorker
 from bouzyges.history import HISTORY_FILE, SCHEMA_VERSION, History
 from bouzyges.models import SemanticPortrait, WrappedResult
-from bouzyges.parameters import PARAMS, LLMParameters, OutputParameters
+from bouzyges.parameters import PARAMS, LLMParameters
 from bouzyges.prompt import OpenAIPromptFormat
 from bouzyges.prompter import OpenAIPrompter
 from bouzyges.utils.exceptions import OutputError
@@ -59,10 +59,6 @@ class TestHistory(HistoryCase):
     def test_unwritable_history_is_an_output_error(self):
         with self.assertRaises(OutputError):
             History(str(self.directory / "absent" / "h")).stopped(True)
-
-    def test_output_can_not_take_the_name_of_the_history(self):
-        with self.assertRaises(ValueError):
-            OutputParameters(file=HISTORY_FILE)
 
 
 class TestDecisions(HistoryCase):

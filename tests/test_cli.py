@@ -45,7 +45,7 @@ from bouzyges.cli import main
 main(sys.argv[1:])
 """
 ROOT_DIR = Path(__file__).resolve().parent.parent
-PARAMS_WRITE = {"file": "out.json"}
+PARAMS_WRITE: dict = {}
 
 
 class FakeLLM(BaseHTTPRequestHandler):
@@ -275,7 +275,6 @@ class HeadlessRunTest(CliTestCase):
             # To see the progress, which is below the default level
             "log": {"logging_level": 20},
             "read": {"file": "terms.tsv"},
-            "write": {"file": "out.json"},
         }
 
     def headless(self, *args: str, **env: str) -> subprocess.CompletedProcess:
@@ -300,12 +299,14 @@ class HeadlessRunTest(CliTestCase):
         self.assertIn("QT: []", result.stderr)
         self.assertIn("Run: 1/1", result.stderr)
         self.assertIn(
-            "Sore bellows", self.in_run_directory("out.json").read_text()
+            "Sore bellows", self.in_run_directory("output.json").read_text()
         )
         self.assertEqual(set(FakeLLM.keys), {"Bearer from-listed-file"})
         [log] = self.logs()
         self.assertIn("Run: 1/1", log.read_text())
-        self.assertEqual(log.parent, self.in_run_directory("out.json").parent)
+        self.assertEqual(
+            log.parent, self.in_run_directory("output.json").parent
+        )
 
         lines = self.in_run_directory("history.jsonl").read_text().splitlines()
         events = [json.loads(line) for line in lines]
@@ -419,7 +420,7 @@ class HeadlessRunTest(CliTestCase):
         result = self.headless(OPENAI_API_KEY="key")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("The run failed", result.stderr)
-        output = json.loads(self.in_run_directory("out.json").read_text())
+        output = json.loads(self.in_run_directory("output.json").read_text())
         self.assertEqual(output["items"], [])
         [failed] = output["failed"]
         self.assertEqual(failed["term"], "Sore bellows")
@@ -436,12 +437,15 @@ class HeadlessRunTest(CliTestCase):
         for format_ in ("JSON", "SCG", "CRS"):
             with self.subTest(format=format_):
                 self.config["format"] = format_
-                self.config["write"]["file"] = f"{format_}.out"
                 result = self.headless(OPENAI_API_KEY="key")
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("1 of 3 terms failed", result.stderr)
                 self.assertIn("Run: 3/3", result.stderr)
-                output = self.in_run_directory(f"{format_}.out").read_text()
+                name = "output.json" if format_ == "JSON" else "output.csv"
+                # The two table formats share a name: take the newest run
+                paths = self.directory.glob(f"*/{name}")
+                newest = max(paths, key=lambda path: path.stat().st_mtime_ns)
+                output = newest.read_text()
                 if format_ == "JSON":
                     data = json.loads(output)
                     self.assertEqual(
@@ -452,11 +456,8 @@ class HeadlessRunTest(CliTestCase):
                     self.assertEqual(failed["term"], "Broken wing")
                 else:
                     self.assertNotIn("Broken", output)
-                    header, failed = (
-                        self.in_run_directory(f"{format_}.failed.out")
-                        .read_text()
-                        .splitlines()
-                    )
+                    table = newest.with_name("output.failed.csv")
+                    header, failed = table.read_text().splitlines()
                     self.assertEqual(header, "vocab\tcode\tterm\terror")
                     self.assertTrue(failed.startswith("x\t0\tBroken wing\t"))
 
@@ -477,7 +478,7 @@ class HeadlessRunTest(CliTestCase):
         self.assertIn("(4 terms were not processed)", result.stderr)
         self.assertEqual(len(self.failed_terms()), 5)
         # With predicates pending, there is no output file
-        self.assertEqual(list(self.directory.glob("*/out.json")), [])
+        self.assertEqual(list(self.directory.glob("*/output.json")), [])
 
     def test_run_goes_on_while_the_server_check_passes(self):
         FakeLLM.status = 403
@@ -538,7 +539,7 @@ class HeadlessRunTest(CliTestCase):
         self.assertIn("Run: 2/2", result.stderr)
         self.assertEqual(set(FakeLLM.keys), {"Bearer other"})
         # Still the only run directory, with each term listed once
-        output = json.loads(self.in_run_directory("out.json").read_text())
+        output = json.loads(self.in_run_directory("output.json").read_text())
         self.assertEqual([i["term"] for i in output["items"]], ["Sore bellows"])
         self.assertEqual([f["term"] for f in output["failed"]], ["Broken wing"])
 
@@ -568,10 +569,11 @@ class HeadlessRunTest(CliTestCase):
         for format_ in ("JSON", "SCG", "CRS"):
             with self.subTest(format=format_):
                 self.config["format"] = format_
-                self.config["write"]["file"] = f"{format_}.out"
                 result = self.headless(OPENAI_API_KEY="key")
                 self.assertEqual(result.returncode, 0, result.stderr)
-                output = self.in_run_directory(f"{format_}.out")
+                name = "output.json" if format_ == "JSON" else "output.csv"
+                paths = self.directory.glob(f"*/{name}")
+                output = max(paths, key=lambda path: path.stat().st_mtime_ns)
                 run_dir = output.parent
                 history = run_dir / "history.jsonl"
                 written = output.read_text()
@@ -629,14 +631,14 @@ class HeadlessRunTest(CliTestCase):
         self.assertIn(
             "Can not use System One without S1_API_KEY", result.stderr
         )
-        self.assertEqual(list(self.directory.glob("*/out.json")), [])
+        self.assertEqual(list(self.directory.glob("*/output.json")), [])
 
     def test_history_only_writes_no_output(self):
         self.write_terms("Sore wing")
         self.config["format"] = "history_only"
         result = self.headless(OPENAI_API_KEY="key")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(list(self.directory.glob("*/out.json")), [])
+        self.assertEqual(list(self.directory.glob("*/output.json")), [])
         path = str(self.in_run_directory("history.jsonl"))
         self.assertIn("usage", {e["event"] for e in read_lines(path)})
         recorded = RunHistory.load(path)
@@ -647,7 +649,12 @@ class HeadlessRunTest(CliTestCase):
 
     def test_unwritable_output_stops_the_run(self):
         self.write_terms("Sore bellows", "Sore wing")
-        self.config["write"]["file"] = "x" * 300  # no file system takes it
+        # A CSV table that is not quoted can not hold its separator
+        self.write(
+            "terms.tsv", '"code"\t"term"\t"vocab"\n1\t"Sore wing"\ta,b\n'
+        )
+        self.config["format"] = "CRS"
+        self.config["write"] = {"sep": ",", "quoting": 3}
         result = self.headless(OPENAI_API_KEY="key")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Could not write the output file", result.stderr)

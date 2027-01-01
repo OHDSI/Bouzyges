@@ -60,7 +60,7 @@ class ConfigFileTest(unittest.TestCase):
         params = RunParameters.from_file(
             self.write("b.yaml", "write:\n  sep: ','\n")
         )
-        self.assertEqual(params.write.file, "bouzyges_output.json")
+        self.assertEqual(params.output_file, "output.json")
         self.assertEqual(params.write.sep, ",")
 
     def test_omitted_url_follows_the_schema(self):

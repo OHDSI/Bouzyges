@@ -7,7 +7,6 @@ import pydantic
 import yaml
 from pydantic.json_schema import SkipJsonSchema
 
-from bouzyges.history import HISTORY_FILE
 from bouzyges.parameters.defaults import (
     DEFAULT_API_OPTIONS,
     DEFAULT_ENTRY_DOMAINS,
@@ -478,11 +477,9 @@ value, so nothing entered by the user is lost.
 
 class IOParameters(ConfigModel):
     """\
-Parameters for reading and writing CSV file data.
+The CSV dialect of the input and of the output.
 """
 
-    file: str
-    """Path of the file"""
     sep: Literal[",", ";", "Tab"] = "Tab"
     """CSV separator"""
     quotechar: str = '"'
@@ -503,31 +500,10 @@ Parameters for reading the input terms.
     """CSV file with the terms to process, has to be set"""
 
 
-def file_name_problem(name: str) -> str | None:
-    """Why `name` can not name the output file of a run, if it can not."""
-    if not name.strip():
-        return "Name the output file."
-    if "/" in name or "\\" in name or name in (".", ".."):
-        return "The output file is named without a directory."
-    if name == HISTORY_FILE:
-        return f"{HISTORY_FILE} is the history of the run."
-    return None
-
-
 class OutputParameters(IOParameters):
     """\
 Parameters for writing the results. The CSV options have no effect on JSON.
 """
-
-    file: str = "bouzyges_output.json"
-    """Name of the output file in the directory of the run, not a path"""
-
-    @pydantic.field_validator("file")
-    @classmethod
-    def bare_name(cls, name: str) -> str:
-        if problem := file_name_problem(name):
-            raise ValueError(problem)
-        return name
 
 
 def read_config(file: str) -> dict:
@@ -607,6 +583,11 @@ export the results later
 Where each run makes a directory of its own for what it writes, by default
 "Bouzyges" in the documents of the user. It is created if needed
 """
+
+    @property
+    def output_file(self) -> str:
+        """The name of the output file in the directory of a run."""
+        return "output.json" if self.format == "JSON" else "output.csv"
 
     @pydantic.model_validator(mode="before")
     @classmethod

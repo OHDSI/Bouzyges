@@ -442,7 +442,7 @@ or None if there was nothing to write yet, or ever.
                 return None
             write_output(
                 history,
-                os.path.join(self.run_dir, PARAMS.write.file),
+                os.path.join(self.run_dir, PARAMS.output_file),
                 PARAMS.format,
                 PARAMS.write,
             )
@@ -574,7 +574,7 @@ or None if there was nothing to write yet, or ever.
         if self.failures:
             where = self.history.path
             if written and PARAMS.format != "history_only":
-                where = os.path.join(self.run_dir, PARAMS.write.file)
+                where = os.path.join(self.run_dir, PARAMS.output_file)
                 if PARAMS.format != "JSON":
                     where = failures_path(where)
             self.logger.error(

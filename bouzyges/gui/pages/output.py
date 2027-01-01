@@ -5,7 +5,7 @@ import os
 from PyQt6 import QtWidgets
 
 from bouzyges.file_io import FORMATS as FILE_FORMATS
-from bouzyges.parameters import PARAMS, file_name_problem
+from bouzyges.parameters import PARAMS
 
 from ..widgets import CsvOptionsWidget, PathEdit, hint
 from .base import Problem, StepPage
@@ -65,11 +65,8 @@ class OutputPage(StepPage):
         self.dir_input = self.dir_row.edit
         self.dir_box = self.add_field("Output directory", self.dir_row)
 
-        self.file_input = QtWidgets.QLineEdit()
-        self.file_input.setPlaceholderText("Output file name")
-        self.file_box = self.add_field("File name", self.file_input)
         self.destination = hint()
-        self.file_box.layout().addWidget(self.destination)
+        self.dir_box.layout().addWidget(self.destination)
 
         self.format_options = QtWidgets.QComboBox()
         self.format_options.addItems(FORMAT_NAMES[f] for f in FORMATS)
@@ -83,7 +80,6 @@ class OutputPage(StepPage):
 
         self.load()
         self.on(self.dir_input.textChanged, self.dir_changed)
-        self.on(self.file_input.textChanged, self.file_changed)
         self.on(self.format_options.currentIndexChanged, self.format_changed)
 
     def _choose_dir(self) -> str:
@@ -93,7 +89,6 @@ class OutputPage(StepPage):
 
     def _load(self) -> None:
         self.dir_input.setText(PARAMS.out_dir)
-        self.file_input.setText(PARAMS.write.file)
         self.format_options.setCurrentIndex(FORMATS.index(PARAMS.format))
         self.csv_options.load()
         self._show_format()
@@ -105,10 +100,6 @@ class OutputPage(StepPage):
     def dir_changed(self, text: str) -> None:
         PARAMS.out_dir = text
         self.logger.debug(f"Output directory changed to {text}")
-
-    def file_changed(self, text: str) -> None:
-        PARAMS.write.file = text
-        self.logger.debug(f"Output file set to: {text}")
 
     def format_changed(self, index: int) -> None:
         PARAMS.format = FORMATS[index]
@@ -123,8 +114,6 @@ class OutputPage(StepPage):
         elif os.path.exists(out_dir) and not os.path.isdir(out_dir):
             message = f"{PARAMS.out_dir} is not a directory."
             problems.append((self.dir_box, message))
-        if problem := file_name_problem(PARAMS.write.file):
-            problems.append((self.file_box, problem))
         write = PARAMS.write
         if PARAMS.format in ("SCG", "CRS") and len(write.quotechar) != 1:
             message = "The quote character must be a single character."
@@ -133,9 +122,10 @@ class OutputPage(StepPage):
 
     def show_problems(self, problems: list[Problem]) -> None:
         super().show_problems(problems)
+        name = "" if PARAMS.format == "history_only" else PARAMS.output_file
         self.destination.setText(
             f"Each run makes a new directory in {self._parent()} for "
-            f"{PARAMS.write.file} and whatever else it writes."
+            f"{name + ' and ' if name else ''}whatever else it writes."
         )
         self.destination.setVisible(not problems)
 
@@ -146,6 +136,6 @@ class OutputPage(StepPage):
         if PARAMS.format == "history_only":
             return f"Exported later, from a new directory of {self._parent()}"
         return (
-            f"{FORMAT_NAMES[PARAMS.format]} to {PARAMS.write.file} in a new "
+            f"{FORMAT_NAMES[PARAMS.format]} to {PARAMS.output_file} in a new "
             f"directory of {self._parent()}"
         )

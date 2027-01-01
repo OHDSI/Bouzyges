@@ -67,7 +67,7 @@ completed. Takes no server, as all of it is in the history.
         if history.completed(self.jobs):
             write_output(
                 history,
-                os.path.join(self.run_dir, params.write.file),
+                os.path.join(self.run_dir, params.output_file),
                 params.format,
                 params.write,
             )

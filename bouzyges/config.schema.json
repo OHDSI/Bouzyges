@@ -104,12 +104,6 @@
       "additionalProperties": false,
       "description": "Parameters for reading the input terms.",
       "properties": {
-        "file": {
-          "default": "",
-          "description": "CSV file with the terms to process, has to be set",
-          "title": "File",
-          "type": "string"
-        },
         "sep": {
           "default": "Tab",
           "description": "CSV separator",
@@ -138,6 +132,12 @@
           ],
           "title": "Quoting",
           "type": "integer"
+        },
+        "file": {
+          "default": "",
+          "description": "CSV file with the terms to process, has to be set",
+          "title": "File",
+          "type": "string"
         }
       },
       "title": "InputParameters",
@@ -267,12 +267,6 @@
       "additionalProperties": false,
       "description": "Parameters for writing the results. The CSV options have no effect on JSON.",
       "properties": {
-        "file": {
-          "default": "bouzyges_output.json",
-          "description": "Name of the output file in the directory of the run, not a path",
-          "title": "File",
-          "type": "string"
-        },
         "sep": {
           "default": "Tab",
           "description": "CSV separator",

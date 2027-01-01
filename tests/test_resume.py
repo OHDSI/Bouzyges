@@ -229,7 +229,7 @@ class RunCase(Directory):
         return during
 
     def output(self) -> dict:
-        return json.loads((self.directory / PARAMS.write.file).read_text())
+        return json.loads((self.directory / PARAMS.output_file).read_text())
 
 
 class TestResumedRun(RunCase):
@@ -259,9 +259,9 @@ class TestResumedRun(RunCase):
 
     async def test_failures_of_a_table_are_replaced(self):
         PARAMS.format = "SCG"
-        PARAMS.write.file = "out.tsv"
+        PARAMS.format = "SCG"
         await self.run_job(bad=("bad", "late"))
-        failures = self.directory / "out.failed.tsv"
+        failures = self.directory / "output.failed.csv"
         await self.run_job(
             bad=("late",), resume=load_resume(str(self.directory))
         )
@@ -287,7 +287,7 @@ class TestOutputFile(RunCase):
     def setUp(self):
         super().setUp()
         PARAMS.run.max_concurrent_workers = 1  # one predicate after another
-        self.out = self.directory / PARAMS.write.file
+        self.out = self.directory / PARAMS.output_file
 
     async def test_nothing_is_written_while_predicates_run(self):
         seen = []
@@ -321,8 +321,8 @@ class TestOutputFile(RunCase):
 
     async def test_rejecting_leaves_the_file_until_the_next_completion(self):
         PARAMS.format = "SCG"
-        PARAMS.write.file = "out.tsv"
-        self.out = self.directory / PARAMS.write.file
+        PARAMS.format = "SCG"
+        self.out = self.directory / PARAMS.output_file
         await self.run_job()
         written = self.out.read_text()
         reject_terms(str(self.path), set(RunHistory.load(str(self.path)).terms))
@@ -334,13 +334,12 @@ class TestOutputFile(RunCase):
         )
         # Nothing is left of the results, and the table of failures appears
         self.assertFalse(self.out.exists())
-        failures = self.directory / "out.failed.tsv"
+        failures = self.directory / "output.failed.csv"
         self.assertEqual(len(failures.read_text().splitlines()), 4)
 
     async def test_start_date_is_that_of_the_first_run(self):
         PARAMS.format = "CRS"
-        PARAMS.write.file = "out.tsv"
-        self.out = self.directory / PARAMS.write.file
+        self.out = self.directory / PARAMS.output_file
         self.anchors = {1: "One"}
         await self.run_job(bad=("bad",))
         lines = self.path.read_text().splitlines()

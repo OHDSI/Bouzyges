@@ -6,7 +6,7 @@ from frozendict import frozendict
 
 from bouzyges.file_io import FileReader
 from bouzyges.file_io.reader import read_table
-from bouzyges.parameters import IOParameters
+from bouzyges.parameters import InputParameters
 from bouzyges.utils.exceptions import InputError
 
 
@@ -43,7 +43,7 @@ class TestFileReader(unittest.TestCase):
 
 class TestUniqueCodes(unittest.TestCase):
     def parse(self, *rows: str, header="vocab,code,term,note,other"):
-        reader = FileReader(IOParameters(file="terms.csv"))
+        reader = FileReader(InputParameters(file="terms.csv"))
         text = "\n".join([header, *rows])
         reader.content = read_table(io.BytesIO(text.encode()))
         return reader.parse()

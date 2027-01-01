@@ -24,7 +24,7 @@ PAIR = Value(ATTR, VALUE, "Finding site", "Liver structure")
 
 
 def io_params(sep=",", quoting=0) -> IOParameters:
-    return IOParameters(file="unused", sep=sep, quoting=quoting)
+    return IOParameters(sep=sep, quoting=quoting)
 
 
 def result(

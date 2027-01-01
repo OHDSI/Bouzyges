@@ -7,7 +7,7 @@ import pandas as pd
 from frozendict import frozendict
 
 from bouzyges.models import SemanticPortrait
-from bouzyges.parameters import IOParameters
+from bouzyges.parameters import InputParameters
 from bouzyges.utils.constants import CSV_SEPARATORS
 from bouzyges.utils.exceptions import BouzygesError, InputError
 from bouzyges.utils.logger import LOGGER
@@ -53,7 +53,7 @@ A class to read and parse files.
 </span>
 """
 
-    def __init__(self, read_parameters: IOParameters) -> None:
+    def __init__(self, read_parameters: InputParameters) -> None:
         self.logger = LOGGER.getChild(self.__class__.__name__)
         self.read_parameters = read_parameters
         self.content: pd.DataFrame | None = None
