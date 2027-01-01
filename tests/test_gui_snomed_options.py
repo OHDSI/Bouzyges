@@ -20,6 +20,14 @@ class TestSnomedOptions(WindowTest):
             self.combo.findText(f"{schema.capitalize()} API")
         )
 
+    def choose_files(self) -> None:
+        self.combo.setCurrentIndex(
+            self.combo.findText("RF2 files (recommended)")
+        )
+
+    def test_rf2_is_listed_first(self):
+        self.assertEqual(self.combo.itemText(0), "RF2 files (recommended)")
+
     def test_starts_on_the_configured_schema(self):
         self.assertEqual(self.combo.currentText(), "Snowstorm API")
         self.assertEqual(self.url.text(), DEFAULT_SNOMED_URLS["snowstorm"])
@@ -52,17 +60,18 @@ class TestSnomedOptions(WindowTest):
             self.url.placeholderText(), DEFAULT_SNOMED_URLS["hermes"]
         )
 
-    def test_rf2_asks_for_a_directory(self):
-        self.combo.setCurrentIndex(self.combo.findText("RF2 files"))
+    def test_rf2_has_no_address(self):
+        self.url.setText("http://kept.host:9/")
+        self.choose_files()
         self.assertEqual(PARAMS.snomed.api_schema, "rf2")
-        self.assertEqual(
-            self.window.snomed.url_label.text(), "RF2 Snapshot directory"
-        )
-        self.assertEqual(self.url.text(), "")
         self.assertEqual(PARAMS.snomed.url, "")
+        self.assertTrue(self.window.snomed.url_box.isHidden())
+        self.assertFalse(self.window.snomed.release_box.isHidden())
+        # What was typed for a server is not lost
         self.choose("hermes")
-        self.assertEqual(self.window.snomed.url_label.text(), "Endpoint")
-        self.assertEqual(self.url.text(), DEFAULT_SNOMED_URLS["hermes"])
+        self.assertEqual(PARAMS.snomed.url, "http://kept.host:9/")
+        self.assertFalse(self.window.snomed.url_box.isHidden())
+        self.assertTrue(self.window.snomed.release_box.isHidden())
 
     def test_typing_updates_params(self):
         self.url.setText("http://other:1/")
@@ -95,7 +104,7 @@ class TestSnomedOptions(WindowTest):
 
     def test_only_a_typed_address_is_configured(self):
         given = PARAMS.snomed.model_fields_set
-        self.window.snomed.schema_options.setCurrentIndex(1)
+        self.choose("hermes")
         self.assertNotIn("url", given)
         self.url.setText("http://my.host/")
         self.assertIn("url", given)

@@ -33,7 +33,10 @@ class ConfigFileTest(unittest.TestCase):
         text = Path(path).read_text(encoding="utf-8")
         self.assertIn("\nllm:\n", "\n" + text)
         self.assertNotIn("AZURE", text)
-        self.assertEqual(yaml.safe_load(text), PARAMS.model_dump())
+        # Files have no address, and an unset one is not written
+        expected = PARAMS.model_dump()
+        del expected["snomed"]["url"]
+        self.assertEqual(yaml.safe_load(text), expected)
         self.assertEqual(
             RunParameters.from_file(path).model_dump(), PARAMS.model_dump()
         )

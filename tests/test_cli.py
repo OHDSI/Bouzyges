@@ -257,7 +257,7 @@ class HeadlessRunTest(CliTestCase):
         self.config = {
             "snomed": {
                 "api_schema": "rf2",
-                "url": str(fx.write_release(self.directory)),
+                "rf2": {"filepath": str(fx.write_release(self.directory))},
             },
             "llm": {
                 "openai_endpoint": (
@@ -561,6 +561,40 @@ class HeadlessRunTest(CliTestCase):
         )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Start a new run instead", result.stderr)
+
+    @unittest.skipUnless(sys.platform == "linux", "moves the cache by XDG")
+    def test_release_is_needed_and_never_downloaded(self):
+        cache = self.directory / "cache"
+        release = cache / "Bouzyges" / "rf2_releases" / "20200101"
+        snapshot = Path(self.config["snomed"].pop("rf2")["filepath"])
+        environment = {
+            "OPENAI_API_KEY": "key",
+            "XDG_CACHE_HOME": str(cache),
+            # Would be used by anything that tried to download
+            "UMLS_API_KEY": "unused",
+        }
+
+        result = self.headless(**environment)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("`snomedctl download`", result.stdout + result.stderr)
+        self.assertEqual(self.logs(), [])
+
+        release.parent.mkdir(parents=True)
+        snapshot.rename(release)
+        self.write_terms("Broken wing", "Sore bellows")
+        result = self.headless(**environment)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        run_dir = self.in_run_directory("history.jsonl").parent
+
+        # Resuming asks for the release of the run, not for the newest one
+        release.rename(release.with_name("20210101"))
+        result = self.run_cli(
+            "--headless", "--resume", str(run_dir), **environment
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(
+            "`snomedctl download 20200101`", result.stdout + result.stderr
+        )
 
     def test_rejected_term_replaces_its_result(self):
         self.write_terms("Sore bellows", "Sore wing")

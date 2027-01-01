@@ -6,7 +6,7 @@ import unittest
 
 from env_support import isolate_environment
 
-from bouzyges.parameters import PARAMS, SnomedParameters
+from bouzyges.parameters import SnomedParameters
 from bouzyges.parameters.endpoints import ENDPOINTS
 
 CONFIGURED = "http://config.test/"
@@ -55,9 +55,10 @@ class EndpointTest(unittest.TestCase):
 
     def test_files_have_no_server(self):
         os.environ["SNOWSTORM_ENDPOINT"] = "http://env.test/"
-        params = SnomedParameters(api_schema="rf2", url="/release")
+        params = SnomedParameters(
+            api_schema="rf2", rf2={"filepath": "/release"}
+        )
         self.assertEqual(params.server_url(), "/release")
-        self.assertEqual(PARAMS.snomed.server_url(), "http://env.test/")
 
 
 if __name__ == "__main__":
