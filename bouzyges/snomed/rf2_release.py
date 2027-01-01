@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 import rustworkx
 
+from bouzyges.utils.constants import rf2_files
 from bouzyges.utils.constants.sctid import (
     CORE_MODULE,
     FSN_TYPE_ID,
@@ -154,7 +155,7 @@ class RF2Release:
         concepts: list[tuple[int, bool]] = []
         with _table(
             snapshot,
-            "Terminology/sct2_Concept_Snapshot_*.txt",
+            rf2_files.CONCEPTS,
             "id",
             "active",
             "definitionStatusId",
@@ -184,7 +185,7 @@ class RF2Release:
     def _load_terms(self, snapshot: Path) -> None:
         with _table(
             snapshot,
-            "Refset/Language/der2_cRefset_LanguageSnapshot-en*.txt",
+            rf2_files.LANGUAGE,
             "active",
             "refsetId",
             "referencedComponentId",
@@ -203,7 +204,7 @@ class RF2Release:
         fsn_type = str(FSN_TYPE_ID)
         with _table(
             snapshot,
-            "Terminology/sct2_Description_Snapshot-en*.txt",
+            rf2_files.DESCRIPTIONS,
             "id",
             "active",
             "conceptId",
@@ -233,7 +234,7 @@ class RF2Release:
         values, groups = array("q"), array("q")
         with _table(
             snapshot,
-            "Terminology/sct2_Relationship_Snapshot_*.txt",
+            rf2_files.RELATIONSHIPS,
             "active",
             "sourceId",
             "destinationId",
@@ -271,11 +272,9 @@ class RF2Release:
         )[order]
 
     def _load_mrcm(self, snapshot: Path) -> None:
-        metadata = "Refset/Metadata/"
-
         self.domains = _records(
             snapshot,
-            metadata + "der2_sssssssRefset_MRCMDomainSnapshot_*.txt",
+            rf2_files.MRCM_DOMAINS,
             "referencedComponentId",
             "domainConstraint",
             "parentDomain",
@@ -295,7 +294,7 @@ class RF2Release:
         self.attribute_domains: dict[int, list[dict]] = {}
         for item in _records(
             snapshot,
-            metadata + "der2_cissccRefset_MRCMAttributeDomainSnapshot_*.txt",
+            rf2_files.MRCM_ATTRIBUTE_DOMAINS,
             "effectiveTime",
             "referencedComponentId",
             "domainId",
@@ -314,7 +313,7 @@ class RF2Release:
         self.attribute_ranges: dict[int, list[dict]] = {}
         for item in _records(
             snapshot,
-            metadata + "der2_ssccRefset_MRCMAttributeRangeSnapshot_*.txt",
+            rf2_files.MRCM_ATTRIBUTE_RANGES,
             "effectiveTime",
             "referencedComponentId",
             "rangeConstraint",
@@ -334,7 +333,7 @@ class RF2Release:
         }
         with _table(
             snapshot,
-            "Refset/Content/der2_Refset_SimpleSnapshot_*.txt",
+            rf2_files.SIMPLE_REFSETS,
             "active",
             "refsetId",
             "referencedComponentId",
