@@ -1,6 +1,6 @@
 # Run history format
 
-Every run records `history.jsonl` in its directory, one JSON object to a line, appended as it happens, so that it holds up to the moment a run stops or breaks. Each line has an `event` and a `time`, and all but `run` a `job`, which identifies an input row by a hash of its `vocab`, `code`, `term` and context:
+Every run records `history.jsonl` in its directory, one [JSON object to a line](https://jsonlines.org/), appended as it happens, so that it holds up to the moment a run stops or breaks. Each line has an `event` and a `time`, and all but `run` a `job`, which identifies an input row by a hash of its `vocab`, `code`, `term` and context:
 
 - `run`, the first line and one more for every [resume](../guide/resume.md): what is needed to judge whether the history is stale, namely the SNOMED CT release, model, `s1` (the System One endpoint and model, if used), prompts, application version and configuration (secrets are never part of it), the absolute path of the input file, and `format`, the schema version of the history;
 - `job`: an input row and its identifier;

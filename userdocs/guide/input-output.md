@@ -55,7 +55,7 @@ Every completion writes the whole file anew, together with the table of failed t
 
 ## Output formats
 
-The `format` setting takes `JSON` (recommended), `SCG` (SNOMED CT Compositional Grammar) or `CRS` (Concept Relationship Stage). With `history_only`, "Decide later" in the window, the run writes no output file, and you export the results from the [result screen](gui.md#results) afterwards.
+The `format` setting takes `JSON` (recommended), `SCG` ([SNOMED CT Compositional Grammar](http://snomed.org/scg)) or `CRS` ([Concept Relationship Stage](https://github.com/OHDSI/Vocabulary-v5.0)). With `history_only`, "Decide later" in the window, the run writes no output file, and you export the results from the [result screen](gui.md#results) afterwards.
 
 ### JSON
 

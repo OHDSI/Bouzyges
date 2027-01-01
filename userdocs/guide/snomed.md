@@ -27,7 +27,7 @@ snomed:
 
 ## The `rf2` backend
 
-Install its optional dependencies with `uv sync --extra rf2` (with pip: `pip install rustworkx` on top of `requirements.txt`). Run with `uv run --extra rf2 bouzyges`, then choose "RF2 files" in the "Source" box, or set in the config file:
+To use it, choose "RF2 files" in the "Source" box, or set in the config file:
 
 ```yaml
 snomed:

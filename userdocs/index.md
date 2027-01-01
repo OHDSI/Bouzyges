@@ -1,6 +1,6 @@
 # Bouzyges
 
-Bouzyges (pronounced boo-zee-jes) is a Python program that uses a language model to generate semantic graphs of medical terms out of SNOMED CT attribute-value pairs, in automated fashion. End result of the script is a set of SNOMED CT concepts, that serve as the closest possible strict supertypes that together fully capture the meaning of the input term.
+Bouzyges (pronounced boo-zee-jes) is a Python program that uses a language model to generate semantic graphs of medical terms out of [SNOMED CT](https://www.snomed.org/) attribute-value pairs, in automated fashion. End result of the script is a set of SNOMED CT concepts, that serve as the closest possible strict supertypes that together fully capture the meaning of the input term.
 
 ## Intended use
 
@@ -9,11 +9,11 @@ In current form, Bouzyges serves as a proof-of-concept of a novel approach to au
 - Mapping of medical terms to SNOMED CT concepts
 - SNOMED CT authoring support
 - Automated SNOMED CT quality assurance
-- Automated creation of custom local Standard concepts in OMOP CDM.
+- Automated creation of custom local Standard concepts in [OMOP CDM](https://ohdsi.github.io/CommonDataModel/).
 
 ## Citing Bouzyges
 
-Authors of Bouzyges kindly ask you to cite the following conference publication if you use Bouzyges in your research or publish a derived work:
+Authors of Bouzyges kindly ask you to cite the following [OHDSI](https://www.ohdsi.org/) conference publication if you use Bouzyges in your research or publish a derived work:
 [https://www.ohdsi.org/2024showcase-32/](https://www.ohdsi.org/2024showcase-32/)
 
 We include a BibTeX and a modern [Hayagriva](https://github.com/typst/hayagriva/blob/main/docs/file-format.md) citation snippets for your convenience:
@@ -56,6 +56,6 @@ bouzyges:
 
 ## License
 
-By necessity of license requirements of QT graphical library, Bouzyges is licensed under GNU GPL v3.0. Please refer to the `LICENSE` file for more information. GNU GPL v3.0 is a strong copyleft license, any derivative works must also be licensed under GNU GPL v3.0, which may not be suitable for commercial use-cases.
+By necessity of license requirements of [Qt](https://www.qt.io/) graphical library, Bouzyges is licensed under [GNU GPL v3.0](https://www.gnu.org/licenses/gpl-3.0.html). Please refer to the `LICENSE` file for more information. GNU GPL v3.0 is a strong copyleft license, any derivative works must also be licensed under GNU GPL v3.0, which may not be suitable for commercial use-cases.
 
 We intend to release an embeddable version of Bouzyges under a more permissive and derivation-friendly license in the near future.

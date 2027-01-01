@@ -7,7 +7,7 @@ Not part of the test suite: it needs an RF2 Snapshot and a running Hermes server
 serving the same release. Nothing from SNOMED CT is recorded in this file; inputs
 are sampled at run time from the given seed.
 
-    uv run --extra rf2 python tools/rf2_parity.py \\
+    uv run python tools/rf2_parity.py \\
         --snapshot /path/to/Snapshot --hermes http://127.0.0.1:8090/ \\
         --mode upstream --out /tmp/parity.json
 

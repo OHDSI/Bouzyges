@@ -92,7 +92,7 @@ The SNOMED CT server. `api_schema` selects its API dialect ("snowstorm" or
     api_schema: SnomedSchemaOption = "snowstorm"
     """\
 Kind of the SNOMED CT backend: a Snowstorm server, a Hermes server, or "rf2" to read
-release files without a server, which needs the "rf2" extra
+release files without a server
 """
     url: Url = DEFAULT_SNOMED_URLS["snowstorm"]
     """\

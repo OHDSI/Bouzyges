@@ -2,7 +2,6 @@
 
 import datetime
 import shutil
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,12 +18,6 @@ from bouzyges.snomed.rf2_release import RF2Error
 from bouzyges.utils.types import SCTID
 
 from tests import rf2_fixture as fx
-
-HAVE_RUSTWORKX = True
-try:
-    import rustworkx  # noqa: F401
-except ImportError:  # pragma: no cover
-    HAVE_RUSTWORKX = False
 
 SITE_RANGES = {fx.rc(fx.BODY), fx.rc(fx.LUNG)}
 
@@ -49,7 +42,6 @@ class ReleaseCase(unittest.IsolatedAsyncioTestCase):
         return path
 
 
-@unittest.skipUnless(HAVE_RUSTWORKX, "the 'rf2' extra is not installed")
 class TestContent(ReleaseCase):
     async def asyncSetUp(self) -> None:
         self.api = await self.load()
@@ -224,15 +216,10 @@ class TestErrors(ReleaseCase):
         with self.assertRaisesRegex(RF2Error, message):
             await self.load(url)
 
-    async def test_without_the_extra(self):
-        with mock.patch.dict(sys.modules, {"rustworkx": None}):
-            await self.assert_fails("uv sync --extra rf2")
-
     async def test_no_path(self):
         await self.assert_fails(r"snomed\.url", " ")
 
 
-@unittest.skipUnless(HAVE_RUSTWORKX, "the 'rf2' extra is not installed")
 class TestBrokenRelease(ReleaseCase):
     async def assert_fails(self, message: str, url: str | None = None):
         with self.assertRaisesRegex(RF2Error, message):

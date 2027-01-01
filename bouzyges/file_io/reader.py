@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import warnings
 from typing import IO
 
 import pandas as pd
+from pandas._libs.parsers import STR_NA_VALUES  # pyright: ignore
 from frozendict import frozendict
 
 from bouzyges.models import SemanticPortrait
@@ -22,17 +22,11 @@ Read CSV as text. Codes are taken as written, so that an empty one is not
 mistaken for the code "nan", nor a code such as "NA" for an empty one.
 Vocabularies are taken the same way.
 """
-    with warnings.catch_warnings():
-        # The converter takes the place of the type, which is meant here
-        warnings.filterwarnings(
-            "ignore", "Both a converter and dtype", pd.errors.ParserWarning
-        )
-        return pd.read_csv(
-            source,
-            dtype=str,
-            converters={"vocab": str, "code": str},
-            **options,
-        )
+    # pandas would apply its missing values to every column, converted or not
+    table = pd.read_csv(source, dtype=str, keep_default_na=False, **options)
+    others = table.columns.difference(["vocab", "code"])
+    table[others] = table[others].mask(table[others].isin(STR_NA_VALUES))
+    return table
 
 
 class FileReader:

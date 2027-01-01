@@ -17,6 +17,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import numpy as np
+import rustworkx
 
 from bouzyges.utils.constants.sctid import (
     CORE_MODULE,
@@ -136,19 +137,9 @@ class RF2Release:
     ANCESTOR_CACHE_SIZE = 4096
 
     def __init__(self, snapshot: Path) -> None:
-        try:
-            import rustworkx
-        except ImportError as e:
-            raise RF2Error(
-                "The 'rf2' backend needs the optional 'rf2' dependencies: "
-                "install them with `uv sync --extra rf2` "
-                "or `pip install rustworkx`"
-            ) from e
-
         if not snapshot.is_dir():
             raise RF2Error(f"Not a directory: {snapshot}")
 
-        self._rustworkx = rustworkx
         self.ancestors = functools.lru_cache(self.ANCESTOR_CACHE_SIZE)(
             self._ancestors
         )
@@ -265,7 +256,7 @@ class RF2Release:
                 groups.append(int(group))
 
         # Edges point from child to parent
-        self._graph = self._rustworkx.PyDiGraph()
+        self._graph = rustworkx.PyDiGraph()
         self._graph.add_nodes_from([None] * len(self.sctids))
         self._graph.add_edges_from_no_data(edges)
 
@@ -381,7 +372,7 @@ class RF2Release:
     def _ancestors(self, index: int) -> frozenset[int]:
         """Indices of all proper ancestors. Cached as `ancestors`."""
         # Edges point to parents: graph "descendants" are SNOMED CT ancestors
-        return frozenset(self._rustworkx.descendants(self._graph, index))
+        return frozenset(rustworkx.descendants(self._graph, index))
 
     def attributes(self, index: int) -> list[list[int]]:
         """`[type, value, group]` of every non-'Is a' relationship."""
