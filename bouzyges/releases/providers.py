@@ -21,6 +21,7 @@ import httpx2
 from bouzyges import releases
 from bouzyges.releases import CachedRelease, Progress, ReleaseError
 from bouzyges.utils.constants.sctid import CORE_MODULE
+from bouzyges.utils.logger import LOGGER
 
 MLDS_FEED = "https://mlds.ihtsdotools.org/api/feed"
 NLM_RELEASES = "https://uts-ws.nlm.nih.gov/releases"
@@ -137,25 +138,36 @@ class Provider:
         """The arguments of the request that downloads `release`."""
         raise NotImplementedError
 
+    def expected_size(self, release: AvailableRelease) -> int | None:
+        """The size of the archive as published, for showing progress."""
+        return release.size
+
     def fetch(
         self, release: AvailableRelease, file: Path, progress: Progress
     ) -> str | None:
         """Download the archive to `file` and return its checksum."""
         self.require_credentials()
+        expected = self.expected_size(release) or 0
         try:
             with self.client.stream(
                 "GET", **self._request(release)
             ) as response:
                 self._check(response)
-                total = int(
-                    response.headers.get("content-length") or release.size or 0
-                )
+                length = int(response.headers.get("content-length") or 0)
                 done = 0
                 with open(file, "wb") as sink:
                     for chunk in response.iter_bytes(releases.CHUNK):
                         sink.write(chunk)
                         done += len(chunk)
-                        progress("Downloading", done, total)
+                        if length:
+                            progress("Downloading", done, length)
+                        elif done <= expected:
+                            # An estimate: not complete before the end is seen
+                            shown = min(done, expected * 99 // 100)
+                            progress("Downloading", shown, expected)
+                        else:
+                            progress("Downloading", done, 0)
+                progress("Downloading", done, done)
         except (httpx2.HTTPError, httpx2.InvalidURL) as e:
             raise self._failure(e) from None
         return release.md5
@@ -237,6 +249,20 @@ class NLM(Provider):
         except (ValueError, KeyError, TypeError) as e:
             raise ReleaseError(f"NLM sent a broken release list: {e!r}") from e
         return [found[r] for r in sorted(found, reverse=True)]
+
+    def expected_size(self, release: AvailableRelease) -> int | None:
+        """\
+NLM publishes no size and sends none with the file. The MLDS feed, which is
+public, gives that of the same release.
+"""
+        try:
+            published = MLDS(self.client).list_releases()
+        except ReleaseError as e:
+            LOGGER.info(f"The size of the download is not known: {e}")
+            return None
+        return next(
+            (a.size for a in published if a.release == release.release), None
+        )
 
     def _request(self, release: AvailableRelease) -> dict:
         return {

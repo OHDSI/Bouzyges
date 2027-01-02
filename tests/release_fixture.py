@@ -53,13 +53,15 @@ def entry(
     md5: str | None = None,
     updated: str = "2020-01-01T00:00:00",
     rel: str = "alternate",
+    length: int | None = None,
 ) -> str:
     checksum = f' sct:md5Hash="{md5}"' if md5 else ""
+    size = f' length="{length}"' if length is not None else ""
     return f"""
 <entry>
   <title>{title}</title>
   <link rel="related" type="application/pdf" href="https://other.test/notes"/>
-  <link rel="{rel}" type="application/zip" href="{href.format(release)}"{checksum}/>
+  <link rel="{rel}" type="application/zip" href="{href.format(release)}"{checksum}{size}/>
   <updated>{updated}</updated>
   <ncts:contentItemVersion>http://snomed.info/sct/{module}/version/{release}</ncts:contentItemVersion>
 </entry>"""
@@ -109,6 +111,11 @@ requests made.
         self.requests: list[httpx2.Request] = []
         self.status = 200
         self.truncate = False
+        # As NLM sends it: in chunks, with no Content-Length
+        self.chunked = False
+        # The `length` that the MLDS feed gives, by default the true one
+        self.published_size: int | None = None
+        self.feed_status = 200
         # What Athena and the release notes on GitHub say, and their status
         self.athena_release = "v20200301"
         self.notes = [notes("v20200301", "2020-01-01")]
@@ -129,10 +136,15 @@ requests made.
         if url.startswith(athena.NOTES):
             return httpx2.Response(self.github_status, json=self.notes)
         if url == providers.MLDS_FEED:
+            if self.feed_status != 200:
+                return httpx2.Response(self.feed_status)
             entries = (
                 entry(
                     release,
                     md5=hashlib.md5(data).hexdigest() if self.md5 else None,
+                    length=len(data)
+                    if self.published_size is None
+                    else self.published_size,
                 )
                 for release, data in self.files.items()
             )
@@ -147,5 +159,10 @@ requests made.
             if release in url:
                 if self.truncate:
                     data = data[: len(data) // 2]
+                if self.chunked:
+                    half = len(data) // 2
+                    return httpx2.Response(
+                        200, content=iter([data[:half], data[half:]])
+                    )
                 return httpx2.Response(200, content=data)
         return httpx2.Response(404)

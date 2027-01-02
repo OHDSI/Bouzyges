@@ -236,6 +236,56 @@ class TestDownload(ReleaseCase):
         self.assertNotIn(KEY, log.getvalue())
 
 
+class TestProgress(ReleaseCase):
+    """Of a download that says nothing of its size, as those of NLM."""
+
+    def reports(self, provider) -> list[tuple[int, int]]:
+        seen: list[tuple[str, int, int]] = []
+        with mock.patch.object(releases, "CHUNK", 1000):
+            download(provider(), progress=lambda *report: seen.append(report))
+        stages = [stage for stage, _, _ in seen]
+        self.assertEqual(stages, sorted(stages))  # "Downloading" first
+        _, done, total = [r for r in seen if r[0] == "Extracting"][-1]
+        self.assertEqual(done, total)
+        return [(d, t) for stage, d, t in seen if stage == "Downloading"]
+
+    def setUp(self):
+        super().setUp()
+        self.servers.chunked = True
+        self.size = len(self.servers.files["20200101"])
+
+    def test_the_size_is_taken_from_the_mlds_feed(self):
+        *before, last = self.reports(self.nlm)
+        self.assertEqual(last, (self.size, self.size))
+        self.assertEqual({total for _, total in before}, {self.size})
+        self.assertEqual(max(d for d, _ in before), self.size * 99 // 100)
+        # The public feed is asked without credentials
+        for request in self.servers.requests:
+            if str(request.url) == providers.MLDS_FEED:
+                self.assertNotIn("Authorization", request.headers)
+
+    def test_estimate_that_is_too_small_is_dropped(self):
+        self.servers.published_size = self.size // 2
+        *before, last = self.reports(self.nlm)
+        self.assertEqual(last, (self.size, self.size))
+        for done, total in before:
+            self.assertTrue(total == 0 or done < total, (done, total))
+        self.assertEqual(before[-1], (self.size, 0))
+
+    def test_no_feed_no_size(self):
+        self.servers.feed_status = 500
+        *before, _ = self.reports(self.nlm)
+        self.assertEqual({total for _, total in before}, {0})
+        self.assertEqual(before[-1][0], self.size)
+
+    def test_length_of_the_response_is_exact(self):
+        self.servers.chunked = False
+        self.servers.published_size = 1
+        self.assertEqual(
+            {total for _, total in self.reports(self.mlds)}, {self.size}
+        )
+
+
 class TestLists(ReleaseCase):
     def listed(self, provider_class, response: httpx2.Response):
         client = httpx2.Client(

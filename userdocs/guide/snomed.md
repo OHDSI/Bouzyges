@@ -30,6 +30,8 @@ uv run snomedctl download 20261201     # a particular one
 uv run snomedctl delete 20261201
 ```
 
+NLM does not say how large a download is, so progress is measured against the size that the public MLDS feed gives for the same release. Without it, only the amount downloaded is shown.
+
 `snomedctl` prints its result as JSON on stdout, and nothing else there: progress, logs and errors go to stderr.
 
 ```json
