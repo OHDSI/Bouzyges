@@ -10,6 +10,15 @@ uv run bouzyges --print-config > run.yaml   # every setting, with its default
 uv run bouzyges --headless --config run.yaml
 ```
 
+A run does not download SNOMED CT. Fetch a [release](../guide/snomed.md#downloading-a-release) beforehand:
+
+```bash
+uv run snomedctl --env keys.env download            # the latest
+uv run snomedctl --env keys.env download 20261201   # or a particular one
+```
+
+`snomedctl` exits with `0` on success, `1` on failure, `2` if the command line is wrong and `130` if interrupted. A release that is there already is not downloaded again.
+
 ## Secrets and endpoints
 
 API keys are not part of the config file. Put them in the environment or in [`.env` files](../guide/language-models.md#api-keys-and-the-env-file) listed in `env_files`.
@@ -43,7 +52,7 @@ A headless run leaves the same [run directory](../guide/input-output.md#run-dire
 
 - `0` if the run succeeded;
 - `1` if preparing or running the job failed, including a run that finished with failed terms;
-- `2` if the command line, the `--env` file or the config file is wrong, or the directory can not be resumed.
+- `2` if the command line, the `--env` file or the config file is wrong, the directory can not be resumed, or the SNOMED CT release is not downloaded.
 
 Two mistakes are found only when the run is prepared, and exit with `1`: invalid custom [prompts](../guide/prompts.md), and resuming against a server with another SNOMED CT release than the run used.
 

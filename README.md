@@ -6,7 +6,7 @@ Bouzyges (pronounced boo-zee-jes) is a Python program that uses a System One dec
 
 ## Quick start
 
-Python 3.14 or later, [uv](https://docs.astral.sh/uv/), a SNOMED CT source, a System One API key and an LLM API key are required.
+Python 3.14 or later, [uv](https://docs.astral.sh/uv/), a SNOMED CT licence, a System One API key and an LLM API key are required. Bouzyges can [download SNOMED CT](https://ohdsi.github.io/Bouzyges/guide/snomed/) with your MLDS or UMLS credentials (`uv run snomedctl download`, or in the window).
 
 ```bash
 git clone https://github.com/OHDSI/Bouzyges.git
@@ -15,7 +15,7 @@ uv sync
 uv run bouzyges
 ```
 
-See [Getting started](https://ohdsi.github.io/Bouzyges/getting-started/) for the SNOMED CT source, the models and headless runs.
+See [Getting started](https://ohdsi.github.io/Bouzyges/getting-started/) for the SNOMED CT source, the models and headless runs. Terminology servers and RF2 files of your own work too.
 
 > [!WARNING]
 > A run makes many API calls and can consume many tokens.
@@ -78,6 +78,12 @@ bouzyges:
 By necessity of license requirements of QT graphical library, Bouzyges is licensed under GNU GPL v3.0. Please refer to the `LICENSE` file for more information. GNU GPL v3.0 is a strong copyleft license, any derivative works must also be licensed under GNU GPL v3.0, which may not be suitable for commercial use-cases.
 
 We intend to release an embeddable version of Bouzyges under a more permissive and derivation-friendly license in the near future.
+
+## SNOMED CT licence
+
+You need your own SNOMED CT licence to download and use SNOMED CT.
+
+> "This material includes SNOMED Clinical Terms® (SNOMED CT®) which is used by permission of the International Health Terminology Standards Development Organisation (IHTSDO). All rights reserved. SNOMED CT®, was originally created by The College of American Pathologists. "SNOMED" and "SNOMED CT" are registered trademarks of the IHTSDO."
 
 ## Building the documentation
 
