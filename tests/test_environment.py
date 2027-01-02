@@ -65,6 +65,28 @@ class EnvironmentTest(unittest.TestCase):
 
 
 @unittest.skipIf(QtWidgets is None, "PyQt6 is not installed")
+class EnvironmentFileTest(unittest.TestCase):
+    def test_values_are_read_back_as_written(self):
+        values = {
+            "BRACES": "pa${HOME}ss",
+            "UNDEFINED": "${UNDEFINED}",
+            "DOLLAR": "$HOME $$ \\$x",
+            "QUOTES": "it's \"quoted\" '",
+            "BACKSLASHES": "a\\b \\n \\\\ \\' end\\",
+        }
+        with (
+            mock.patch.dict(os.environ),
+            tempfile.TemporaryDirectory() as directory,
+        ):
+            path = os.path.join(directory, "secrets.env")
+            env.write_file(path, values)
+            self.addCleanup(env.restore)
+            _, problems = env.apply_files([path])
+            self.assertEqual(problems, [])
+            self.assertEqual({n: os.environ[n] for n in values}, values)
+            env.restore()
+
+
 class GuiEnvironmentTest(EnvironmentTest):
     @classmethod
     def setUpClass(cls):

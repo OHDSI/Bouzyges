@@ -51,7 +51,7 @@ The two have separate [prompts](prompts.md).
 
 ## API keys and the `.env` file
 
-Bouzyges takes API keys from environment variables. To keep them in files, list [`.env` files](https://hexdocs.pm/dotenvy/dotenv-file-format.html) in the `env_files` setting. No file is read unless it is listed there or given with `--env`, not even a `.env` in the working directory.
+Bouzyges takes API keys from environment variables. To keep them in files, list [`.env` files](https://hexdocs.pm/dotenvy/dotenv-file-format.html) in the `env_files` setting. No file is read unless it is listed there or given with `--env`, not even a `.env` in the working directory. Values are taken literally: `${NAME}` in a value is not replaced by a variable.
 
 ```yaml
 env_files:
