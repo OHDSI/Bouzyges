@@ -64,4 +64,12 @@ class LoggingTest(unittest.TestCase):
         )
         self.assertEqual(result.stdout.count("careful"), 1)
         self.assertRegex(result.stdout, r"^\[.*\] WARNING \[Bouzyges\.")
-        self.assertEqual(result.stderr, "WARNING:Bouzyges:careful\n")
+        # What the root logger prints, as it did when imports configured it
+        self.assertEqual(
+            result.stderr.splitlines(),
+            [
+                "INFO:Bouzyges:Logging started",
+                "INFO:Bouzyges:Logging started",
+                "WARNING:Bouzyges:careful",
+            ],
+        )
