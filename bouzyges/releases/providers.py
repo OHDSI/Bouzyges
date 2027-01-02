@@ -38,11 +38,18 @@ _VERSION = re.compile(
 # "SNOMED CT International Edition (Indonesia)-..."
 _TITLE = "SNOMED CT International Edition-"
 
-_KEY_IN_URL = re.compile(r"(apiKey=)[^&\s\"']+", re.IGNORECASE)
+# As it is in a URL, and as it is in a URL that is a parameter of another one
+_KEY_IN_URL = re.compile(r"(apiKey(?:=|%3D))[^&%\s\"']+", re.IGNORECASE)
+_SECRETS = ("UMLS_API_KEY", "MLDS_PASSWORD")
 
 
 def redact(text: str) -> str:
-    return _KEY_IN_URL.sub(r"\1***", text)
+    text = _KEY_IN_URL.sub(r"\1***", text)
+    # However else a server or a library may have repeated them
+    for name in _SECRETS:
+        if len(value := os.getenv(name, "")) >= 6:
+            text = text.replace(value, "***")
+    return text
 
 
 class _Redact(logging.Filter):

@@ -4,6 +4,7 @@ keeps. It needs no graphical interface.
 """
 
 import argparse
+import logging
 import sys
 
 from bouzyges import releases
@@ -133,6 +134,8 @@ def run(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    # Its line for every request is noise here
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
     env.set_overrides(args.env)
     _, problems = env.apply_files([])
     if problems:

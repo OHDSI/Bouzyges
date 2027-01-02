@@ -327,6 +327,11 @@ class TestLoading(unittest.IsolatedAsyncioTestCase):
 
 
 class TestSnomedctl(ReleaseCase):
+    def setUp(self) -> None:
+        super().setUp()
+        logger = logging.getLogger("httpx2")
+        self.addCleanup(logger.setLevel, logger.level)
+
     def run_command(self, *args: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with (
