@@ -33,6 +33,8 @@ COLUMNS = ("Release", "Downloaded")
 ATHENA_COLOR = "#ffe08a"
 # How long closing waits for a download to stop
 STOP_TIMEOUT = 10.0
+# What downloading needs, and all that "Credentials" edits
+CREDENTIAL_VARIABLES = ("MLDS_USERNAME", "MLDS_PASSWORD", "UMLS_API_KEY")
 
 
 def missing_release() -> ReleaseNotAvailable | None:
@@ -366,7 +368,7 @@ are made on a thread of their own, which reports through the signals.
         self.releases_changed.emit()
 
     def edit_environment(self) -> None:
-        if EnvironmentDialog(self).exec():
+        if EnvironmentDialog(self, CREDENTIAL_VARIABLES).exec():
             self.environment_changed.emit()
             self.refresh()
 

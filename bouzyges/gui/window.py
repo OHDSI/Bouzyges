@@ -149,8 +149,11 @@ on that screen, to review or resume it.
         self.review.step_requested.connect(self.go_to)
         self.environment.environment_requested.connect(self.edit_environment)
         self.environment.environment_changed.connect(self.environment_changed)
-        self.model.environment_requested.connect(self.edit_environment)
-        self.systemone.environment_requested.connect(self.edit_environment)
+        # These steps need only their own variables
+        for page in (self.model, self.systemone):
+            page.environment_requested.connect(
+                lambda page=page: self.edit_environment(names=page.variables())
+            )
         self.review.run_requested.connect(self.start_run)
         self.run_screen.start_requested.connect(self.to_start)
         self.run_screen.failed_to_start.connect(self.back_to_review)
@@ -558,8 +561,9 @@ on that screen, to review or resume it.
         self.visited.update(self.steps[:-1])
         self.load_pages()
 
-    def edit_environment(self) -> None:
-        if EnvironmentDialog(self).exec():
+    # Keyword only: the menu action would pass whether it is checked
+    def edit_environment(self, *, names: tuple[str, ...] | None = None) -> None:
+        if EnvironmentDialog(self, names).exec():
             self.environment.load()
             self.environment_changed()
 
