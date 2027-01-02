@@ -85,15 +85,15 @@ are made on a thread of their own, which reports through the signals.
         layout.addWidget(
             hint(
                 "International Edition releases that Bouzyges downloads and "
-                "keeps. Downloading needs MLDS_USERNAME and MLDS_PASSWORD, or "
-                "UMLS_API_KEY."
+                "keeps. Downloading needs UMLS_API_KEY for NLM, or "
+                "MLDS_USERNAME and MLDS_PASSWORD for MLDS."
             )
         )
 
         self.source = QtWidgets.QComboBox()
-        self.source.addItem("Automatic", None)
-        for name, provider in PROVIDERS.items():
-            self.source.addItem(provider.title, name)
+        # NLM first, and so chosen at the start
+        for name in ("nlm", "mlds"):
+            self.source.addItem(PROVIDERS[name].title, name)
         self.source.currentIndexChanged.connect(lambda: self.refresh())
         self.refresh_button = QtWidgets.QPushButton("Refresh")
         set_icon(self.refresh_button, QtGui.QIcon.ThemeIcon.ViewRefresh)

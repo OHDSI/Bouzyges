@@ -1,6 +1,7 @@
 """Step: where SNOMED CT comes from."""
 
 import os
+from pathlib import Path
 
 from PyQt6 import QtCore, QtWidgets
 
@@ -11,7 +12,7 @@ from bouzyges.parameters.defaults import (
     DEFAULT_SNOMED_URLS,
 )
 from bouzyges.parameters.endpoints import ENDPOINTS
-from bouzyges.utils.constants import AVAILABLE_SNOMED_SCHEMAS
+from bouzyges.utils.constants import AVAILABLE_SNOMED_SCHEMAS, rf2_files
 from bouzyges.utils.types import Url
 
 from ..connection import (
@@ -29,9 +30,35 @@ SOURCE_NAMES = {
     schema: "RF2 files (recommended)" if schema == "rf2" else f"{name} API"
     for schema, name in AVAILABLE_SNOMED_SCHEMAS.items()
 }
-# The choice of a release that stands for a directory of the user's own
-OWN_FOLDER = "folder"
-OWN_FOLDER_NAME = "My own RF2 folder"
+# Where the controls of a choice start, right of its button
+INDENT = 24
+
+
+def snapshot_problem(path: str) -> str | None:
+    """Why `path` can not be read as a Snapshot directory, by its file names."""
+    if not path.strip():
+        return "Select the RF2 Snapshot directory."
+    folder = Path(os.path.expanduser(path.strip()))
+    if not folder.is_dir():
+        return f"{path} is not a directory."
+    for pattern in rf2_files.ALL:
+        if len(list(folder.glob(pattern))) != 1:
+            return (
+                f"{path} is not a complete Snapshot directory: it needs "
+                f"exactly one file {pattern}"
+            )
+    return None
+
+
+def _indented(*widgets: QtWidgets.QWidget) -> QtWidgets.QWidget:
+    """The controls that belong to the choice above them."""
+    box = QtWidgets.QWidget()
+    layout = QtWidgets.QVBoxLayout(box)
+    layout.setContentsMargins(INDENT, 0, 0, 0)
+    layout.setSpacing(4)
+    for widget in widgets:
+        layout.addWidget(widget)
+    return box
 
 
 SETUP_URL = "https://ohdsi.github.io/Bouzyges/guide/snomed/"
@@ -51,7 +78,7 @@ class SnomedPage(StepPage):
         super().__init__()
         self.intro_label.setText(
             f'{self.intro}<br><a href="{SETUP_URL}">'
-            "How do I set up SNOMED CT source</a>"
+            "How do I set up a SNOMED CT source?</a>"
         )
         # Qt guesses by the first line only, which has no tags
         self.intro_label.setTextFormat(QtCore.Qt.TextFormat.RichText)
@@ -61,6 +88,10 @@ class SnomedPage(StepPage):
         self.schema_options.addItems(SOURCE_NAMES.values())
         self.add_field("Source", self.schema_options)
 
+        # For "rf2": one of two, each with its controls under it
+        self.downloaded_radio = QtWidgets.QRadioButton("A downloaded release")
+        self.downloaded_radio.setChecked(True)
+        self.folder_radio = QtWidgets.QRadioButton("My own RF2 Snapshot folder")
         self.release_options = QtWidgets.QComboBox()
         self.manage_button = QtWidgets.QPushButton("Manage releases")
         self.manage_button.clicked.connect(
@@ -71,18 +102,28 @@ class SnomedPage(StepPage):
         row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(self.release_options, 1)
         row.addWidget(self.manage_button)
-        self.release_box = self.add_field("Release", release_row)
+        self.no_release_hint = hint(
+            "None is downloaded yet. Press Manage releases to get one."
+        )
 
         self.folder_field = PathEdit(
             self._choose_snapshot, "/path/to/SnomedCT_..._.../Snapshot"
         )
         self.folder_input = self.folder_field.edit
-        self.folder_box = self.add_field(
-            "RF2 Snapshot directory",
-            self.folder_field,
+        folder_hint = hint(
             "Any RF2 release will do, such as a national one, but results "
-            "may vary: only the International Edition is supported.",
+            "may vary: only the International Edition is supported."
         )
+
+        release_choice = QtWidgets.QWidget()
+        column = QtWidgets.QVBoxLayout(release_choice)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(6)
+        column.addWidget(self.downloaded_radio)
+        column.addWidget(_indented(release_row, self.no_release_hint))
+        column.addWidget(self.folder_radio)
+        column.addWidget(_indented(self.folder_field, folder_hint))
+        self.release_box = self.add_field("SNOMED CT release", release_choice)
 
         self.url_field = EndpointField()
         self.url_row = self.url_field.row
@@ -109,6 +150,7 @@ class SnomedPage(StepPage):
         self.on(self.url_input.textChanged, self.url_changed)
         self.on(self.release_options.currentIndexChanged, self.release_chosen)
         self.on(self.folder_input.textChanged, self.folder_changed)
+        self.on(self.folder_radio.toggled, self.folder_chosen)
         self.on(self.entry_domains.edited, self.entry_domains_changed)
 
     def _choose_snapshot(self) -> str:
@@ -140,9 +182,14 @@ class SnomedPage(StepPage):
         files = schema == "rf2"
         self.url_box.setVisible(not files)
         self.release_box.setVisible(files)
-        self.folder_box.setVisible(
-            files and PARAMS.snomed.rf2.filepath is not None
-        )
+        # A server is tested by reaching it. Files are looked at as they are
+        # chosen, and loaded when a run or "Verify" needs them
+        self.connection.setVisible(not files)
+
+    def _enable_release_controls(self) -> None:
+        own = self.folder_radio.isChecked()
+        self.release_options.setEnabled(not own)
+        self.folder_field.setEnabled(own)
 
     def show_releases(self) -> None:
         """List the downloaded releases, and the choice of PARAMS."""
@@ -151,12 +198,16 @@ class SnomedPage(StepPage):
         newest = releases.iso_date(downloaded[0]) if downloaded else "none yet"
         choices = [(f"Newest downloaded ({newest})", None)]
         choices += [(releases.iso_date(r), int(r)) for r in downloaded]
-        if rf2.release is not None and str(rf2.release) not in downloaded:
-            date = releases.iso_date(str(rf2.release))
-            choices.append((f"{date} (not downloaded)", rf2.release))
-        choices.append((OWN_FOLDER_NAME, OWN_FOLDER))
+        own = rf2.filepath is not None
+        # With a folder in use, the list keeps what it showed
+        current = self.release_options.currentData() if own else rf2.release
+        if current is not None and str(current) not in downloaded:
+            if current == rf2.release:
+                date = releases.iso_date(str(current))
+                choices.append((f"{date} (not downloaded)", current))
+            else:
+                current = None
 
-        current = OWN_FOLDER if rf2.filepath is not None else rf2.release
         # Filled here, not chosen by the user
         blocked = self.release_options.blockSignals(True)
         self.release_options.clear()
@@ -167,14 +218,26 @@ class SnomedPage(StepPage):
         )
         self.release_options.blockSignals(blocked)
 
+        blocked = self.folder_radio.blockSignals(True)
+        (self.folder_radio if own else self.downloaded_radio).setChecked(True)
+        self.folder_radio.blockSignals(blocked)
+        self.no_release_hint.setVisible(not downloaded)
+        self._enable_release_controls()
+
     def release_chosen(self, index: int) -> None:
-        choice = self.release_options.itemData(index)
         rf2 = PARAMS.snomed.rf2
-        if choice == OWN_FOLDER:
+        rf2.release = self.release_options.itemData(index)
+        rf2.filepath = None
+        self.logger.debug(f"RF2 release changed to: {rf2}")
+
+    def folder_chosen(self, own: bool) -> None:
+        rf2 = PARAMS.snomed.rf2
+        if own:
             rf2.release, rf2.filepath = None, self.folder_input.text()
         else:
-            rf2.release, rf2.filepath = choice, None
-        self.folder_box.setVisible(choice == OWN_FOLDER)
+            rf2.release = self.release_options.currentData()
+            rf2.filepath = None
+        self._enable_release_controls()
         self.logger.debug(f"RF2 release changed to: {rf2}")
 
     def folder_changed(self, text: str) -> None:
@@ -229,12 +292,9 @@ class SnomedPage(StepPage):
         if PARAMS.snomed.api_schema == "rf2":
             path = PARAMS.snomed.rf2.filepath
             # A release that is not downloaded is offered when a run is asked
-            if path is None:
-                return []
-            if not path.strip():
-                return [(self.folder_box, "Select the RF2 Snapshot directory.")]
-            if not os.path.isdir(os.path.expanduser(path.strip())):
-                return [(self.folder_box, f"{path} is not a directory.")]
+            if path is not None and (message := snapshot_problem(path)):
+                return [(self.release_box, message)]
+            return []
         elif message := url_problem(PARAMS.snomed.url.strip()):
             return [(self.url_box, message)]
         return []

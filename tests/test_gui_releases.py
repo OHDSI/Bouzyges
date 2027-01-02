@@ -62,12 +62,12 @@ class ReleaseWindowTest(WindowTest):
         manager = self.open_manager()
         self.assertEqual(manager.table.item(0, 0).text(), "2020-01-01")
         self.assertEqual(manager.table.item(0, 1).text(), "")
-        self.assertEqual(manager.table.item(0, 2).text(), "MLDS")
+        self.assertEqual(manager.table.item(0, 2).text(), "NLM")
         self.assertFalse(manager.delete_button.isEnabled())
 
         # Without credentials it says which are missing
         manager.download_button.click()
-        self.assertIn("MLDS_USERNAME", manager.status.text())
+        self.assertIn("UMLS_API_KEY", manager.status.text())
         self.assertEqual(self.servers.requests[1:], [])
 
         os.environ["UMLS_API_KEY"] = "secret"
@@ -130,21 +130,56 @@ class ReleaseWindowTest(WindowTest):
         )
         options.setCurrentIndex(options.findText("2019-07-31"))
         self.assertEqual(PARAMS.snomed.rf2.release, 20190731)
-        self.assertTrue(page.folder_box.isHidden())
+        self.assertTrue(page.downloaded_radio.isChecked())
+        self.assertFalse(page.folder_field.isEnabled())
         self.assertIn("release 2019-07-31", page.summary())
 
-        options.setCurrentIndex(options.findText("My own RF2 folder"))
+        page.folder_radio.click()
         self.assertIsNone(PARAMS.snomed.rf2.release)
-        self.assertFalse(page.folder_box.isHidden())
+        self.assertFalse(page.downloaded_radio.isChecked())
+        self.assertFalse(options.isEnabled())
+        self.assertTrue(page.folder_field.isEnabled())
         self.assertEqual(len(page.problems()), 1)
+
         page.folder_input.setText(str(self.directory))
         self.assertEqual(PARAMS.snomed.rf2.filepath, str(self.directory))
+        self.assertIn("not a complete Snapshot", page.problems()[0])
+        snapshot = releases.find("20200101").path
+        page.folder_input.setText(str(snapshot))
         self.assertEqual(page.problems(), [])
 
-        PARAMS.snomed.rf2.filepath = None
+        # Back to the release that was chosen before
+        page.downloaded_radio.click()
+        self.assertEqual(PARAMS.snomed.rf2.release, 20190731)
+        self.assertIsNone(PARAMS.snomed.rf2.filepath)
+
         PARAMS.snomed.rf2.release = 20180101
         self.window.load_pages()
         self.assertEqual(options.currentText(), "2018-01-01 (not downloaded)")
+
+    def test_only_a_server_has_a_connection_test(self):
+        page = self.window.snomed
+        self.assertTrue(page.connection.isHidden())
+        page.schema_options.setCurrentIndex(1)
+        self.assertFalse(page.connection.isHidden())
+        self.assertTrue(page.release_box.isHidden())
+
+    def test_manager_asks_nlm_unless_told_otherwise(self):
+        os.environ["MLDS_USERNAME"] = "user"
+        os.environ["MLDS_PASSWORD"] = "password"
+        manager = self.open_manager()
+        texts = [
+            manager.source.itemText(i) for i in range(manager.source.count())
+        ]
+        self.assertEqual(texts, ["NLM", "MLDS"])
+        self.assertEqual(manager.table.item(0, 2).text(), "NLM")
+        manager.source.setCurrentIndex(1)
+        self.wait(
+            lambda: (
+                manager.table.item(0, 2) is not None
+                and manager.table.item(0, 2).text() == "MLDS"
+            )
+        )
 
     def test_run_without_a_release_offers_to_download(self):
         self.window.review.show_state()

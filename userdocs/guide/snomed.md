@@ -17,7 +17,7 @@ Bouzyges downloads and keeps releases of the International Edition. You can get 
 | [MLDS](https://mlds.ihtsdotools.org/), of SNOMED International | `MLDS_USERNAME`, `MLDS_PASSWORD` | your MLDS login |
 | [NLM](https://uts.nlm.nih.gov/uts/), the National Library of Medicine | `UMLS_API_KEY` | the API key in your UTS profile |
 
-If you set both, MLDS is used unless you choose otherwise. Set the variables as you set [API keys](language-models.md#api-keys-and-the-env-file): in the environment, in `.env` files, or in the window for one session.
+The window asks NLM unless you choose MLDS in its "Source" box. `snomedctl` uses the provider whose credentials you have set, and MLDS if you have set both. Set the variables as you set [API keys](language-models.md#api-keys-and-the-env-file): in the environment, in `.env` files, or in the window for one session.
 
 In the window, press "SNOMED CT releases" on the home screen, or "Manage releases" on the "SNOMED CT source" step. The window lists the releases you have and those the provider offers, downloads one and deletes one.
 
@@ -38,7 +38,7 @@ A download is about 600 MB. Of it, Bouzyges keeps the files it reads, about 1 GB
 
 ## Choosing a release
 
-A run never downloads. By default it reads the newest release you have downloaded. To name one, choose it in the "Release" box, or set in the config file the date of the release as `YYYYMMDD`:
+A run never downloads. By default it reads the newest release you have downloaded. To name one, choose it under "A downloaded release" on the "SNOMED CT source" step, or set in the config file the date of the release as `YYYYMMDD`:
 
 ```yaml
 snomed:
@@ -50,7 +50,7 @@ If the release is not there, the window asks whether to download SNOMED CT first
 
 ### Your own RF2 files
 
-Any RF2 release can be used, such as a national edition or a release you already have, but your mileage may vary: only the International Edition is supported, with en-US terms. Choose "My own RF2 folder" in the "Release" box, or set the path of its `Snapshot` directory:
+Any RF2 release can be used, such as a national edition or a release you already have, but your mileage may vary: only the International Edition is supported, with en-US terms. Choose "My own RF2 Snapshot folder" on the "SNOMED CT source" step, or set the path of its `Snapshot` directory:
 
 ```yaml
 snomed:

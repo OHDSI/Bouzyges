@@ -20,7 +20,10 @@ class _Choice(QtWidgets.QFrame):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(6)
-        layout.addWidget(heading(title, 1.15))
+        name = heading(title, 1.15)
+        # Wraps in a small window, for the cards to stay side by side
+        name.setWordWrap(True)
+        layout.addWidget(name)
         layout.addWidget(hint(explanation))
         layout.addStretch()
         self.button = QtWidgets.QPushButton(action)
@@ -70,29 +73,26 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         set_icon(self.open_button, QtGui.QIcon.ThemeIcon.FolderOpen)
         self.open_button.clicked.connect(lambda: self.open_requested.emit())
 
-        # Side by side, to leave the height to the ox
-        choices = QtWidgets.QHBoxLayout()
-        choices.setSpacing(12)
-        choices.addWidget(new, 1)
-        choices.addWidget(load, 1)
-        choices.addWidget(earlier, 1)
-
-        # Not a way to go on, so smaller than those
-        self.releases_button = QtWidgets.QPushButton("SNOMED CT releases")
-        self.releases_button.setToolTip(
-            "Download or delete the releases that runs read"
+        releases = _Choice(
+            "SNOMED CT releases",
+            "Download or delete the releases that runs read.",
+            "Manage releases",
         )
+        self.releases_button = releases.button
+        set_icon(self.releases_button, QtGui.QIcon.ThemeIcon.DocumentSave)
         self.releases_button.clicked.connect(
             lambda: self.releases_requested.emit()
         )
-        manage = QtWidgets.QHBoxLayout()
-        manage.addStretch()
-        manage.addWidget(self.releases_button)
-        manage.addStretch()
+
+        # Side by side, to leave the height to the ox
+        choices = QtWidgets.QHBoxLayout()
+        choices.setSpacing(8)
+        for choice in (new, load, earlier, releases):
+            choices.addWidget(choice, 1)
 
         column = QtWidgets.QWidget()
-        # Wider than the ox, for the three choices to fit side by side
-        column.setMaximumWidth(self.animation.natural_size().width() * 3 // 2)
+        # Wider than the ox, for the four choices to fit side by side
+        column.setMaximumWidth(self.animation.natural_size().width() * 2)
         layout = QtWidgets.QVBoxLayout(column)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
@@ -105,8 +105,6 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         layout.addLayout(ox, 1000)
         layout.addSpacing(6)
         layout.addLayout(choices)
-        layout.addSpacing(6)
-        layout.addLayout(manage)
         layout.addStretch(1)
 
         # Centred by stretches: an alignment would cut wrapped text short
@@ -117,3 +115,11 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         page = QtWidgets.QWidget()
         page.setLayout(row)
         self.setWidget(page)
+
+    def minimumSizeHint(self) -> QtCore.QSize:
+        """The window gets no narrower than the cards, in whatever font."""
+        size = super().minimumSizeHint()
+        size.setWidth(
+            max(size.width(), self.widget().minimumSizeHint().width())
+        )
+        return size
