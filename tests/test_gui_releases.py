@@ -92,15 +92,16 @@ class ReleaseWindowTest(WindowTest):
         self.assertEqual(releases.cached(), [])
         self.assertEqual(options.findText("2019-07-31"), -1)
 
-    def test_atlas_is_asked_on_click_only(self):
+    def test_athena_is_asked_on_click_only(self):
         manager = self.open_manager()
-        asked = [r for r in self.servers.requests if "WebAPI" in r.url.path]
+        hosts = ("athena.ohdsi.org", "api.github.com")
+        asked = [r for r in self.servers.requests if r.url.host in hosts]
         self.assertEqual(asked, [])
 
         def ask() -> str:
-            manager.atlas_button.click()
-            self.wait(lambda: manager.atlas_button.isEnabled())
-            return manager.atlas_text.text()
+            manager.athena_button.click()
+            self.wait(lambda: manager.athena_button.isEnabled())
+            return manager.athena_text.text()
 
         def marked() -> list[str]:
             return [
@@ -110,19 +111,19 @@ class ReleaseWindowTest(WindowTest):
                 == "#ffe08a"
             ]
 
-        self.servers.atlas_version = rf.atlas_version("2019-07-31")
+        self.servers.notes = [rf.notes("v20200301", "2019-07-31")]
         text = ask()
-        self.assertIn("demo Atlas, source Demo counts (DEMO)", text)
-        self.assertIn("International 2019-07-31", text)
+        self.assertIn("Athena has vocabulary release v20200301", text)
+        self.assertIn("International 2019-07-31.", text)
         self.assertEqual(marked(), ["2019-07-31"])
         self.assertEqual(manager.selected(), "20190731")
 
-        self.servers.atlas_version = rf.atlas_version("2018-01-31")
+        self.servers.notes = [rf.notes("v20200301", "2018-01-31")]
         self.assertIn("not in the list", ask())
         self.assertEqual(marked(), [])
 
-        self.servers.atlas_status = 401
-        self.assertIn("HTTP 401", ask())
+        self.servers.athena_status = 403
+        self.assertIn("HTTP 403", ask())
         self.assertEqual(marked(), [])
 
     def test_cancelled_download_keeps_nothing(self):

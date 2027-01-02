@@ -21,7 +21,7 @@ from bouzyges import releases, snomedctl
 from bouzyges.releases import (
     ReleaseError,
     ReleaseNotAvailable,
-    atlas,
+    athena,
     providers,
 )
 from bouzyges.releases.providers import MLDS, NLM, download, provider_for
@@ -289,40 +289,66 @@ class TestLists(ReleaseCase):
         self.assertEqual(provider_for("nlm").name, "nlm")
 
 
-class TestAtlas(ReleaseCase):
-    def test_version_of_the_priority_source(self):
-        found = atlas.snomed_version(self.servers.client())
+class TestAthena(ReleaseCase):
+    def ask(self) -> athena.AthenaVersion:
+        return athena.snomed_version(self.servers.client())
+
+    def test_date_from_the_notes_of_the_release_athena_serves(self):
+        # A newer release that Athena does not serve yet is passed over
+        self.servers.notes.insert(0, rf.notes("v20200901", "2020-07-31"))
         self.assertEqual(
-            found, atlas.AtlasVersion("DEMO", "Demo counts", "20200101")
+            self.ask(),
+            athena.AthenaVersion("v20200301", "20200101", "v20200301"),
         )
         self.assertEqual(
-            [r.url.path for r in self.servers.requests],
-            [
-                "/WebAPI/source/priorityVocabulary",
-                "/WebAPI/vocabulary/DEMO/vocabularies",
-            ],
+            [r.url.host for r in self.servers.requests],
+            ["athena.ohdsi.org", "api.github.com"],
         )
         # Nothing about the user
         for request in self.servers.requests:
             self.assertNotIn("Authorization", request.headers)
             self.assertNotIn("Cookie", request.headers)
 
+    def test_release_without_snomed_keeps_the_date_before(self):
+        self.servers.athena_release = "v20200901"
+        self.servers.notes.insert(0, rf.notes("v20200901", None))
+        self.assertEqual(
+            self.ask(),
+            athena.AthenaVersion("v20200901", "20200101", "v20200301"),
+        )
+
     def test_the_date_is_never_guessed(self):
-        for version in (
-            "2024-09-01 SNOMED CT US Edition",
-            "SNOMED CT International Edition",
-            "2024-13-01 SNOMED CT International Edition",
-            "v2024-08-01",
+        self.servers.athena_release = "v20200901"
+        for body in (
+            "SNOMED has been updated to its latest version",
+            "2020-13-01 SNOMED CT International",
+            "2020-01-31 SNOMED CT International, was "
+            "2019-07-31 SNOMED CT International",
         ):
-            with self.subTest(version=version):
-                self.servers.atlas_version = version
-                with self.assertRaisesRegex(ReleaseError, "no International"):
-                    atlas.snomed_version(self.servers.client())
+            with self.subTest(body=body):
+                latest = {"tag_name": "v20200901_2.000000", "body": body}
+                self.servers.notes = [
+                    latest,
+                    rf.notes("v20200301", "2020-01-01"),
+                ]
+                with self.assertRaisesRegex(ReleaseError, "no single"):
+                    self.ask()
 
     def test_failures(self):
-        self.servers.atlas_status = 401
-        with self.assertRaisesRegex(ReleaseError, "HTTP 401"):
-            atlas.snomed_version(self.servers.client())
+        for attribute, value, message in (
+            ("athena_release", "v20210101", "no release notes"),
+            ("athena_release", "5.0", "no vocabulary release"),
+            ("athena_status", 403, "Athena answered HTTP 403"),
+            ("github_status", 403, "GitHub answered HTTP 403"),
+            ("notes", [rf.notes("v20200301", None)], "No recent"),
+            ("notes", {"message": "x"}, "listed no vocabulary"),
+        ):
+            with self.subTest(message=message):
+                before = getattr(self.servers, attribute)
+                setattr(self.servers, attribute, value)
+                with self.assertRaisesRegex(ReleaseError, message):
+                    self.ask()
+                setattr(self.servers, attribute, before)
 
         def offline(request):
             raise httpx2.ConnectError("offline")
@@ -330,12 +356,11 @@ class TestAtlas(ReleaseCase):
         for answer, message in (
             (offline, "Could not reach"),
             (lambda r: httpx2.Response(200, text="<html>"), "JSON"),
-            (lambda r: httpx2.Response(200, json=[]), "no vocabulary source"),
         ):
             with self.subTest(message=message):
                 self.servers.answer = answer
                 with self.assertRaisesRegex(ReleaseError, message):
-                    atlas.snomed_version(self.servers.client())
+                    self.ask()
 
 
 class TestArchives(ReleaseCase):

@@ -16,7 +16,7 @@ from bouzyges.releases import (
     format_size,
     iso_date,
 )
-from bouzyges.releases.atlas import AtlasVersion, snomed_version
+from bouzyges.releases.athena import AthenaVersion, snomed_version
 from bouzyges.releases.providers import (
     PROVIDERS,
     AvailableRelease,
@@ -31,8 +31,8 @@ from .environment import EnvironmentDialog
 from .widgets import heading, hint, set_icon
 
 COLUMNS = ("Release", "Downloaded")
-# Behind the row of the release that Atlas has, in light and dark themes
-ATLAS_COLOR = "#ffe08a"
+# Behind the row of the release that Athena has, in light and dark themes
+ATHENA_COLOR = "#ffe08a"
 # How long closing waits for a download to stop
 STOP_TIMEOUT = 10.0
 
@@ -82,8 +82,8 @@ are made on a thread of their own, which reports through the signals.
         self._cancel = threading.Event()
         # Selected once it is listed
         self._wanted: str | None = None
-        # What the OHDSI demo Atlas has, once asked
-        self._atlas: AtlasVersion | None = None
+        # What OHDSI Athena has, once asked
+        self._athena: AthenaVersion | None = None
 
         layout = QtWidgets.QVBoxLayout(self)
         layout.addWidget(heading("SNOMED CT releases", 1.15))
@@ -132,19 +132,21 @@ are made on a thread of their own, which reports through the signals.
         self.table.itemSelectionChanged.connect(self._update_buttons)
         layout.addWidget(self.table, 1)
 
-        self.atlas_button = QtWidgets.QPushButton("What OHDSI Atlas has today?")
-        self.atlas_button.setToolTip(
-            "Ask the public OHDSI demo Atlas which release its vocabularies "
-            "are built on"
+        self.athena_button = QtWidgets.QPushButton(
+            "What OHDSI Athena has today?"
         )
-        self.atlas_button.setAutoDefault(False)
-        self.atlas_button.clicked.connect(self.ask_atlas)
-        self.atlas_text = hint()
-        self.atlas_text.hide()
+        self.athena_button.setToolTip(
+            "Ask athena.ohdsi.org for its vocabulary release, and GitHub for "
+            "the SNOMED CT date in the notes of that release"
+        )
+        self.athena_button.setAutoDefault(False)
+        self.athena_button.clicked.connect(self.ask_athena)
+        self.athena_text = hint()
+        self.athena_text.hide()
         layout.addWidget(
-            self.atlas_button, 0, QtCore.Qt.AlignmentFlag.AlignLeft
+            self.athena_button, 0, QtCore.Qt.AlignmentFlag.AlignLeft
         )
-        layout.addWidget(self.atlas_text)
+        layout.addWidget(self.athena_text)
 
         self.status = hint()
         layout.addWidget(self.status)
@@ -254,7 +256,7 @@ are made on a thread of their own, which reports through the signals.
                 item = QtWidgets.QTableWidgetItem(text)
                 item.setData(QtCore.Qt.ItemDataRole.UserRole, release)
                 self.table.setItem(row, column, item)
-        self._show_atlas(listed)
+        self._show_athena(listed)
         if selected in listed:
             self.table.selectRow(listed.index(selected))
             if selected == self._wanted:
@@ -282,22 +284,25 @@ are made on a thread of their own, which reports through the signals.
         ):
             widget.setEnabled(idle)
 
-    ## Atlas
-    def ask_atlas(self) -> None:
-        self._atlas = None
+    ## Athena
+    def ask_athena(self) -> None:
+        self._athena = None
         self._fill()
-        self.atlas_button.setEnabled(False)
-        self.atlas_text.setText("Asking the OHDSI demo Atlas...")
-        self.atlas_text.show()
+        self.athena_button.setEnabled(False)
+        self.athena_text.setText("Asking OHDSI Athena...")
+        self.athena_text.show()
 
         def answered(result, error) -> None:
-            self.atlas_button.setEnabled(True)
+            self.athena_button.setEnabled(True)
             if error is not None:
-                self.atlas_text.setText(self._describe(error))
+                self.athena_text.setText(
+                    "SNOMED CT International version unknown. "
+                    + self._describe(error)
+                )
                 return
-            self._atlas = result
+            self._athena = result
             self._fill()
-            if item := self._atlas_item():
+            if item := self._athena_item():
                 # Selected too, for "Download" not to act on a row out of sight
                 self.table.selectRow(item.row())
                 self.table.scrollToItem(
@@ -307,33 +312,38 @@ are made on a thread of their own, which reports through the signals.
 
         self._in_background(snomed_version, answered)
 
-    def _atlas_item(self) -> QtWidgets.QTableWidgetItem | None:
+    def _athena_item(self) -> QtWidgets.QTableWidgetItem | None:
         for row in range(self.table.rowCount()):
             item = self.table.item(row, 0)
             release = item.data(QtCore.Qt.ItemDataRole.UserRole)
-            if self._atlas and release == self._atlas.release:
+            if self._athena and release == self._athena.release:
                 return item
         return None
 
-    def _show_atlas(self, listed: list[str]) -> None:
-        """Mark the release of Atlas in the table, and say what it is."""
-        atlas = self._atlas
-        if atlas is None:
+    def _show_athena(self, listed: list[str]) -> None:
+        """Mark the release of Athena in the table, and say what it is."""
+        athena = self._athena
+        if athena is None:
             return
         absent = (
-            "" if atlas.release in listed else " That date is not in the list."
+            "" if athena.release in listed else " That date is not in the list."
         )
-        self.atlas_text.setText(
-            f"The public OHDSI demo Atlas, source {atlas.source_name} "
-            f"({atlas.source_key}), has SNOMED CT International "
-            f"{iso_date(atlas.release)}. Your own ATLAS may differ.{absent}"
+        earlier = (
+            ""
+            if athena.noted_in == athena.vocabulary_release
+            else f" (unchanged since {athena.noted_in})"
         )
-        if atlas.release not in listed:
+        self.athena_text.setText(
+            f"OHDSI Athena has vocabulary release {athena.vocabulary_release}, "
+            "with SNOMED CT International "
+            f"{iso_date(athena.release)}{earlier}.{absent}"
+        )
+        if athena.release not in listed:
             return
-        row = listed.index(atlas.release)
+        row = listed.index(athena.release)
         for column in range(self.table.columnCount()):
             item = self.table.item(row, column)
-            item.setBackground(QtGui.QColor(ATLAS_COLOR))
+            item.setBackground(QtGui.QColor(ATHENA_COLOR))
             item.setForeground(QtGui.QColor("black"))
 
     ## Downloading

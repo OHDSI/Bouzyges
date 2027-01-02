@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx2
 
 from bouzyges import releases
-from bouzyges.releases import atlas, providers
+from bouzyges.releases import athena, providers
 
 from tests import rf2_fixture as fx
 
@@ -85,11 +85,16 @@ def nlm_item(release: str, name: str | None = None) -> dict:
     }
 
 
-def atlas_version(international: str) -> str:
-    return (
-        f"{international} SNOMED CT International Edition; "
-        "2024-09-01 SNOMED CT US Edition"
-    )
+def notes(tag: str, international: str | None) -> dict[str, object]:
+    """A release of OHDSI/Vocabulary-v5.0, which may leave SNOMED CT alone."""
+    body = "Notes"
+    if international:
+        body = (
+            "SNOMED has been updated according to the following versions:\n"
+            f"- {international} SNOMED CT International\n"
+            "- 2024-09-01 SNOMED CT US Edition\n"
+        )
+    return {"tag_name": f"{tag}_1.000000", "body": body}
 
 
 class FakeServers:
@@ -104,9 +109,11 @@ requests made.
         self.requests: list[httpx2.Request] = []
         self.status = 200
         self.truncate = False
-        # What the WebAPI of Atlas says of SNOMED, and its status
-        self.atlas_version = atlas_version("2020-01-01")
-        self.atlas_status = 200
+        # What Athena and the release notes on GitHub say, and their status
+        self.athena_release = "v20200301"
+        self.notes = [notes("v20200301", "2020-01-01")]
+        self.athena_status = 200
+        self.github_status = 200
 
     def client(self) -> httpx2.Client:
         return httpx2.Client(
@@ -116,17 +123,11 @@ requests made.
     def answer(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         url = str(request.url)
-        if url.startswith(atlas.WEBAPI):
-            if self.atlas_status != 200:
-                return httpx2.Response(self.atlas_status)
-            if url.endswith("/source/priorityVocabulary"):
-                source = {"sourceKey": "DEMO", "sourceName": "Demo counts"}
-                return httpx2.Response(200, json=source)
-            entry_ = {
-                "VOCABULARY_ID": "SNOMED",
-                "VOCABULARY_VERSION": self.atlas_version,
-            }
-            return httpx2.Response(200, json=[{"VOCABULARY_ID": "x"}, entry_])
+        if url == athena.ATHENA:
+            version = {"vocabularyVersion": self.athena_release}
+            return httpx2.Response(self.athena_status, json=version)
+        if url.startswith(athena.NOTES):
+            return httpx2.Response(self.github_status, json=self.notes)
         if url == providers.MLDS_FEED:
             entries = (
                 entry(
