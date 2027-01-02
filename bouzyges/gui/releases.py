@@ -4,7 +4,6 @@ in the window downloads one.
 """
 
 import threading
-from collections.abc import Callable
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
@@ -16,17 +15,16 @@ from bouzyges.releases import (
     format_size,
     iso_date,
 )
-from bouzyges.releases.athena import AthenaVersion, snomed_version
 from bouzyges.releases.providers import (
     PROVIDERS,
     AvailableRelease,
     Provider,
     download,
     provider_for,
-    redact,
 )
 from bouzyges.utils.logger import LOGGER
 
+from .athena import AthenaLookup, Background, describe
 from .environment import EnvironmentDialog
 from .widgets import heading, hint, set_icon
 
@@ -64,8 +62,6 @@ are made on a thread of their own, which reports through the signals.
     """The environment variables were edited from here"""
 
     _progressed = QtCore.pyqtSignal(str, object, object)
-    _returned = QtCore.pyqtSignal(object, object, object)
-    """What to call with the result, the result, and the error"""
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
@@ -82,8 +78,7 @@ are made on a thread of their own, which reports through the signals.
         self._cancel = threading.Event()
         # Selected once it is listed
         self._wanted: str | None = None
-        # What OHDSI Athena has, once asked
-        self._athena: AthenaVersion | None = None
+        self._background = Background(self)
 
         layout = QtWidgets.QVBoxLayout(self)
         layout.addWidget(heading("SNOMED CT releases", 1.15))
@@ -132,21 +127,10 @@ are made on a thread of their own, which reports through the signals.
         self.table.itemSelectionChanged.connect(self._update_buttons)
         layout.addWidget(self.table, 1)
 
-        self.athena_button = QtWidgets.QPushButton(
-            "What OHDSI Athena has today?"
-        )
-        self.athena_button.setToolTip(
-            "Ask athena.ohdsi.org for its vocabulary release, and GitHub for "
-            "the SNOMED CT date in the notes of that release"
-        )
-        self.athena_button.setAutoDefault(False)
-        self.athena_button.clicked.connect(self.ask_athena)
-        self.athena_text = hint()
-        self.athena_text.hide()
-        layout.addWidget(
-            self.athena_button, 0, QtCore.Qt.AlignmentFlag.AlignLeft
-        )
-        layout.addWidget(self.athena_text)
+        self.athena = AthenaLookup("What OHDSI Athena has today?", self.logger)
+        self.athena.asked.connect(self._fill)
+        self.athena.found.connect(self._select_athena)
+        layout.addWidget(self.athena)
 
         self.status = hint()
         layout.addWidget(self.status)
@@ -173,7 +157,6 @@ are made on a thread of their own, which reports through the signals.
         layout.addLayout(buttons)
 
         self._progressed.connect(self._show_progress)
-        self._returned.connect(lambda then, result, error: then(result, error))
         self._fill()
 
     @property
@@ -189,33 +172,6 @@ are made on a thread of their own, which reports through the signals.
         else:
             self.status.clear()
             self.refresh()
-
-    def _in_background(
-        self, work: Callable[[], object], then: Callable
-    ) -> threading.Thread:
-        """Call `then` with what `work` returns or raises, on this thread."""
-
-        def run() -> None:
-            result, error = None, None
-            try:
-                result = work()
-            except Exception as e:
-                error = e
-            try:
-                self._returned.emit(then, result, error)
-            except RuntimeError:
-                pass  # The window is gone
-
-        thread = threading.Thread(target=run, daemon=True)
-        thread.start()
-        return thread
-
-    def _describe(self, error: Exception) -> str:
-        message = redact(str(error))
-        if not isinstance(error, ReleaseError):
-            message = f"{type(error).__name__}: {message}"
-        self.logger.error(message)
-        return message
 
     ## Listing
     def refresh(self) -> None:
@@ -234,10 +190,10 @@ are made on a thread of their own, which reports through the signals.
                 self.available = result
                 self.status.clear()
             else:
-                self.status.setText(self._describe(error))
+                self.status.setText(describe(error, self.logger))
             self._fill()
 
-        self._in_background(provider.list_releases, listed)
+        self._background.run(provider.list_releases, listed)
 
     def _fill(self) -> None:
         """A row for every release that is downloaded or can be."""
@@ -285,75 +241,34 @@ are made on a thread of their own, which reports through the signals.
             widget.setEnabled(idle)
 
     ## Athena
-    def ask_athena(self) -> None:
-        self._athena = None
-        self._fill()
-        self.athena_button.setEnabled(False)
-        self.athena_text.setText("Asking OHDSI Athena...")
-        self.athena_text.show()
-
-        def answered(result, error) -> None:
-            self.athena_button.setEnabled(True)
-            if error is not None:
-                self.athena_text.setText(
-                    "SNOMED CT International version unknown. "
-                    + self._describe(error)
-                )
-                return
-            self._athena = result
-            self._fill()
-            if item := self._athena_item():
-                # Selected too, for "Download" not to act on a row out of sight
-                self.table.selectRow(item.row())
-                self.table.scrollToItem(
-                    item,
-                    QtWidgets.QAbstractItemView.ScrollHint.PositionAtCenter,
-                )
-
-        def asking_github(vocabulary_release: str) -> None:
-            text = (
-                f"OHDSI Athena has vocabulary release {vocabulary_release}. "
-                "Asking GitHub for the SNOMED CT date in its release notes..."
-            )
-            # From the thread that asks, and queued ahead of the answer
-            self._returned.emit(
-                lambda *_: self.athena_text.setText(text), None, None
-            )
-
-        self._in_background(
-            lambda: snomed_version(asking_github=asking_github), answered
-        )
-
     def _athena_item(self) -> QtWidgets.QTableWidgetItem | None:
+        version = self.athena.version
         for row in range(self.table.rowCount()):
             item = self.table.item(row, 0)
             release = item.data(QtCore.Qt.ItemDataRole.UserRole)
-            if self._athena and release == self._athena.release:
+            if version and release == version.release:
                 return item
         return None
 
+    def _select_athena(self) -> None:
+        self._fill()
+        if item := self._athena_item():
+            # Selected too, for "Download" not to act on a row out of sight
+            self.table.selectRow(item.row())
+            self.table.scrollToItem(
+                item, QtWidgets.QAbstractItemView.ScrollHint.PositionAtCenter
+            )
+
     def _show_athena(self, listed: list[str]) -> None:
         """Mark the release of Athena in the table, and say what it is."""
-        athena = self._athena
-        if athena is None:
+        version = self.athena.version
+        if version is None:
             return
-        absent = (
-            "" if athena.release in listed else " That date is not in the list."
-        )
-        earlier = (
-            ""
-            if athena.noted_in == athena.vocabulary_release
-            else f" for {athena.noted_in}, the last to change SNOMED CT"
-        )
-        self.athena_text.setText(
-            f"OHDSI Athena has vocabulary release {athena.vocabulary_release}, "
-            "with SNOMED CT International "
-            f"{iso_date(athena.release)}. The date is from the OHDSI release "
-            f"notes on GitHub{earlier}.{absent}"
-        )
-        if athena.release not in listed:
+        if version.release not in listed:
+            self.athena.say(" That date is not in the list.")
             return
-        row = listed.index(athena.release)
+        self.athena.say()
+        row = listed.index(version.release)
         for column in range(self.table.columnCount()):
             item = self.table.item(row, column)
             item.setBackground(QtGui.QColor(ATHENA_COLOR))
@@ -393,7 +308,7 @@ are made on a thread of their own, which reports through the signals.
                     f"Download of {date} stopped. Nothing was kept."
                 )
             else:
-                self.status.setText(self._describe(error))
+                self.status.setText(describe(error, self.logger))
             self._fill()
             if error is None:
                 self.releases_changed.emit()
@@ -401,7 +316,7 @@ are made on a thread of their own, which reports through the signals.
         self.status.setText(f"Downloading release {iso_date(release)}...")
         self.progress_bar.setRange(0, 0)
         self.progress_bar.show()
-        self._download = self._in_background(
+        self._download = self._background.run(
             lambda: download(provider, release, report), finished
         )
         self._update_buttons()
@@ -444,7 +359,7 @@ are made on a thread of their own, which reports through the signals.
         try:
             releases.delete(release)
         except ReleaseError as e:
-            self.status.setText(self._describe(e))
+            self.status.setText(describe(e, self.logger))
         else:
             self.status.setText(f"Release {iso_date(release)} is deleted.")
         self._fill()

@@ -164,7 +164,7 @@ on that screen, to review or resume it.
         # Made when first asked for
         self.release_manager: ReleaseManager | None = None
         self.welcome.releases_requested.connect(lambda: self.open_releases())
-        self.snomed.releases_requested.connect(lambda: self.open_releases())
+        self.snomed.releases_requested.connect(self.open_releases)
         self.run_screen.release_missing.connect(self._offer_later)
 
         # Smaller than this, the steps and the log leave each other no room
@@ -371,6 +371,9 @@ on that screen, to review or resume it.
             )
             self.release_manager.environment_changed.connect(
                 self._environment_edited
+            )
+            self.release_manager.finished.connect(
+                lambda _: self.snomed.releases_closed()
             )
         self.release_manager.show_releases(wanted)
 

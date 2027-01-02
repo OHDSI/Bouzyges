@@ -99,9 +99,9 @@ class ReleaseWindowTest(WindowTest):
         self.assertEqual(asked, [])
 
         def ask() -> str:
-            manager.athena_button.click()
-            self.wait(lambda: manager.athena_button.isEnabled())
-            return manager.athena_text.text()
+            manager.athena.button.click()
+            self.wait(lambda: manager.athena.button.isEnabled())
+            return manager.athena.text.text()
 
         def marked() -> list[str]:
             return [
@@ -131,6 +131,69 @@ class ReleaseWindowTest(WindowTest):
         self.assertIn("HTTP 403", ask())
         self.assertEqual(marked(), [])
 
+    def match(self, date: str):
+        """Press the button of the source page, with Athena at `date`."""
+        self.servers.notes = [rf.notes("v20200301", date)]
+        page = self.window.snomed
+        page.athena.button.click()
+        self.wait(lambda: page.athena.button.isEnabled())
+        return page, page.athena.text.text()
+
+    def test_source_page_chooses_the_release_of_athena(self):
+        rf.downloaded("20190731")
+        rf.downloaded("20200101")
+        self.window.load_pages()
+        self.assertEqual(self.servers.requests, [])
+        page, text = self.match("2019-07-31")
+        self.assertIn("release notes on GitHub. It is downloaded, and", text)
+        self.assertEqual(PARAMS.snomed.rf2.release, 20190731)
+        self.assertEqual(page.release_options.currentText(), "2019-07-31")
+        self.assertTrue(page.download_match_button.isHidden())
+        # What is said follows what is chosen
+        page.release_options.setCurrentIndex(0)
+        self.assertTrue(page.athena.text.text().endswith("It is downloaded."))
+
+        # A failure changes nothing
+        self.servers.athena_status = 403
+        page, text = self.match("2020-01-01")
+        self.assertIn("version unknown. OHDSI Athena answered", text)
+        self.assertIsNone(PARAMS.snomed.rf2.release)
+        self.assertTrue(page.download_match_button.isHidden())
+
+    def test_source_page_offers_to_download_the_release_of_athena(self):
+        os.environ["UMLS_API_KEY"] = "secret"
+        page, text = self.match("2019-07-31")
+        self.assertTrue(text.endswith("It is not downloaded."))
+        self.assertIsNone(PARAMS.snomed.rf2.release)
+        self.assertFalse(page.download_match_button.isHidden())
+
+        # Closed without downloading: nothing is chosen, now or later
+        page.download_match_button.click()
+        manager = self.window.release_manager
+        self.addCleanup(manager.stop)
+        self.wait(lambda: manager.table.rowCount() == 2)
+        self.assertEqual(manager.selected(), "20190731")
+        manager.close_button.click()
+        self.assertIsNone(PARAMS.snomed.rf2.release)
+
+        page.download_match_button.click()
+        self.wait(lambda: manager.table.rowCount() == 2)
+        manager.download_button.click()
+        self.wait(lambda: not manager.downloading)
+        self.assertIsNone(PARAMS.snomed.rf2.release)
+        manager.close_button.click()
+        self.assertEqual(PARAMS.snomed.rf2.release, 20190731)
+        self.assertIn("chosen for the run", page.athena.text.text())
+        self.assertTrue(page.download_match_button.isHidden())
+
+    def test_own_folder_is_not_replaced_by_the_release_of_athena(self):
+        rf.downloaded("20190731")
+        self.window.load_pages()
+        page = self.window.snomed
+        page.folder_radio.click()
+        self.assertFalse(page.athena.isEnabled())
+        self.assertIsNone(PARAMS.snomed.rf2.release)
+
     def test_athena_status_names_github_while_it_is_asked(self):
         manager = self.open_manager()
         go_on = threading.Event()
@@ -143,12 +206,12 @@ class ReleaseWindowTest(WindowTest):
             return answer(request)
 
         self.servers.answer = slow
-        manager.athena_button.click()
-        self.wait(lambda: "GitHub" in manager.athena_text.text())
-        self.assertIn("v20200301. Asking GitHub", manager.athena_text.text())
+        manager.athena.button.click()
+        self.wait(lambda: "GitHub" in manager.athena.text.text())
+        self.assertIn("v20200301. Asking GitHub", manager.athena.text.text())
         go_on.set()
-        self.wait(lambda: manager.athena_button.isEnabled())
-        self.assertNotIn("Asking", manager.athena_text.text())
+        self.wait(lambda: manager.athena.button.isEnabled())
+        self.assertNotIn("Asking", manager.athena.text.text())
 
     def test_cancelled_download_keeps_nothing(self):
         os.environ["UMLS_API_KEY"] = "secret"

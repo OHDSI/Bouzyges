@@ -15,6 +15,7 @@ from bouzyges.parameters.endpoints import ENDPOINTS
 from bouzyges.utils.constants import AVAILABLE_SNOMED_SCHEMAS, rf2_files
 from bouzyges.utils.types import Url
 
+from ..athena import AthenaLookup
 from ..connection import (
     ConnectionTest,
     look_up_entry_domains,
@@ -72,7 +73,8 @@ class SnomedPage(StepPage):
         "can download for you. A terminology server works too."
     )
 
-    releases_requested = QtCore.pyqtSignal()
+    releases_requested = QtCore.pyqtSignal(object)
+    """The release to open the window of releases on, if any"""
 
     def __init__(self) -> None:
         super().__init__()
@@ -95,7 +97,7 @@ class SnomedPage(StepPage):
         self.release_options = QtWidgets.QComboBox()
         self.manage_button = QtWidgets.QPushButton("Manage releases")
         self.manage_button.clicked.connect(
-            lambda: self.releases_requested.emit()
+            lambda: self.releases_requested.emit(None)
         )
         release_row = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(release_row)
@@ -105,6 +107,23 @@ class SnomedPage(StepPage):
         self.no_release_hint = hint(
             "None is downloaded yet. Press Manage releases to get one."
         )
+
+        self.athena = AthenaLookup("Match OHDSI Athena", self.logger)
+        self.athena.asked.connect(self._show_match)
+        self.athena.found.connect(self._choose_match)
+        self.download_match_button = QtWidgets.QPushButton("Download it...")
+        self.download_match_button.clicked.connect(self._download_match)
+        # The release to choose once the window of releases closes
+        self._awaited: str | None = None
+        match = QtWidgets.QWidget()
+        match_column = QtWidgets.QVBoxLayout(match)
+        match_column.setContentsMargins(0, 0, 0, 0)
+        match_column.setSpacing(4)
+        match_column.addWidget(self.athena)
+        match_column.addWidget(
+            self.download_match_button, 0, QtCore.Qt.AlignmentFlag.AlignLeft
+        )
+        self.download_match_button.hide()
 
         self.folder_field = PathEdit(
             self._choose_snapshot, "/path/to/SnomedCT_..._.../Snapshot"
@@ -120,7 +139,7 @@ class SnomedPage(StepPage):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(6)
         column.addWidget(self.downloaded_radio)
-        column.addWidget(_indented(release_row, self.no_release_hint))
+        column.addWidget(_indented(release_row, self.no_release_hint, match))
         column.addWidget(self.folder_radio)
         column.addWidget(_indented(self.folder_field, folder_hint))
         self.release_box = self.add_field("SNOMED CT release", release_choice)
@@ -159,6 +178,8 @@ class SnomedPage(StepPage):
         )
 
     def _load(self) -> None:
+        self.athena.clear()
+        self._awaited = None
         self.schema_options.setCurrentIndex(
             list(AVAILABLE_SNOMED_SCHEMAS).index(PARAMS.snomed.api_schema)
         )
@@ -189,6 +210,8 @@ class SnomedPage(StepPage):
     def _enable_release_controls(self) -> None:
         own = self.folder_radio.isChecked()
         self.release_options.setEnabled(not own)
+        self.athena.setEnabled(not own)
+        self.download_match_button.setEnabled(not own)
         self.folder_field.setEnabled(own)
 
     def show_releases(self) -> None:
@@ -223,12 +246,57 @@ class SnomedPage(StepPage):
         self.folder_radio.blockSignals(blocked)
         self.no_release_hint.setVisible(not downloaded)
         self._enable_release_controls()
+        self._show_match()
 
     def release_chosen(self, index: int) -> None:
         rf2 = PARAMS.snomed.rf2
         rf2.release = self.release_options.itemData(index)
         rf2.filepath = None
         self.logger.debug(f"RF2 release changed to: {rf2}")
+        self._show_match()
+
+    def _show_match(self) -> None:
+        """Say how the release of Athena stands with the choice made."""
+        version = self.athena.version
+        missing = version is not None and version.release not in {
+            r.release for r in releases.cached()
+        }
+        self.download_match_button.setVisible(missing)
+        if version is None:
+            return
+        chosen = self.release_options.currentData()
+        if missing:
+            self.athena.say(" It is not downloaded.")
+        elif not self.folder_radio.isChecked() and chosen == int(
+            version.release
+        ):
+            self.athena.say(" It is downloaded, and chosen for the run.")
+        else:
+            self.athena.say(" It is downloaded.")
+
+    def _choose_match(self) -> None:
+        """Choose the release of Athena if it is there, else offer it."""
+        version = self.athena.version
+        if version is not None and not self.folder_radio.isChecked():
+            index = self.release_options.findData(int(version.release))
+            # Listed without being downloaded if the config names it
+            if index >= 0 and version.release in {
+                r.release for r in releases.cached()
+            }:
+                self.release_options.setCurrentIndex(index)
+        self._show_match()
+
+    def _download_match(self) -> None:
+        if version := self.athena.version:
+            self._awaited = version.release
+            self.releases_requested.emit(version.release)
+
+    def releases_closed(self) -> None:
+        """The window of releases was closed."""
+        awaited, self._awaited = self._awaited, None
+        version = self.athena.version
+        if version is not None and version.release == awaited:
+            self._choose_match()
 
     def folder_chosen(self, own: bool) -> None:
         rf2 = PARAMS.snomed.rf2

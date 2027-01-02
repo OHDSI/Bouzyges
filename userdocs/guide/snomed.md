@@ -62,6 +62,8 @@ A download is about 600 MB. Of it, Bouzyges keeps the files it reads, about 1 GB
 
 ## Choosing a release
 
+On the "SNOMED CT source" step, "Match OHDSI Athena" under "A downloaded release" asks the same and chooses that release for the run. If you do not have it, the button "Download it..." opens the release window on it, and it is chosen when you close the window after the download. If the version is unknown, your choice stays as it was.
+
 A run never downloads. By default it reads the newest release you have downloaded. To name one, choose it under "A downloaded release" on the "SNOMED CT source" step, or set in the config file the date of the release as `YYYYMMDD`:
 
 ```yaml
