@@ -17,7 +17,7 @@ uv run snomedctl --env keys.env download            # the latest
 uv run snomedctl --env keys.env download 20261201   # or a particular one
 ```
 
-`snomedctl` exits with `0` on success, `1` on failure, `2` if the command line is wrong and `130` if interrupted. A release that is there already is not downloaded again.
+Its stdout is [one JSON document](../guide/snomed.md#downloading-a-release). `snomedctl` exits with `0` on success, `1` on failure, `2` if the command line is wrong and `130` if interrupted. A release that is there already is not downloaded again.
 
 ## Secrets and endpoints
 

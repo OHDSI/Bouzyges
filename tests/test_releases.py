@@ -3,8 +3,11 @@
 import base64
 import contextlib
 import io
+import json
 import logging
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -344,27 +347,70 @@ class TestSnomedctl(ReleaseCase):
             status = snomedctl.main(list(args))
         return status, out.getvalue(), err.getvalue()
 
+    def json_of(self, *args: str, status: int = 0) -> tuple[dict, str]:
+        """The document on stdout, and what went to stderr."""
+        code, out, err = self.run_command(*args)
+        self.assertEqual(code, status, err)
+        self.assertNotIn(KEY, out + err)
+        self.assertTrue(out.startswith('{\n  "command"'), out)
+        return json.loads(out), err
+
     def test_download_list_delete(self):
         keys = self.directory / "keys.env"
         keys.write_text(f"UMLS_API_KEY={KEY}\n", encoding="utf-8")
-        env = ("--env", str(keys))
 
-        status, out, err = self.run_command(*env, "download")
-        self.assertEqual(status, 0, err)
-        self.assertIn("Release 20200101 (2020-01-01) downloaded", out)
+        got, err = self.json_of("--env", str(keys), "download")
+        path = releases.releases_dir() / "20200101"
+        size = releases.cached()[0].size
+        release = {
+            "release": "20200101",
+            "date": "2020-01-01",
+            "downloaded": True,
+            "path": str(path),
+            "size": size,
+        }
+        self.assertEqual(
+            got,
+            {"command": "download", **release}
+            | {"source": "nlm", "already_downloaded": False, "error": None},
+        )
         self.assertIn("Downloading: 100%", err)
 
-        status, out, _ = self.run_command("list")
-        self.assertEqual(status, 0)
-        self.assertRegex(out, r"20200101 +\d+ MB +available")
-        self.assertRegex(out, r"20190731 +- +available")
+        got, _ = self.json_of("--env", str(keys), "list")
+        self.assertEqual(got["source"], "nlm")
+        self.assertEqual(got["directory"], str(releases.releases_dir()))
+        self.assertEqual(
+            got["releases"],
+            [
+                release | {"available": True},
+                {
+                    "release": "20190731",
+                    "date": "2019-07-31",
+                    "downloaded": False,
+                    "path": None,
+                    "size": None,
+                    "available": True,
+                },
+            ],
+        )
 
-        status, out, _ = self.run_command("download", "20200101")
-        self.assertIn("was downloaded already", out)
-        status, out, _ = self.run_command("delete", "20200101")
-        self.assertEqual((status, releases.cached()), (0, []))
-        for output in (out, err):
-            self.assertNotIn(KEY, output)
+        got, _ = self.json_of("download", "20200101")
+        self.assertEqual(
+            (got["already_downloaded"], got["source"]), (True, None)
+        )
+        got, _ = self.json_of("delete", "20200101")
+        self.assertEqual((got["downloaded"], got["path"]), (False, None))
+        self.assertEqual(releases.cached(), [])
+
+    def test_list_without_the_provider(self):
+        rf.downloaded("20200101")
+        self.servers.answer = lambda request: httpx2.Response(500)
+        got, err = self.json_of("list", status=1)
+        self.assertEqual(got["error"], "MLDS answered HTTP 500")
+        self.assertIn(got["error"], err)
+        (release,) = got["releases"]
+        self.assertTrue(release["downloaded"])
+        self.assertIsNone(release["available"])
 
     def test_errors(self):
         for args, message in (
@@ -376,6 +422,52 @@ class TestSnomedctl(ReleaseCase):
             (("delete", "../x"), "YYYYMMDD"),
         ):
             with self.subTest(args=args):
-                status, _, err = self.run_command(*args)
-                self.assertEqual(status, 1)
+                got, err = self.json_of(*args, status=1)
+                self.assertEqual(got["command"], args[0])
+                self.assertIn(message, got["error"])
                 self.assertIn(message, err)
+
+    def test_missing_env_file(self):
+        got, _ = self.json_of("--env", "/no/such.env", "list", status=2)
+        self.assertIn("/no/such.env", got["error"])
+
+
+@unittest.skipUnless(sys.platform == "linux", "moves the cache by XDG")
+class TestInstalledSnomedctl(ReleaseCase):
+    """The entry point as a program is run, with no way to reach a provider."""
+
+    def test_stdout_is_json(self):
+        entry_point = Path(sys.executable).parent / "snomedctl"
+        keys = self.directory / "keys.env"
+        keys.write_text(f"UMLS_API_KEY={KEY}\n", encoding="utf-8")
+        cache = self.directory / "cache"
+        releases_dir = cache / "Bouzyges" / "rf2_releases"
+        (releases_dir / "20200101").mkdir(parents=True)
+        # Nothing listens there
+        dead = "http://127.0.0.1:1"
+        environment = os.environ | {
+            "XDG_CACHE_HOME": str(cache),
+            "HTTP_PROXY": dead,
+            "HTTPS_PROXY": dead,
+            "NO_PROXY": "",
+        }
+        for args, status in (
+            (("list",), 1),
+            (("download", "20200101"), 0),
+            (("delete", "20200101"), 0),
+        ):
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    [entry_point, "--env", keys, *args],
+                    env=environment,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                )
+                self.assertEqual(result.returncode, status, result.stderr)
+                got = json.loads(result.stdout)
+                self.assertEqual(got["command"], args[0])
+                self.assertEqual(got["error"] is None, status == 0)
+                # Logged, and so on stderr
+                self.assertIn("Loading environment variables", result.stderr)
+                self.assertNotIn(KEY, result.stdout + result.stderr)

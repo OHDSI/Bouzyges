@@ -30,6 +30,28 @@ uv run snomedctl download 20261201     # a particular one
 uv run snomedctl delete 20261201
 ```
 
+`snomedctl` prints its result as JSON on stdout, and nothing else there: progress, logs and errors go to stderr.
+
+```json
+{
+  "command": "download",
+  "release": "20261201",
+  "date": "2026-12-01",
+  "downloaded": true,
+  "path": "/home/me/.cache/Bouzyges/rf2_releases/20261201",
+  "size": 1072693248,
+  "source": "nlm",
+  "already_downloaded": false,
+  "error": null
+}
+```
+
+- `delete` gives `command`, `release`, `date`, `downloaded`, `path`, `size` and `error`.
+- `list` gives `command`, `source`, `directory`, `releases` and `error`. Each of the `releases` has `release`, `date`, `downloaded`, `path`, `size` and `available`.
+- `path` and `size`, in bytes, are `null` for a release that is not downloaded. `source` is `null` if no provider had to be asked.
+- If a command fails, `error` says why and the exit code is not `0`. The document then has `command` and `error` only, except that `list` still has the downloaded releases when the provider can not be asked, with `available` as `null`.
+- A command line that can not be understood gives no JSON: the exit code is `2` and the usage is on stderr.
+
 `list` and `download` take `--source mlds` or `--source nlm`. To read the variables from a file, put `--env PATH` before the command: `uv run snomedctl --env keys.env download`. `snomedctl` does not read the `env_files` of a config file.
 
 A new release appears every month. OHDSI Vocabularies are not built on every one of them, so you may want an older release than the latest.

@@ -1,15 +1,25 @@
 """\
 `snomedctl`: list, download and delete the SNOMED CT releases that Bouzyges
 keeps. It needs no graphical interface.
+
+stdout gets one JSON document and nothing else, for programs to read. Progress,
+logs and errors go to stderr.
 """
 
 import argparse
+import json
 import logging
 import sys
+import traceback
 
 from bouzyges import releases
 from bouzyges.releases import ReleaseError, format_size, iso_date
-from bouzyges.releases.providers import PROVIDERS, download, provider_for
+from bouzyges.releases.providers import (
+    PROVIDERS,
+    download,
+    provider_for,
+    redact,
+)
 from bouzyges.utils import env
 from bouzyges.utils.logger import LOGGER, configure_logging
 
@@ -22,7 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Bouzyges downloads."
         ),
         epilog=(
-            "Downloading needs MLDS_USERNAME and MLDS_PASSWORD, or "
+            "The result is printed as JSON. Downloading needs MLDS_USERNAME and MLDS_PASSWORD, or "
             "UMLS_API_KEY, from the environment or --env files."
         ),
     )
@@ -90,46 +100,82 @@ class Report:
             self.stream.write("\n")
 
 
-def list_releases(source: str | None) -> int:
-    downloaded = {r.release: r for r in releases.cached()}
-    provider = provider_for(source)
-    status = 0
+class Failed(Exception):
+    """A command that did not do all it was to do."""
+
+    def __init__(self, message: str, status: int = 1, **result):
+        super().__init__(message)
+        self.status = status
+        self.result = result
+        """What there is to report all the same"""
+
+
+def describe(release: str) -> dict:
+    """A release as it is reported, whether downloaded or not."""
+    entry = next((r for r in releases.cached() if r.release == release), None)
+    return {
+        "release": release,
+        "date": iso_date(release),
+        "downloaded": entry is not None,
+        "path": str(entry.path) if entry else None,
+        "size": entry.size if entry else None,
+    }
+
+
+def list_releases(args: argparse.Namespace) -> dict:
+    provider = provider_for(args.source)
+    available, problem = None, None
     try:
         available = {a.release for a in provider.list_releases()}
     except ReleaseError as e:
-        print(f"snomedctl: {e}", file=sys.stderr)
-        available, status = set(), 1
+        problem = str(e)
+    known = {r.release for r in releases.cached()} | (available or set())
+    result = {
+        "source": provider.name,
+        "directory": str(releases.releases_dir()),
+        "releases": [
+            describe(release)
+            # None if the provider could not be asked
+            | {"available": None if available is None else release in available}
+            for release in sorted(known, reverse=True)
+        ],
+    }
+    if problem:
+        raise Failed(problem, **result)
+    return result
 
-    print(f"{'RELEASE':<10}  {'DOWNLOADED':<10}  {provider.title}")
-    for release in sorted(downloaded.keys() | available, reverse=True):
-        entry = downloaded.get(release)
-        size = format_size(entry.size) if entry else "-"
-        listed = "available" if release in available else "-"
-        print(f"{release:<10}  {size:<10}  {listed}")
-    print(f"Downloaded releases are in {releases.releases_dir()}")
-    return status
 
-
-def run(args: argparse.Namespace) -> int:
-    if args.command == "list":
-        return list_releases(args.source)
-    if args.command == "delete":
-        releases.delete(args.release)
-        print(f"Deleted release {args.release}")
-        return 0
-
+def download_release(args: argparse.Namespace) -> dict:
     before = {r.release for r in releases.cached()}
+    provider = provider_for(args.source)
     report = Report()
     try:
-        entry = download(provider_for(args.source), args.release, report)
+        entry = download(provider, args.release, report)
     finally:
         report.finish()
-    done = "was downloaded already" if entry.release in before else "downloaded"
-    print(
-        f"Release {entry.release} ({iso_date(entry.release)}) {done}: "
-        f"{entry.path}"
-    )
-    return 0
+    already = entry.release in before
+    return describe(entry.release) | {
+        # None if nobody had to be asked
+        "source": None if already and args.release else provider.name,
+        "already_downloaded": already,
+    }
+
+
+def delete_release(args: argparse.Namespace) -> dict:
+    releases.delete(args.release)
+    return describe(args.release)
+
+
+COMMANDS = {
+    "list": list_releases,
+    "download": download_release,
+    "delete": delete_release,
+}
+
+
+def emit(command: str, result: dict, error: str | None = None) -> None:
+    document = {"command": command} | result | {"error": error}
+    print(json.dumps(document, indent=2))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -139,17 +185,28 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(sys.stderr, libraries=False)
     LOGGER.setLevel(logging.INFO)
     env.set_overrides(args.env)
-    _, problems = env.apply_files([])
-    if problems:
-        parser.error(" ".join(problems))
     try:
-        return run(args)
+        _, problems = env.apply_files([])
+        if problems:
+            raise Failed(" ".join(problems), status=2)
+        result = COMMANDS[args.command](args)
+    except Failed as e:
+        status, message, result = e.status, str(e), e.result
     except ReleaseError as e:
-        print(f"snomedctl: {e}", file=sys.stderr)
-        return 1
+        status, message, result = 1, str(e), {}
     except KeyboardInterrupt:
-        print("snomedctl: interrupted, nothing was kept", file=sys.stderr)
-        return 130
+        status, message, result = 130, "interrupted, nothing was kept", {}
+    except Exception as e:
+        status, result = 1, {}
+        message = f"{type(e).__name__}: {e}"
+        LOGGER.error(redact(traceback.format_exc()))
+    else:
+        emit(args.command, result)
+        return 0
+    message = redact(message)
+    print(f"snomedctl: {message}", file=sys.stderr)
+    emit(args.command, result, message)
+    return status
 
 
 if __name__ == "__main__":
