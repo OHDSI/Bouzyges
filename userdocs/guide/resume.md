@@ -9,6 +9,8 @@ If a run failed, was stopped or crashed, you can continue it instead of starting
 
 `--resume` writes the output file anew whatever is on disk, also when nothing is left to do, for instance if the file was deleted or could not be written. With nothing left, no server or API key is needed, and in the window the run opens on its results. "Open a run" only shows a finished run and writes nothing.
 
+A resumed run needs the [SNOMED CT release](snomed.md#choosing-a-release) it was started with. Resuming does not download it: if it is missing, the window offers to, and a headless run names the `snomedctl download` command.
+
 ## How to resume
 
 In the window, use "Open a run" on the home screen.

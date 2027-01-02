@@ -51,7 +51,7 @@ The two have separate [prompts](prompts.md).
 
 ## API keys and the `.env` file
 
-Bouzyges takes API keys from environment variables. To keep them in files, list [`.env` files](https://hexdocs.pm/dotenvy/dotenv-file-format.html) in the `env_files` setting. No file is read unless it is listed there or given with `--env`, not even a `.env` in the working directory.
+Bouzyges takes API keys from environment variables. To keep them in files, list [`.env` files](https://hexdocs.pm/dotenvy/dotenv-file-format.html) in the `env_files` setting. No file is read unless it is listed there or given with `--env`, not even a `.env` in the working directory. Values are taken literally: `${NAME}` in a value is not replaced by a variable.
 
 ```yaml
 env_files:
@@ -87,7 +87,17 @@ The "Environment" step, after the import, lists the files, to add, remove and re
 "Edit environment variables" on that step, and in the Edit menu while you edit the settings, opens a dialog with two tabs:
 
 - **This session** holds the variables in use, with their values hidden. What you change and apply there wins over every file, including `--env`, and a field you clear unsets its variable. They are kept in memory only: they are gone when the window closes, so type them again to [resume](resume.md) a run later.
-- **New .env file** saves the values you fill in to a file that only you can read, and adds it to the end of the list. The dialog to choose it starts in your documents.
+- **New .env file** saves the values you fill in to a file that only you can read, and adds it to the end of the list. The dialog to choose it starts in your documents. "Add variable" adds a row for a variable that you name yourself, and "Remove" takes it away. A name may hold the letters A to Z, digits and `_`, and must not start with a digit. It must not repeat another row or a variable that Bouzyges reads, and it needs a value. The dialog says what is wrong while "Save and add" is disabled.
+
+Opened from some places, both tabs show only the variables needed there:
+
+| Opened from | Variables shown |
+| --- | --- |
+| "Large Language Model" step | The key and endpoint of the chosen API |
+| "System One" step | `S1_API_KEY`, `S1_ENDPOINT` |
+| "Credentials" in the [SNOMED CT releases window](snomed.md#downloading-a-release) | `MLDS_USERNAME`, `MLDS_PASSWORD`, `UMLS_API_KEY` |
+
+Applying, forgetting and saving there leave the other variables as they are. The "Environment" step and the Edit menu show all of them.
 
 ## Prompt cache
 

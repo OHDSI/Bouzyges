@@ -402,6 +402,42 @@
       "title": "PromptParameters",
       "type": "object"
     },
+    "RF2Parameters": {
+      "additionalProperties": false,
+      "description": "Which release the \"rf2\" schema reads: a downloaded one, named by `release`, or a\nSnapshot directory of your own. With neither, the newest downloaded release.",
+      "properties": {
+        "release": {
+          "anyOf": [
+            {
+              "maximum": 99999999,
+              "minimum": 19000000,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Date of a downloaded International Edition release as YYYYMMDD, the version date\nof its core module. `snomedctl download` fetches it; a run never does",
+          "title": "Release"
+        },
+        "filepath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path to the `Snapshot` directory of an RF2 release, instead of a downloaded one",
+          "title": "Filepath"
+        }
+      },
+      "title": "RF2Parameters",
+      "type": "object"
+    },
     "S1AttributeChoicePrompt": {
       "additionalProperties": false,
       "description": "A System One choice about an attribute. Null is the default.",
@@ -672,11 +708,11 @@
     },
     "SnomedParameters": {
       "additionalProperties": false,
-      "description": "The SNOMED CT server. `api_schema` selects its API dialect (\"snowstorm\" or\n\"hermes\") and `url` is the endpoint of the server speaking that dialect. With\n\"rf2\" there is no server: `url` is the path to an RF2 Snapshot directory.",
+      "description": "Where SNOMED CT comes from. With the \"rf2\" schema, the default, Bouzyges reads\nthe files of a release itself, as `rf2` says. \"snowstorm\" and \"hermes\" are\nterminology servers, and `url` is the endpoint of the one used.",
       "properties": {
         "api_schema": {
-          "default": "snowstorm",
-          "description": "Kind of the SNOMED CT backend: a Snowstorm server, a Hermes server, or \"rf2\" to read\nrelease files without a server",
+          "default": "rf2",
+          "description": "Kind of the SNOMED CT source: \"rf2\" to read release files without a server, a\nSnowstorm server, or a Hermes server",
           "enum": [
             "snowstorm",
             "hermes",
@@ -686,10 +722,14 @@
           "type": "string"
         },
         "url": {
-          "default": "http://localhost:8080/",
-          "description": "URL of the SNOMED CT server, or the RF2 Snapshot directory for \"rf2\". If omitted,\nthe default of `api_schema` is used: \"http://localhost:8080/\" for\nsnowstorm, \"http://localhost:8090/\" for hermes; rf2 has none.\n`SNOWSTORM_ENDPOINT` and `HERMES_ENDPOINT` win over this",
+          "default": "",
+          "description": "URL of the terminology server, not used with \"rf2\". If omitted, the default of\n`api_schema` is used: \"http://localhost:8080/\" for snowstorm,\n\"http://localhost:8090/\" for hermes. `SNOWSTORM_ENDPOINT` and\n`HERMES_ENDPOINT` win over this",
           "title": "Url",
           "type": "string"
+        },
+        "rf2": {
+          "$ref": "#/$defs/RF2Parameters",
+          "description": "The release that the \"rf2\" schema reads"
         },
         "entry_domain_sctid": {
           "description": "SCTIDs of the concepts a term can start from, Clinical finding and Procedure by\ndefault. Any active concept will do. The model picks one for each term, and can\nnot refuse all; a single one is used without asking",

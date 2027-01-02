@@ -85,6 +85,10 @@ are sent to the endpoint below, by default that of TypeSafe.
         self.on(self.endpoint.textChanged, self.endpoint_changed)
         self.on(self.model_input.textChanged, self.model_changed)
 
+    def variables(self) -> tuple[str, ...]:
+        """The environment variables of System One."""
+        return ("S1_API_KEY", *ENDPOINTS["systemone"].variables)
+
     def _load(self) -> None:
         self.enabled.setChecked(PARAMS.s1.enabled)
         self.endpoint.setText(PARAMS.s1.endpoint or "")

@@ -9,10 +9,11 @@ AVAILABLE_PROMPTERS: dict[PrompterOption, str] = {
     "openai": "OpenAI",
     "azure": "Azure OpenAI",
 }
+# The recommended one first
 AVAILABLE_SNOMED_SCHEMAS: dict[SnomedSchemaOption, str] = {
+    "rf2": "RF2",
     "snowstorm": "Snowstorm",
     "hermes": "Hermes",
-    "rf2": "RF2",
 }
 CSV_SEPARATORS: dict[str, str] = {
     ",": ",",

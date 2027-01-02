@@ -7,7 +7,7 @@ from pathlib import Path
 
 from env_support import isolate_environment
 
-from bouzyges.parameters import PARAMS, RunParameters
+from bouzyges.parameters import PARAMS, RunParameters, SnomedParameters
 from bouzyges.utils.logger import LOGGER
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -39,8 +39,8 @@ def start_run(history, config: dict, input_file: str = "") -> None:
 @unittest.skipIf(QtWidgets is None, "PyQt6 is not installed")
 class WindowTest(unittest.TestCase):
     """\
-Starts with default settings, an input file and an output directory that exist,
-and no keys in the environment.
+Starts with default settings, but for a Snowstorm server, an input file and an
+output directory that exist, and no keys in the environment.
 """
 
     @classmethod
@@ -60,6 +60,8 @@ and no keys in the environment.
         self.input.write_text("vocab\tcode\tterm\n", encoding="utf-8")
 
         PARAMS.update(RunParameters().model_dump())
+        # A server, which the tests fake; "rf2" needs a release to run with
+        PARAMS.snomed = SnomedParameters(api_schema="snowstorm")
         PARAMS.read.file = str(self.input)
         PARAMS.out_dir = directory.name
         PARAMS.log.log_to_file = False

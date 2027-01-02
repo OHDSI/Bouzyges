@@ -6,7 +6,8 @@ import importlib.metadata
 import logging
 import os
 import sys
-from bouzyges.snomed import AVAILABLE_SCHEMAS, SnomedAPI
+from bouzyges import snomedctl
+from bouzyges.snomed import AVAILABLE_SCHEMAS, RF2API, SnomedAPI
 from bouzyges.snomed.editorial_guide import EditorialGuide
 from bouzyges.parameters import PARAMS
 from bouzyges.history import (
@@ -393,6 +394,14 @@ Load the Editorial Guide for the release of the SNOMED CT server, if enabled.
                 "api_options": dict(prompt_format.api_options),
             }
         release = await self.snomed.get_release_date()
+        config = PARAMS.model_dump()
+        # "The newest downloaded" moves on: a resume must ask for this one
+        if (
+            isinstance(self.snomed, RF2API)
+            and PARAMS.snomed.rf2.filepath is None
+            and (used := snomedctl.release_of(self.snomed.url))
+        ):
+            config["snomed"]["rf2"]["release"] = int(used)
         self.history.run_started(
             run=os.path.basename(self.run_dir),
             app_version=importlib.metadata.version("Bouzyges"),
@@ -405,7 +414,7 @@ Load the Editorial Guide for the release of the SNOMED CT server, if enabled.
             # To be found when resuming from another directory
             input_file=os.path.abspath(PARAMS.read.file),
             # Holds no secrets: those are not part of a config
-            config=PARAMS.model_dump(),
+            config=config,
         )
         for job_id, portrait in self.portraits.items():
             if job_id not in job_ids:

@@ -36,6 +36,7 @@ class WelcomeScreen(QtWidgets.QScrollArea):
     new_requested = QtCore.pyqtSignal()
     open_requested = QtCore.pyqtSignal()
     load_requested = QtCore.pyqtSignal()
+    releases_requested = QtCore.pyqtSignal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -69,16 +70,27 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         set_icon(self.open_button, QtGui.QIcon.ThemeIcon.FolderOpen)
         self.open_button.clicked.connect(lambda: self.open_requested.emit())
 
-        # Side by side, to leave the height to the ox
-        choices = QtWidgets.QHBoxLayout()
+        releases = _Choice(
+            "SNOMED CT releases",
+            "Download or delete the releases that runs read.",
+            "Manage releases",
+        )
+        self.releases_button = releases.button
+        set_icon(self.releases_button, QtGui.QIcon.ThemeIcon.DocumentSave)
+        self.releases_button.clicked.connect(
+            lambda: self.releases_requested.emit()
+        )
+
+        # Two rows of two, as wide as the ox
+        choices = QtWidgets.QGridLayout()
         choices.setSpacing(12)
-        choices.addWidget(new, 1)
-        choices.addWidget(load, 1)
-        choices.addWidget(earlier, 1)
+        for number, choice in enumerate((new, load, earlier, releases)):
+            choices.addWidget(choice, *divmod(number, 2))
+        for side in range(2):
+            choices.setColumnStretch(side, 1)
 
         column = QtWidgets.QWidget()
-        # Wider than the ox, for the three choices to fit side by side
-        column.setMaximumWidth(self.animation.natural_size().width() * 3 // 2)
+        column.setMaximumWidth(self.animation.natural_size().width())
         layout = QtWidgets.QVBoxLayout(column)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)

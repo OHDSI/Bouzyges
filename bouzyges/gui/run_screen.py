@@ -22,6 +22,7 @@ from bouzyges.utils.logger import LOGGER, run_log_file
 
 from .graph import GraphView, attribute_boxes, hierarchy_boxes
 from .pages.base import ERROR_STYLE
+from .releases import missing_release
 from .settings import config_dialog_dir
 from .widgets import heading, hint, set_icon
 
@@ -89,6 +90,8 @@ class RunScreen(QtWidgets.QWidget):
     failed_to_start = QtCore.pyqtSignal(str)
     """A new run has not begun, so its settings are to be looked at again"""
     results_requested = QtCore.pyqtSignal()
+    release_missing = QtCore.pyqtSignal(object)
+    """The SNOMED CT release to run with is not downloaded"""
     """Every term of the run is over, so its place is the result screen"""
 
     def __init__(self, problems: Callable[[], list[str]]) -> None:
@@ -122,6 +125,8 @@ class RunScreen(QtWidgets.QWidget):
     def _build(self) -> None:
         self.title = heading("Run")
         self.overview = hint()
+        self.release_label = QtWidgets.QLabel()
+        self.release_label.hide()
         self.run_status = QtWidgets.QLabel()
         self.run_status.setStyleSheet("font-weight: bold;")
         self.run_status.setWordWrap(True)
@@ -212,6 +217,7 @@ class RunScreen(QtWidgets.QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.title)
         layout.addWidget(self.overview)
+        layout.addWidget(self.release_label)
         layout.addLayout(self.buttons)
         layout.addWidget(self.run_status)
         layout.addWidget(self.progress_bar)
@@ -244,6 +250,7 @@ class RunScreen(QtWidgets.QWidget):
         self.failure_note.clear()
         self.failure_note.hide()
         self.reset_progress()
+        self._show_release()
 
     def open_new(self) -> None:
         """Make way for a new run."""
@@ -369,6 +376,12 @@ class RunScreen(QtWidgets.QWidget):
         self.view.follow(os.path.join(run_dir, HISTORY_FILE))
         self.poll()
 
+    def _show_release(self) -> None:
+        header = self.view.header
+        release = header and header.snomed_release
+        self.release_label.setText(f"SNOMED CT release: {release}")
+        self.release_label.setVisible(bool(release))
+
     def poll(self) -> None:
         """Show what the history has gained."""
         try:
@@ -377,6 +390,7 @@ class RunScreen(QtWidgets.QWidget):
             self.logger.exception("Could not read the history of the run")
             self._timer.stop()
             return
+        self._show_release()
         for job in changed:
             self._show_row(job)
         if not changed:
@@ -498,6 +512,9 @@ class RunScreen(QtWidgets.QWidget):
             resuming
             and not (self.resume.remaining and self.resume_button.isEnabled())
         ):
+            return
+        if missing := missing_release():
+            self.release_missing.emit(missing)
             return
 
         self._stopping = False

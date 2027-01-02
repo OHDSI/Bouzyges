@@ -40,11 +40,13 @@ uv tool install ".[gui]"   # the same, as a uv tool
 
 `requirements.txt` includes Qt.
 
+`snomedctl`, which [downloads SNOMED CT](guide/snomed.md#downloading-a-release), needs no Qt. With pip from a clone, run it as `python -m bouzyges.snomedctl`.
+
 ## First run
 
 You need three things before a run:
 
-1. [SNOMED CT](guide/snomed.md), from a terminology server or an RF2 release.
+1. [SNOMED CT](guide/snomed.md). Bouzyges can [download a release](guide/snomed.md#downloading-a-release) with your MLDS or UMLS credentials, or read RF2 files or a terminology server of yours. You need your own SNOMED CT licence.
 2. An API key for [System One](guide/system-one.md), which answers the questions, in `S1_API_KEY`, from the environment or [`.env` files](guide/language-models.md#api-keys-and-the-env-file) that you list.
 3. A [language model](guide/language-models.md) and its API key, from the same places. It takes the questions System One is not sure about.
 

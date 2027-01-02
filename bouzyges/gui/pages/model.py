@@ -103,6 +103,11 @@ class ModelPage(StepPage):
                 ),
             )
 
+    def variables(self) -> tuple[str, ...]:
+        """The environment variables of the chosen API."""
+        prompter = PARAMS.llm.prompter
+        return (CREDENTIALS[prompter], *ENDPOINTS[prompter].variables)
+
     def _load(self) -> None:
         self.prompter_options.setCurrentIndex(
             list(AVAILABLE_PROMPTERS).index(PARAMS.llm.prompter)

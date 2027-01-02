@@ -68,8 +68,8 @@ the names of the variables that may have changed and why files were not read.
             continue
         LOGGER.info(f"Loading environment variables from {path}")
         try:
-            # A file may refer to the variables of the ones before it
-            values = dotenv.dotenv_values(path)
+            # Literally: a password may well contain "${...}"
+            values = dotenv.dotenv_values(path, interpolate=False)
         except (OSError, UnicodeError) as e:
             problems.append(f"Could not read {os.path.abspath(path)}: {e}")
             continue

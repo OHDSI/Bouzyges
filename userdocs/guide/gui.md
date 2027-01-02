@@ -14,6 +14,12 @@ The "Advanced" step takes [additional request parameters](language-models.md#req
 
 The run log is hidden until you press "Show run log" or Ctrl+L.
 
+## SNOMED CT releases
+
+"SNOMED CT releases" on the home screen, and "Manage releases" on the "SNOMED CT source" step, open the window that [downloads and deletes releases](snomed.md#downloading-a-release). "Credentials" in it edits the [environment variables](language-models.md#in-the-window) for downloading. Closing it during a download stops the download.
+
+The run screen shows the date of the release that the run loaded.
+
 ## Results
 
 When every term of a run is done or has failed, the window goes to the result screen. A failed term whose retry you stopped still counts as failed. "Open a run" goes there too for such a run, and to the run screen for one with terms left.

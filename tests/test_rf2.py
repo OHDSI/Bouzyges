@@ -217,7 +217,7 @@ class TestErrors(ReleaseCase):
             await self.load(url)
 
     async def test_no_path(self):
-        await self.assert_fails(r"snomed\.url", " ")
+        await self.assert_fails(r"snomed\.rf2\.filepath", " ")
 
 
 class TestBrokenRelease(ReleaseCase):

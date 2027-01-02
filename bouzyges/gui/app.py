@@ -33,3 +33,5 @@ def run_gui(
     )
     with loop:
         loop.run_forever()
+        # A download that was under way still has its files to remove
+        loop.run_until_complete(window.finish())
