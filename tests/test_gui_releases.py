@@ -62,7 +62,7 @@ class ReleaseWindowTest(WindowTest):
         manager = self.open_manager()
         self.assertEqual(manager.table.item(0, 0).text(), "2020-01-01")
         self.assertEqual(manager.table.item(0, 1).text(), "")
-        self.assertEqual(manager.table.item(0, 2).text(), "NLM")
+        self.assertEqual(manager.table.columnCount(), 2)
         self.assertFalse(manager.delete_button.isEnabled())
 
         # Without credentials it says which are missing
@@ -172,14 +172,10 @@ class ReleaseWindowTest(WindowTest):
             manager.source.itemText(i) for i in range(manager.source.count())
         ]
         self.assertEqual(texts, ["NLM", "MLDS"])
-        self.assertEqual(manager.table.item(0, 2).text(), "NLM")
+        self.assertEqual(manager.provider.name, "nlm")
         manager.source.setCurrentIndex(1)
-        self.wait(
-            lambda: (
-                manager.table.item(0, 2) is not None
-                and manager.table.item(0, 2).text() == "MLDS"
-            )
-        )
+        self.assertEqual(manager.provider.name, "mlds")
+        self.wait(lambda: manager.table.rowCount() == 2)
 
     def test_run_without_a_release_offers_to_download(self):
         self.window.review.show_state()

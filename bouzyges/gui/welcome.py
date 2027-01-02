@@ -20,10 +20,7 @@ class _Choice(QtWidgets.QFrame):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(6)
-        name = heading(title, 1.15)
-        # Wraps in a small window, for the cards to stay side by side
-        name.setWordWrap(True)
-        layout.addWidget(name)
+        layout.addWidget(heading(title, 1.15))
         layout.addWidget(hint(explanation))
         layout.addStretch()
         self.button = QtWidgets.QPushButton(action)
@@ -84,15 +81,16 @@ class WelcomeScreen(QtWidgets.QScrollArea):
             lambda: self.releases_requested.emit()
         )
 
-        # Side by side, to leave the height to the ox
-        choices = QtWidgets.QHBoxLayout()
-        choices.setSpacing(8)
-        for choice in (new, load, earlier, releases):
-            choices.addWidget(choice, 1)
+        # Two rows of two, as wide as the ox
+        choices = QtWidgets.QGridLayout()
+        choices.setSpacing(12)
+        for number, choice in enumerate((new, load, earlier, releases)):
+            choices.addWidget(choice, *divmod(number, 2))
+        for side in range(2):
+            choices.setColumnStretch(side, 1)
 
         column = QtWidgets.QWidget()
-        # Wider than the ox, for the four choices to fit side by side
-        column.setMaximumWidth(self.animation.natural_size().width() * 2)
+        column.setMaximumWidth(self.animation.natural_size().width())
         layout = QtWidgets.QVBoxLayout(column)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
@@ -115,11 +113,3 @@ class WelcomeScreen(QtWidgets.QScrollArea):
         page = QtWidgets.QWidget()
         page.setLayout(row)
         self.setWidget(page)
-
-    def minimumSizeHint(self) -> QtCore.QSize:
-        """The window gets no narrower than the cards, in whatever font."""
-        size = super().minimumSizeHint()
-        size.setWidth(
-            max(size.width(), self.widget().minimumSizeHint().width())
-        )
-        return size

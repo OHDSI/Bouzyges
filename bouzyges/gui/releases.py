@@ -29,7 +29,7 @@ from bouzyges.utils.logger import LOGGER
 from .environment import EnvironmentDialog
 from .widgets import heading, hint, set_icon
 
-COLUMNS = ("Release", "Downloaded", "Available from")
+COLUMNS = ("Release", "Downloaded")
 # How long closing waits for a download to stop
 STOP_TIMEOUT = 10.0
 
@@ -227,11 +227,9 @@ are made on a thread of their own, which reports through the signals.
         self.table.setRowCount(len(listed))
         for row, release in enumerate(listed):
             entry = downloaded.get(release)
-            source = self.provider.title if release in available else ""
             texts = (
                 iso_date(release),
                 format_size(entry.size) if entry else "",
-                source,
             )
             for column, text in enumerate(texts):
                 item = QtWidgets.QTableWidgetItem(text)
