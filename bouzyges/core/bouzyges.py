@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 from bouzyges import releases
-from bouzyges.snomed import AVAILABLE_SCHEMAS, SnomedAPI
+from bouzyges.snomed import AVAILABLE_SCHEMAS, RF2API, SnomedAPI
 from bouzyges.snomed.editorial_guide import EditorialGuide
 from bouzyges.parameters import PARAMS
 from bouzyges.history import (
@@ -396,11 +396,12 @@ Load the Editorial Guide for the release of the SNOMED CT server, if enabled.
         release = await self.snomed.get_release_date()
         config = PARAMS.model_dump()
         # "The newest downloaded" moves on: a resume must ask for this one
-        snomed = PARAMS.snomed
-        if snomed.api_schema == "rf2" and snomed.rf2.filepath is None:
-            used = releases.release_of(self.snomed.url)
-            if used:
-                config["snomed"]["rf2"]["release"] = int(used)
+        if (
+            isinstance(self.snomed, RF2API)
+            and PARAMS.snomed.rf2.filepath is None
+            and (used := releases.release_of(self.snomed.url))
+        ):
+            config["snomed"]["rf2"]["release"] = int(used)
         self.history.run_started(
             run=os.path.basename(self.run_dir),
             app_version=importlib.metadata.version("Bouzyges"),
