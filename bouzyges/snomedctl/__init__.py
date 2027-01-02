@@ -3,9 +3,14 @@ The International Edition releases that Bouzyges downloads and keeps: one
 Snapshot directory per release, named by its version date, in the cache
 directory of the user. It holds only the files that the RF2 loader reads.
 
-Nothing here downloads on its own: only `snomedctl` and the release window do.
+This package does all the work on releases, for the `snomedctl` command
+(`cli`) and for the window alike. Where releases come from is in `providers`,
+and which one OHDSI Athena has in `athena`. Nothing here downloads on its own:
+only the command and the release window do.
 """
 
+import asyncio
+import contextlib
 import dataclasses
 import datetime
 import fnmatch
@@ -14,8 +19,9 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import zipfile
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path, PurePosixPath
 
 import psutil
@@ -30,8 +36,8 @@ _SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 MAX_EXTRACTED_BYTES = 8 * 1024**3
 CHUNK = 1024 * 1024
 
-# Called with the stage, the bytes done and the bytes expected (0 if unknown).
-# Raise from it to abandon the download
+# Called on the event loop with the stage, the bytes done and the bytes expected
+# (0 if unknown). To abandon a download, cancel its task
 Progress = Callable[[str, int, int], None]
 
 
@@ -244,15 +250,63 @@ def _md5(file: Path) -> str:
         return hashlib.file_digest(f, "md5").hexdigest()
 
 
-def install(
+class _Stopped(Exception):
+    """Ends the work of a thread that nobody waits for any more."""
+
+
+async def _in_thread(
+    work: Callable[[Progress], None], progress: Progress
+) -> None:
+    """\
+Run `work` off the event loop, with what it reports brought back to the loop.
+A cancellation stops it at its next report, and is not passed on before the
+thread has ended, so that what it writes can be removed.
+"""
+    loop = asyncio.get_running_loop()
+    stop = threading.Event()
+
+    def report(stage: str, done: int, total: int) -> None:
+        if stop.is_set():
+            raise _Stopped
+        loop.call_soon_threadsafe(progress, stage, done, total)
+
+    job = asyncio.ensure_future(asyncio.to_thread(work, report))
+    try:
+        await asyncio.shield(job)
+    except asyncio.CancelledError:
+        stop.set()
+        while not job.done():
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.wait([job])
+        job.exception()  # Expected, and of no interest
+        raise
+
+
+def _unpack(
+    archive: Path, checksum: str | None, target: Path, progress: Progress
+) -> None:
+    if checksum and _md5(archive) != checksum.lower():
+        raise ReleaseError(
+            "The checksum of the download does not match the published "
+            "one. Try again"
+        )
+    if not zipfile.is_zipfile(archive):
+        raise ReleaseError(
+            "What was downloaded is not a zip file. Check your "
+            "credentials and that your account may have this release"
+        )
+    extract(archive, target, progress)
+
+
+async def install(
     release: str,
-    fetch: Callable[[Path, Progress], str | None],
+    fetch: Callable[[Path, Progress], Awaitable[str | None]],
     progress: Progress = lambda stage, done, total: None,
 ) -> CachedRelease:
     """\
 Add a release to the cache. `fetch` writes its archive to the path given and
 returns the MD5 checksum to expect, if one is published. A release that is
-there already is left as it is. Failure leaves nothing behind.
+there already is left as it is. Failure and cancellation leave nothing behind.
 """
     parse_release(release)
     target = releases_dir() / release
@@ -266,19 +320,12 @@ there already is left as it is. Failure leaves nothing behind.
     try:
         _remove_abandoned()
         archive = partial / "release.zip"
-        checksum = fetch(archive, progress)
-        if checksum and _md5(archive) != checksum.lower():
-            raise ReleaseError(
-                "The checksum of the download does not match the published "
-                "one. Try again"
-            )
-        if not zipfile.is_zipfile(archive):
-            raise ReleaseError(
-                "What was downloaded is not a zip file. Check your "
-                "credentials and that your account may have this release"
-            )
+        checksum = await fetch(archive, progress)
         snapshot = partial / "Snapshot"
-        extract(archive, snapshot, progress)
+        await _in_thread(
+            lambda report: _unpack(archive, checksum, snapshot, report),
+            progress,
+        )
         try:
             os.rename(snapshot, target)
         except OSError:

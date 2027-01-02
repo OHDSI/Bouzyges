@@ -11,7 +11,7 @@ import yaml
 
 from bouzyges.parameters import PARAMS, read_config
 from bouzyges.parameters.template import config_template
-from bouzyges.releases import ReleaseError
+from bouzyges.snomedctl import ReleaseError
 from bouzyges.utils import env
 from bouzyges.utils.logger import LOGGER, configure_logging
 

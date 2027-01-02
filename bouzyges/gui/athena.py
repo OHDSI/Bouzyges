@@ -1,65 +1,19 @@
 """\
-Asking what OHDSI Athena has, for every place that does: the button, what it says
-while it asks and once it knows, and the request on a thread of its own.
+Asking what OHDSI Athena has, for every place that does: the button, and what it
+says while it asks and once it knows.
 """
 
+import asyncio
 import logging
-import threading
-from collections.abc import Callable
 
+import qasync
 from PyQt6 import QtCore, QtWidgets
 
-from bouzyges.releases import ReleaseError, iso_date
-from bouzyges.releases.athena import AthenaVersion, snomed_version
-from bouzyges.releases.providers import redact
+from bouzyges.snomedctl import iso_date
+from bouzyges.snomedctl.athena import AthenaVersion, snomed_version
+from bouzyges.snomedctl.providers import error_message
 
 from .widgets import hint
-
-
-def describe(error: Exception, logger: logging.Logger) -> str:
-    """What to show of an error, which is logged too."""
-    message = redact(str(error))
-    if not isinstance(error, ReleaseError):
-        message = f"{type(error).__name__}: {message}"
-    logger.error(message)
-    return message
-
-
-class Background(QtCore.QObject):
-    """Runs work on threads of their own, and brings the results back."""
-
-    returned = QtCore.pyqtSignal(object, object, object)
-    """What to call with the result, the result, and the error"""
-
-    def __init__(self, parent: QtCore.QObject) -> None:
-        super().__init__(parent)
-        self.returned.connect(lambda then, result, error: then(result, error))
-
-    def run(
-        self, work: Callable[[], object], then: Callable
-    ) -> threading.Thread:
-        """Call `then` with what `work` returns or raises, on this thread."""
-
-        def run() -> None:
-            result, error = None, None
-            try:
-                result = work()
-            except Exception as e:
-                error = e
-            self.post(then, result, error)
-
-        thread = threading.Thread(target=run, daemon=True)
-        thread.start()
-        return thread
-
-    def post(
-        self, then: Callable, result: object = None, error: object = None
-    ) -> None:
-        """Call `then` on the thread of this object, from any thread."""
-        try:
-            self.returned.emit(then, result, error)
-        except RuntimeError:
-            pass  # The window is gone
 
 
 class AthenaLookup(QtWidgets.QWidget):
@@ -74,9 +28,8 @@ class AthenaLookup(QtWidgets.QWidget):
         super().__init__()
         self.logger = logger
         self.version: AthenaVersion | None = None
-        self._asking = 0
-        """Which of the requests is the awaited one"""
-        self._background = Background(self)
+        self._job: asyncio.Task | None = None
+        """The request under way, or the last one"""
 
         self.button = QtWidgets.QPushButton(caption)
         self.button.setToolTip(
@@ -94,47 +47,57 @@ class AthenaLookup(QtWidgets.QWidget):
 
     def clear(self) -> None:
         """Forget the answer, and one still on its way."""
-        self._asking += 1
+        self.cancel()
+        self._job = None
         self.version = None
         self.text.hide()
         self.button.setEnabled(True)
 
-    def ask(self) -> None:
+    def cancel(self) -> asyncio.Task | None:
+        """Abandon the request under way, and return it to be waited for."""
+        if self._job is None or self._job.done():
+            return None
+        self._job.cancel()
+        return self._job
+
+    @qasync.asyncSlot()
+    async def ask(self) -> None:
         self.clear()
-        number = self._asking
+
+        def asking_github(vocabulary_release: str) -> None:
+            self._show(
+                f"OHDSI Athena has vocabulary release {vocabulary_release}. "
+                "Asking GitHub for the SNOMED CT date in its release notes..."
+            )
+
+        job = self._job = asyncio.ensure_future(
+            snomed_version(asking_github=asking_github)
+        )
         self.button.setEnabled(False)
         self._show("Asking OHDSI Athena...")
         self.asked.emit()
-
-        def asking_github(vocabulary_release: str) -> None:
-            def show(*_) -> None:
-                if number == self._asking:
-                    self._show(
-                        "OHDSI Athena has vocabulary release "
-                        f"{vocabulary_release}. Asking GitHub for the SNOMED "
-                        "CT date in its release notes..."
-                    )
-
-            # From the thread that asks, and queued ahead of the answer
-            self._background.post(show)
-
-        def answered(result, error) -> None:
-            if number != self._asking:
-                return
-            self.button.setEnabled(True)
-            if error is not None:
+        try:
+            version = await job
+        except asyncio.CancelledError:
+            # Not ours to swallow if the whole program is stopping
+            if asyncio.current_task().cancelling():
+                raise
+            return
+        except Exception as e:
+            if job is self._job:
+                message = error_message(e)
+                self.logger.error(message)
+                self.button.setEnabled(True)
                 self._show(
-                    "SNOMED CT International version unknown. "
-                    + describe(error, self.logger)
+                    f"SNOMED CT International version unknown. {message}"
                 )
-                return
-            self.version = result
-            self.say()
-            self.found.emit()
-
-        self._background.run(
-            lambda: snomed_version(asking_github=asking_github), answered
-        )
+            return
+        if job is not self._job:
+            return
+        self.button.setEnabled(True)
+        self.version = version
+        self.say()
+        self.found.emit()
 
     def say(self, remark: str = "") -> None:
         """Say what Athena has, and what that means here."""

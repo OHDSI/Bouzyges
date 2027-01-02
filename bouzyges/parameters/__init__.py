@@ -9,7 +9,7 @@ import pydantic
 import yaml
 from pydantic.json_schema import SkipJsonSchema
 
-from bouzyges import releases
+from bouzyges import snomedctl
 from bouzyges.parameters.defaults import (
     DEFAULT_API_OPTIONS,
     DEFAULT_ENTRY_DOMAINS,
@@ -105,8 +105,8 @@ Path to the `Snapshot` directory of an RF2 release, instead of a downloaded one
     def a_date(cls, release: int | None) -> int | None:
         if release is not None:
             try:
-                releases.parse_release(str(release))
-            except releases.ReleaseError as e:
+                snomedctl.parse_release(str(release))
+            except snomedctl.ReleaseError as e:
                 raise ValueError(str(e)) from e
         return release
 
@@ -120,9 +120,9 @@ Path to the `Snapshot` directory of an RF2 release, instead of a downloaded one
         """The Snapshot directory to read. Nothing is downloaded."""
         if self.filepath is None:
             release = None if self.release is None else str(self.release)
-            return releases.find(release).path
+            return snomedctl.find(release).path
         if not self.filepath.strip():
-            raise releases.ReleaseError(
+            raise snomedctl.ReleaseError(
                 "Set `snomed.rf2.filepath` to the path of an RF2 Snapshot "
                 "directory"
             )

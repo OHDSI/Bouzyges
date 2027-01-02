@@ -9,7 +9,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges.history import HISTORY_FILE
 from bouzyges.parameters import PARAMS, read_config
-from bouzyges.releases import ReleaseNotAvailable, iso_date
+from bouzyges.snomedctl import ReleaseNotAvailable, iso_date
 from bouzyges.resume import Resume, ResumeError, load_resume
 from bouzyges.utils import env
 from bouzyges.utils.logger import LOGGER
@@ -545,9 +545,17 @@ on that screen, to review or resume it.
         self.run_screen.stop()
         if self.release_manager is not None:
             self.release_manager.stop()
+            # Not left on screen, which would keep the application running
+            self.release_manager.hide()
+        self.snomed.athena.cancel()
         for page in self.steps:
             page.reset()
         super().closeEvent(event)
+
+    async def finish(self) -> None:
+        """Wait for what closing the window has stopped."""
+        if self.release_manager is not None:
+            await self.release_manager.finish()
 
     def load_pages(self) -> None:
         """Show PARAMS, after all of it was replaced."""

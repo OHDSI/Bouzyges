@@ -3,28 +3,30 @@ The window that lists, downloads and deletes SNOMED CT releases. Nothing else
 in the window downloads one.
 """
 
-import threading
+import asyncio
 
+import qasync
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from bouzyges import releases
+from bouzyges import snomedctl
 from bouzyges.parameters import PARAMS
-from bouzyges.releases import (
+from bouzyges.snomedctl import (
     ReleaseError,
     ReleaseNotAvailable,
     format_size,
     iso_date,
 )
-from bouzyges.releases.providers import (
+from bouzyges.snomedctl.providers import (
     PROVIDERS,
     AvailableRelease,
     Provider,
     download,
+    error_message,
     provider_for,
 )
 from bouzyges.utils.logger import LOGGER
 
-from .athena import AthenaLookup, Background, describe
+from .athena import AthenaLookup
 from .environment import EnvironmentDialog
 from .widgets import heading, hint, set_icon
 
@@ -48,22 +50,16 @@ def missing_release() -> ReleaseNotAvailable | None:
     return None
 
 
-class _Cancelled(Exception):
-    """The user has stopped the download."""
-
-
 class ReleaseManager(QtWidgets.QDialog):
     """\
-The releases kept on this computer and those that can be downloaded. Requests
-are made on a thread of their own, which reports through the signals.
+The releases kept on this computer and those that can be downloaded. The work is
+done by `bouzyges.snomedctl`, on the event loop of the window.
 """
 
     releases_changed = QtCore.pyqtSignal()
     """A release was downloaded or deleted"""
     environment_changed = QtCore.pyqtSignal()
     """The environment variables were edited from here"""
-
-    _progressed = QtCore.pyqtSignal(str, object, object)
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
@@ -74,13 +70,11 @@ are made on a thread of their own, which reports through the signals.
 
         self.available: list[AvailableRelease] = []
         self.provider: Provider | None = None
-        self._listing = 0
-        """Which of the requests for a list is the awaited one"""
-        self._download: threading.Thread | None = None
-        self._cancel = threading.Event()
+        self._listing: asyncio.Task | None = None
+        """The request for a list that is awaited"""
+        self._download: asyncio.Task | None = None
         # Selected once it is listed
         self._wanted: str | None = None
-        self._background = Background(self)
 
         layout = QtWidgets.QVBoxLayout(self)
         layout.addWidget(heading("SNOMED CT releases", 1.15))
@@ -158,7 +152,6 @@ are made on a thread of their own, which reports through the signals.
         buttons.addWidget(self.close_button)
         layout.addLayout(buttons)
 
-        self._progressed.connect(self._show_progress)
         self._fill()
 
     @property
@@ -176,31 +169,42 @@ are made on a thread of their own, which reports through the signals.
             self.refresh()
 
     ## Listing
-    def refresh(self) -> None:
+    @qasync.asyncSlot()
+    async def refresh(self) -> None:
         """Read the cache, and ask the source what it has."""
-        self._listing += 1
-        number = self._listing
+        if self._listing is not None:
+            self._listing.cancel()
         provider = self.provider = provider_for(self.source.currentData())
+        job = self._listing = asyncio.ensure_future(provider.list_releases())
         self.available = []
         self._fill()
         self.status.setText(f"Asking {provider.title} for its releases...")
+        available, message = [], ""
+        try:
+            available = await job
+        except asyncio.CancelledError:
+            # Not ours to swallow if the whole program is stopping
+            if asyncio.current_task().cancelling():
+                raise
+            return
+        except Exception as e:
+            message = self._log(e)
+        # Superseded by a later request, or by a download
+        if job is not self._listing or self.downloading:
+            return
+        self.available = available
+        self.status.setText(message)
+        self._fill()
 
-        def listed(result, error) -> None:
-            if number != self._listing or self.downloading:
-                return
-            if error is None:
-                self.available = result
-                self.status.clear()
-            else:
-                self.status.setText(describe(error, self.logger))
-            self._fill()
-
-        self._background.run(provider.list_releases, listed)
+    def _log(self, error: Exception) -> str:
+        message = error_message(error)
+        self.logger.error(message)
+        return message
 
     def _fill(self) -> None:
         """A row for every release that is downloaded or can be."""
         selected = self._wanted or self.selected()
-        downloaded = {r.release: r for r in releases.cached()}
+        downloaded = {r.release: r for r in snomedctl.cached()}
         available = {a.release for a in self.available}
         listed = sorted(downloaded.keys() | available, reverse=True)
         self.table.setRowCount(len(listed))
@@ -229,7 +233,7 @@ are made on a thread of their own, which reports through the signals.
 
     def _update_buttons(self) -> None:
         release = self.selected()
-        downloaded = release in {r.release for r in releases.cached()}
+        downloaded = release in {r.release for r in snomedctl.cached()}
         idle = not self.downloading
         offered = release in {a.release for a in self.available}
         self.download_button.setEnabled(idle and offered and not downloaded)
@@ -277,7 +281,8 @@ are made on a thread of their own, which reports through the signals.
             item.setForeground(QtGui.QColor("black"))
 
     ## Downloading
-    def download_selected(self) -> None:
+    @qasync.asyncSlot()
+    async def download_selected(self) -> None:
         release = self.selected()
         if release is None or self.downloading:
             return
@@ -288,44 +293,46 @@ are made on a thread of their own, which reports through the signals.
             self.status.setText(str(e))
             return
 
-        self._cancel = cancel = threading.Event()
         shown: list = [None]
 
         def report(stage: str, done: int, total: int) -> None:
-            if cancel.is_set():
-                raise _Cancelled
+            # What the thread that extracts reports may arrive late
+            if job.done() or job.cancelling():
+                return
             percent = done * 100 // total if total else done // 1024**2
             if shown[0] != (stage, percent):
                 shown[0] = (stage, percent)
-                self._progressed.emit(stage, done, total)
+                self._show_progress(stage, done, total)
 
-        def finished(result, error) -> None:
-            self._download = None
-            self.progress_bar.hide()
-            date = iso_date(release)
-            if error is None:
-                self.status.setText(f"Release {date} is downloaded.")
-            elif isinstance(error, _Cancelled):
-                self.status.setText(
-                    f"Download of {date} stopped. Nothing was kept."
-                )
-            else:
-                self.status.setText(describe(error, self.logger))
-            self._fill()
-            if error is None:
-                self.releases_changed.emit()
-
-        self.status.setText(f"Downloading release {iso_date(release)}...")
+        job = self._download = asyncio.ensure_future(
+            download(provider, release, report)
+        )
+        date = iso_date(release)
+        self.status.setText(f"Downloading release {date}...")
         self.progress_bar.setRange(0, 0)
         self.progress_bar.show()
-        self._download = self._background.run(
-            lambda: download(provider, release, report), finished
-        )
         self._update_buttons()
+        downloaded = False
+        try:
+            await job
+        except asyncio.CancelledError:
+            # Not ours to swallow if the whole program is stopping
+            if asyncio.current_task().cancelling():
+                raise
+            message = f"Download of {date} stopped. Nothing was kept."
+        except Exception as e:
+            message = self._log(e)
+        else:
+            downloaded = True
+            message = f"Release {date} is downloaded."
+        self._download = None
+        self.progress_bar.hide()
+        self.status.setText(message)
+        self._fill()
+        if downloaded:
+            self.releases_changed.emit()
 
     def _show_progress(self, stage: str, done: int, total: int) -> None:
-        if not self.downloading:
-            return
         # Per mille: a bar counts in 32 bits, and a release is near that
         self.progress_bar.setRange(0, 1000 if total else 0)
         self.progress_bar.setValue(
@@ -335,13 +342,23 @@ are made on a thread of their own, which reports through the signals.
         self.status.setText(f"{stage}: {format_size(done)}{of}")
 
     def cancel(self) -> None:
-        self._cancel.set()
+        """Stop the download. It removes what it has written as it ends."""
+        if self._download is not None:
+            self._download.cancel()
 
     def stop(self) -> None:
-        """Stop a download and wait for it to remove what it has written."""
+        """Abandon whatever is under way, as the window is going."""
         self.cancel()
-        if self._download is not None:
-            self._download.join(STOP_TIMEOUT)
+        if self._listing is not None:
+            self._listing.cancel()
+        self.athena.cancel()
+
+    async def finish(self) -> None:
+        """Stop, and wait until a download has removed what it has written."""
+        jobs = [self._download, self._listing, self.athena.cancel()]
+        self.stop()
+        if jobs := [job for job in jobs if job is not None]:
+            await asyncio.wait(jobs, timeout=STOP_TIMEOUT)
 
     ## Deleting
     def delete_selected(self) -> None:
@@ -359,9 +376,9 @@ are made on a thread of their own, which reports through the signals.
         if answer != buttons.Yes:
             return
         try:
-            releases.delete(release)
+            snomedctl.delete(release)
         except ReleaseError as e:
-            self.status.setText(describe(e, self.logger))
+            self.status.setText(self._log(e))
         else:
             self.status.setText(f"Release {iso_date(release)} is deleted.")
         self._fill()
@@ -373,7 +390,8 @@ are made on a thread of their own, which reports through the signals.
             self.refresh()
 
     def reject(self) -> None:
-        if self.downloading:
+        # Nothing to ask about a download that is stopping already
+        if self.downloading and not self._download.cancelling():
             buttons = QtWidgets.QMessageBox.StandardButton
             answer = QtWidgets.QMessageBox.question(
                 self,

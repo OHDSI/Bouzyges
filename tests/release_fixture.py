@@ -7,8 +7,8 @@ from pathlib import Path
 
 import httpx2
 
-from bouzyges import releases
-from bouzyges.releases import athena, providers
+from bouzyges import snomedctl
+from bouzyges.snomedctl import athena, providers
 
 from tests import rf2_fixture as fx
 
@@ -39,8 +39,8 @@ def archive(directory: Path, release: str = "20200101", **extra: str) -> bytes:
 
 def downloaded(release: str = "20200101") -> Path:
     """Put a loadable release into the cache, and return its directory."""
-    return fx.write_release(releases.releases_dir() / f".{release}").rename(
-        releases.releases_dir() / release
+    return fx.write_release(snomedctl.releases_dir() / f".{release}").rename(
+        snomedctl.releases_dir() / release
     )
 
 
@@ -122,8 +122,8 @@ requests made.
         self.athena_status = 200
         self.github_status = 200
 
-    def client(self) -> httpx2.Client:
-        return httpx2.Client(
+    def client(self) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
             transport=httpx2.MockTransport(self.answer), follow_redirects=True
         )
 
@@ -161,8 +161,11 @@ requests made.
                     data = data[: len(data) // 2]
                 if self.chunked:
                     half = len(data) // 2
-                    return httpx2.Response(
-                        200, content=iter([data[:half], data[half:]])
-                    )
+
+                    async def chunks(data=data):
+                        yield data[:half]
+                        yield data[half:]
+
+                    return httpx2.Response(200, content=chunks())
                 return httpx2.Response(200, content=data)
         return httpx2.Response(404)

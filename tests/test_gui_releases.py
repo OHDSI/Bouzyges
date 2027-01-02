@@ -1,6 +1,7 @@
 """The releases in the window, run headless (offscreen Qt)."""
 
 import asyncio
+import functools
 import os
 import threading
 import time
@@ -9,16 +10,39 @@ from unittest import mock
 
 from gui_support import QtWidgets, WindowTest
 
-from bouzyges import releases
+from bouzyges import snomedctl
 from bouzyges.history import HISTORY_FILE, History
 from bouzyges.parameters import PARAMS, SnomedParameters
-from bouzyges.releases import providers
-from bouzyges.releases.providers import provider_for
+from bouzyges.snomedctl import providers
+from bouzyges.snomedctl.providers import provider_for
 
 from tests import release_fixture as rf
 
 if QtWidgets is not None:
+    import qasync
+
     from bouzyges.gui.releases import missing_release
+
+
+def on_loop(test):
+    """Run a test on an event loop, which the slots of the window need."""
+
+    @functools.wraps(test)
+    def run(self):
+        asyncio.run(test(self))
+
+    return run
+
+
+async def until(event: threading.Event) -> None:
+    while not event.is_set():
+        await asyncio.sleep(0.005)
+
+
+async def click(button) -> None:
+    """Click, and let the slot start, as the event loop of the window does."""
+    button.click()
+    await asyncio.sleep(0)
 
 
 class ReleaseWindowTest(WindowTest):
@@ -36,12 +60,12 @@ class ReleaseWindowTest(WindowTest):
         self.addCleanup(patch.stop)
         self.window = self.open_window()
 
-    def wait(self, condition) -> None:
+    async def wait(self, condition) -> None:
         deadline = time.monotonic() + 30
         while not condition():
             self.assertLess(time.monotonic(), deadline, "Timed out")
             self.app.processEvents()
-            time.sleep(0.005)
+            await asyncio.sleep(0.005)
 
     def answer(self, yes: bool):
         buttons = QtWidgets.QMessageBox.StandardButton
@@ -51,32 +75,33 @@ class ReleaseWindowTest(WindowTest):
             return_value=buttons.Yes if yes else buttons.No,
         )
 
-    def open_manager(self):
-        self.window.welcome.releases_button.click()
+    async def open_manager(self):
+        await click(self.window.welcome.releases_button)
         manager = self.window.release_manager
         self.addCleanup(manager.stop)
-        self.wait(lambda: manager.table.rowCount() == 2)
+        await self.wait(lambda: manager.table.rowCount() == 2)
         return manager
 
-    def test_manager_lists_downloads_and_deletes(self):
-        manager = self.open_manager()
+    @on_loop
+    async def test_manager_lists_downloads_and_deletes(self):
+        manager = await self.open_manager()
         self.assertEqual(manager.table.item(0, 0).text(), "2020-01-01")
         self.assertEqual(manager.table.item(0, 1).text(), "")
         self.assertEqual(manager.table.columnCount(), 2)
         self.assertFalse(manager.delete_button.isEnabled())
 
         # Without credentials it says which are missing
-        manager.download_button.click()
+        await click(manager.download_button)
         self.assertIn("UMLS_API_KEY", manager.status.text())
         self.assertEqual(self.servers.requests[1:], [])
 
         os.environ["UMLS_API_KEY"] = "secret"
-        manager.refresh_button.click()
-        self.wait(lambda: manager.table.rowCount() == 2)
+        await click(manager.refresh_button)
+        await self.wait(lambda: manager.table.rowCount() == 2)
         manager.table.selectRow(1)
-        manager.download_button.click()
-        self.wait(lambda: not manager.downloading)
-        self.assertEqual([r.release for r in releases.cached()], ["20190731"])
+        await click(manager.download_button)
+        await self.wait(lambda: not manager.downloading)
+        self.assertEqual([r.release for r in snomedctl.cached()], ["20190731"])
         self.assertEqual(manager.selected(), "20190731")
         self.assertIn("is downloaded", manager.status.text())
         self.assertTrue(manager.progress_bar.isHidden())
@@ -85,22 +110,23 @@ class ReleaseWindowTest(WindowTest):
         self.assertEqual(options.findText("2019-07-31"), 1)
 
         with self.answer(False):
-            manager.delete_button.click()
-        self.assertEqual(len(releases.cached()), 1)
+            await click(manager.delete_button)
+        self.assertEqual(len(snomedctl.cached()), 1)
         with self.answer(True):
-            manager.delete_button.click()
-        self.assertEqual(releases.cached(), [])
+            await click(manager.delete_button)
+        self.assertEqual(snomedctl.cached(), [])
         self.assertEqual(options.findText("2019-07-31"), -1)
 
-    def test_athena_is_asked_on_click_only(self):
-        manager = self.open_manager()
+    @on_loop
+    async def test_athena_is_asked_on_click_only(self):
+        manager = await self.open_manager()
         hosts = ("athena.ohdsi.org", "api.github.com")
         asked = [r for r in self.servers.requests if r.url.host in hosts]
         self.assertEqual(asked, [])
 
-        def ask() -> str:
-            manager.athena.button.click()
-            self.wait(lambda: manager.athena.button.isEnabled())
+        async def ask() -> str:
+            await click(manager.athena.button)
+            await self.wait(lambda: manager.athena.button.isEnabled())
             return manager.athena.text.text()
 
         def marked() -> list[str]:
@@ -112,7 +138,7 @@ class ReleaseWindowTest(WindowTest):
             ]
 
         self.servers.notes = [rf.notes("v20200301", "2019-07-31")]
-        text = ask()
+        text = await ask()
         self.assertIn("Athena has vocabulary release v20200301", text)
         self.assertIn(
             "International 2019-07-31. The date is from the OHDSI release "
@@ -124,27 +150,28 @@ class ReleaseWindowTest(WindowTest):
         self.assertEqual(manager.selected(), "20190731")
 
         self.servers.notes = [rf.notes("v20200301", "2018-01-31")]
-        self.assertIn("not in the list", ask())
+        self.assertIn("not in the list", await ask())
         self.assertEqual(marked(), [])
 
         self.servers.athena_status = 403
-        self.assertIn("HTTP 403", ask())
+        self.assertIn("HTTP 403", await ask())
         self.assertEqual(marked(), [])
 
-    def match(self, date: str):
+    async def match(self, date: str):
         """Press the button of the source page, with Athena at `date`."""
         self.servers.notes = [rf.notes("v20200301", date)]
         page = self.window.snomed
-        page.athena.button.click()
-        self.wait(lambda: page.athena.button.isEnabled())
+        await click(page.athena.button)
+        await self.wait(lambda: page.athena.button.isEnabled())
         return page, page.athena.text.text()
 
-    def test_source_page_chooses_the_release_of_athena(self):
+    @on_loop
+    async def test_source_page_chooses_the_release_of_athena(self):
         rf.downloaded("20190731")
         rf.downloaded("20200101")
         self.window.load_pages()
         self.assertEqual(self.servers.requests, [])
-        page, text = self.match("2019-07-31")
+        page, text = await self.match("2019-07-31")
         self.assertIn("release notes on GitHub. It is downloaded, and", text)
         self.assertEqual(PARAMS.snomed.rf2.release, 20190731)
         self.assertEqual(page.release_options.currentText(), "2019-07-31")
@@ -155,89 +182,129 @@ class ReleaseWindowTest(WindowTest):
 
         # A failure changes nothing
         self.servers.athena_status = 403
-        page, text = self.match("2020-01-01")
+        page, text = await self.match("2020-01-01")
         self.assertIn("version unknown. OHDSI Athena answered", text)
         self.assertIsNone(PARAMS.snomed.rf2.release)
         self.assertTrue(page.download_match_button.isHidden())
 
-    def test_source_page_offers_to_download_the_release_of_athena(self):
+    @on_loop
+    async def test_source_page_offers_to_download_the_release_of_athena(self):
         os.environ["UMLS_API_KEY"] = "secret"
-        page, text = self.match("2019-07-31")
+        page, text = await self.match("2019-07-31")
         self.assertTrue(text.endswith("It is not downloaded."))
         self.assertIsNone(PARAMS.snomed.rf2.release)
         self.assertFalse(page.download_match_button.isHidden())
 
         # Closed without downloading: nothing is chosen, now or later
-        page.download_match_button.click()
+        await click(page.download_match_button)
         manager = self.window.release_manager
         self.addCleanup(manager.stop)
-        self.wait(lambda: manager.table.rowCount() == 2)
+        await self.wait(lambda: manager.table.rowCount() == 2)
         self.assertEqual(manager.selected(), "20190731")
-        manager.close_button.click()
+        await click(manager.close_button)
         self.assertIsNone(PARAMS.snomed.rf2.release)
 
-        page.download_match_button.click()
-        self.wait(lambda: manager.table.rowCount() == 2)
-        manager.download_button.click()
-        self.wait(lambda: not manager.downloading)
+        await click(page.download_match_button)
+        await self.wait(lambda: manager.table.rowCount() == 2)
+        await click(manager.download_button)
+        await self.wait(lambda: not manager.downloading)
         self.assertIsNone(PARAMS.snomed.rf2.release)
-        manager.close_button.click()
+        await click(manager.close_button)
         self.assertEqual(PARAMS.snomed.rf2.release, 20190731)
         self.assertIn("chosen for the run", page.athena.text.text())
         self.assertTrue(page.download_match_button.isHidden())
 
-    def test_own_folder_is_not_replaced_by_the_release_of_athena(self):
+    @on_loop
+    async def test_own_folder_is_not_replaced_by_the_release_of_athena(self):
         rf.downloaded("20190731")
         self.window.load_pages()
         page = self.window.snomed
-        page.folder_radio.click()
+        await click(page.folder_radio)
         self.assertFalse(page.athena.isEnabled())
         self.assertIsNone(PARAMS.snomed.rf2.release)
 
-    def test_athena_status_names_github_while_it_is_asked(self):
-        manager = self.open_manager()
+    @on_loop
+    async def test_athena_status_names_github_while_it_is_asked(self):
+        manager = await self.open_manager()
         go_on = threading.Event()
         self.addCleanup(go_on.set)
         answer = self.servers.answer
 
-        def slow(request):
+        async def slow(request):
             if request.url.host == "api.github.com":
-                go_on.wait(10)
+                await until(go_on)
             return answer(request)
 
         self.servers.answer = slow
-        manager.athena.button.click()
-        self.wait(lambda: "GitHub" in manager.athena.text.text())
+        await click(manager.athena.button)
+        await self.wait(lambda: "GitHub" in manager.athena.text.text())
         self.assertIn("v20200301. Asking GitHub", manager.athena.text.text())
         go_on.set()
-        self.wait(lambda: manager.athena.button.isEnabled())
+        await self.wait(lambda: manager.athena.button.isEnabled())
         self.assertNotIn("Asking", manager.athena.text.text())
 
-    def test_cancelled_download_keeps_nothing(self):
+    @on_loop
+    async def test_cancelled_download_keeps_nothing(self):
         os.environ["UMLS_API_KEY"] = "secret"
-        manager = self.open_manager()
+        manager = await self.open_manager()
         started, go_on = threading.Event(), threading.Event()
         self.addCleanup(go_on.set)
         answer = self.servers.answer
 
-        def slow(request):
+        async def slow(request):
             if str(request.url).startswith(providers.NLM_DOWNLOAD):
                 started.set()
-                go_on.wait(30)
+                await until(go_on)
             return answer(request)
 
         self.servers.answer = slow
         manager.provider = provider_for("nlm")
-        manager.download_button.click()
-        self.assertTrue(started.wait(30))
+        await click(manager.download_button)
+        await self.wait(started.is_set)
         self.assertFalse(manager.delete_button.isEnabled())
-        manager.cancel_button.click()
+        await click(manager.cancel_button)
         go_on.set()
-        self.wait(lambda: not manager.downloading)
+        await self.wait(lambda: not manager.downloading)
         self.assertIn("stopped", manager.status.text())
-        self.assertEqual(list(releases.releases_dir().iterdir()), [])
+        self.assertEqual(list(snomedctl.releases_dir().iterdir()), [])
 
-    def test_source_page_chooses_a_release(self):
+    def test_quitting_during_a_download_keeps_nothing(self):
+        """As `run_gui` does it: the window closes, then the loop runs on."""
+        os.environ["UMLS_API_KEY"] = "secret"
+        started = threading.Event()
+        answer = self.servers.answer
+
+        async def endless(request):
+            if str(request.url).startswith(providers.NLM_DOWNLOAD):
+                started.set()
+                await asyncio.Event().wait()
+            return answer(request)
+
+        self.servers.answer = endless
+        loop = qasync.QEventLoop(self.app, already_running=False)
+        self.addCleanup(asyncio.set_event_loop, None)
+
+        async def start():
+            # Not `wait`: this loop runs the events of Qt itself
+            await click(self.window.welcome.releases_button)
+            manager = self.window.release_manager
+            while manager.table.rowCount() != 2:
+                await asyncio.sleep(0.005)
+            await click(manager.download_button)
+            await until(started)
+            self.window.close()
+            return manager
+
+        with loop:
+            manager = loop.run_until_complete(asyncio.wait_for(start(), 30))
+            loop.run_until_complete(self.window.finish())
+        self.assertFalse(manager.downloading)
+        # A window left on screen would keep the program running
+        self.assertFalse(manager.isVisible())
+        self.assertEqual(list(snomedctl.releases_dir().iterdir()), [])
+
+    @on_loop
+    async def test_source_page_chooses_a_release(self):
         page = self.window.snomed
         options = page.release_options
         self.assertEqual(options.currentText(), "Newest downloaded (none yet)")
@@ -255,7 +322,7 @@ class ReleaseWindowTest(WindowTest):
         self.assertFalse(page.folder_field.isEnabled())
         self.assertIn("release 2019-07-31", page.summary())
 
-        page.folder_radio.click()
+        await click(page.folder_radio)
         self.assertIsNone(PARAMS.snomed.rf2.release)
         self.assertFalse(page.downloaded_radio.isChecked())
         self.assertFalse(options.isEnabled())
@@ -265,12 +332,12 @@ class ReleaseWindowTest(WindowTest):
         page.folder_input.setText(str(self.directory))
         self.assertEqual(PARAMS.snomed.rf2.filepath, str(self.directory))
         self.assertIn("not a complete Snapshot", page.problems()[0])
-        snapshot = releases.find("20200101").path
+        snapshot = snomedctl.find("20200101").path
         page.folder_input.setText(str(snapshot))
         self.assertEqual(page.problems(), [])
 
         # Back to the release that was chosen before
-        page.downloaded_radio.click()
+        await click(page.downloaded_radio)
         self.assertEqual(PARAMS.snomed.rf2.release, 20190731)
         self.assertIsNone(PARAMS.snomed.rf2.filepath)
 
@@ -278,41 +345,46 @@ class ReleaseWindowTest(WindowTest):
         self.window.load_pages()
         self.assertEqual(options.currentText(), "2018-01-01 (not downloaded)")
 
-    def test_only_a_server_has_a_connection_test(self):
+    @on_loop
+    async def test_only_a_server_has_a_connection_test(self):
         page = self.window.snomed
         self.assertTrue(page.connection.isHidden())
         page.schema_options.setCurrentIndex(1)
         self.assertFalse(page.connection.isHidden())
         self.assertTrue(page.release_box.isHidden())
 
-    def test_manager_asks_nlm_unless_told_otherwise(self):
+    @on_loop
+    async def test_manager_asks_nlm_unless_told_otherwise(self):
         os.environ["MLDS_USERNAME"] = "user"
         os.environ["MLDS_PASSWORD"] = "password"
-        manager = self.open_manager()
+        manager = await self.open_manager()
         texts = [
             manager.source.itemText(i) for i in range(manager.source.count())
         ]
         self.assertEqual(texts, ["NLM", "MLDS"])
         self.assertEqual(manager.provider.name, "nlm")
         manager.source.setCurrentIndex(1)
+        await asyncio.sleep(0)
         self.assertEqual(manager.provider.name, "mlds")
-        self.wait(lambda: manager.table.rowCount() == 2)
+        await self.wait(lambda: manager.table.rowCount() == 2)
 
-    def test_run_without_a_release_offers_to_download(self):
+    @on_loop
+    async def test_run_without_a_release_offers_to_download(self):
         self.window.review.show_state()
         self.window.review.run_button.setEnabled(True)
         with (
             mock.patch.object(self.window.review, "show_state"),
             mock.patch.object(self.window, "offer_download") as offer,
         ):
-            asyncio.run(self.window.run_new())
-            self.wait(lambda: offer.called)
+            await self.window.run_new()
+            await self.wait(lambda: offer.called)
         self.assertEqual(offer.call_args.args[0].release, None)
         # No run was begun
         self.assertEqual(list(self.directory.glob("*/history.jsonl")), [])
         self.assertEqual(self.servers.requests, [])
 
-    def test_offer_opens_the_manager(self):
+    @on_loop
+    async def test_offer_opens_the_manager(self):
         PARAMS.snomed.rf2.release = 20190731
         with self.answer(False):
             self.window.offer_download(missing_release())
@@ -321,10 +393,11 @@ class ReleaseWindowTest(WindowTest):
             self.window.offer_download(missing_release())
         manager = self.window.release_manager
         self.addCleanup(manager.stop)
-        self.wait(lambda: manager.selected() == "20190731")
+        await self.wait(lambda: manager.selected() == "20190731")
         self.assertFalse(manager.downloading)
 
-    def test_run_screen_shows_the_release(self):
+    @on_loop
+    async def test_run_screen_shows_the_release(self):
         run_dir = self.directory / "run"
         run_dir.mkdir()
         screen = self.window.run_screen

@@ -6,7 +6,7 @@ import importlib.metadata
 import logging
 import os
 import sys
-from bouzyges import releases
+from bouzyges import snomedctl
 from bouzyges.snomed import AVAILABLE_SCHEMAS, RF2API, SnomedAPI
 from bouzyges.snomed.editorial_guide import EditorialGuide
 from bouzyges.parameters import PARAMS
@@ -399,7 +399,7 @@ Load the Editorial Guide for the release of the SNOMED CT server, if enabled.
         if (
             isinstance(self.snomed, RF2API)
             and PARAMS.snomed.rf2.filepath is None
-            and (used := releases.release_of(self.snomed.url))
+            and (used := snomedctl.release_of(self.snomed.url))
         ):
             config["snomed"]["rf2"]["release"] = int(used)
         self.history.run_started(

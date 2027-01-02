@@ -1,5 +1,6 @@
 """Downloading and keeping releases, against invented providers."""
 
+import asyncio
 import base64
 import contextlib
 import io
@@ -9,6 +10,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -17,14 +20,15 @@ from unittest import mock
 import httpx2
 from env_support import isolate_environment
 
-from bouzyges import releases, snomedctl
-from bouzyges.releases import (
+from bouzyges import snomedctl
+from bouzyges.snomedctl import (
     ReleaseError,
     ReleaseNotAvailable,
     athena,
+    cli,
     providers,
 )
-from bouzyges.releases.providers import MLDS, NLM, download, provider_for
+from bouzyges.snomedctl.providers import MLDS, NLM, provider_for
 from bouzyges.snomed import RF2API
 from bouzyges.utils.constants import rf2_files
 from bouzyges.utils.logger import LOGGER
@@ -33,6 +37,14 @@ from tests import release_fixture as rf
 
 KEY = "very-secret-key"
 PASSWORD = "very-secret-password"
+
+
+def download(*args, **kwargs):
+    return asyncio.run(providers.download(*args, **kwargs))
+
+
+def fetch(provider, release, file):
+    return asyncio.run(provider.fetch(release, file, lambda *_: None))
 
 
 class ReleaseCase(unittest.TestCase):
@@ -58,7 +70,7 @@ class ReleaseCase(unittest.TestCase):
         return NLM(self.servers.client())
 
     def assert_nothing_kept(self) -> None:
-        directory = releases.releases_dir()
+        directory = snomedctl.releases_dir()
         left = list(directory.iterdir()) if directory.is_dir() else []
         self.assertEqual(left, [])
 
@@ -78,16 +90,16 @@ class TestDownload(ReleaseCase):
                 for pattern in rf2_files.ALL:
                     self.assertEqual(len(list(entry.path.glob(pattern))), 1)
                 self.assertEqual(
-                    [p.name for p in releases.releases_dir().iterdir()],
+                    [p.name for p in snomedctl.releases_dir().iterdir()],
                     ["20200101"],
                 )
-                releases.delete("20200101")
+                snomedctl.delete("20200101")
                 self.assert_nothing_kept()
 
     def test_older_release_and_credentials(self):
         download(self.mlds(), "20190731")
-        self.assertEqual([r.release for r in releases.cached()], ["20190731"])
-        self.assertGreater(releases.cached()[0].size, 0)
+        self.assertEqual([r.release for r in snomedctl.cached()], ["20190731"])
+        self.assertGreater(snomedctl.cached()[0].size, 0)
         sent = self.servers.requests[-1].headers["Authorization"]
         self.assertEqual(
             base64.b64decode(sent.split()[1]).decode(), f"user:{PASSWORD}"
@@ -97,14 +109,14 @@ class TestDownload(ReleaseCase):
 
     def test_newest_cached_is_found(self):
         with self.assertRaisesRegex(ReleaseNotAvailable, "snomedctl download`"):
-            releases.find()
+            snomedctl.find()
         download(self.mlds(), "20190731")
         download(self.mlds(), "20200101")
-        self.assertEqual(releases.find().release, "20200101")
+        self.assertEqual(snomedctl.find().release, "20200101")
         with self.assertRaisesRegex(
             ReleaseNotAvailable, "snomedctl download 20180101"
         ):
-            releases.find("20180101")
+            snomedctl.find("20180101")
 
     def test_downloaded_release_takes_no_requests(self):
         download(self.mlds(), "20190731")
@@ -147,24 +159,50 @@ class TestDownload(ReleaseCase):
                 self.assert_nothing_kept()
 
     def test_interruption_leaves_nothing(self):
-        for stage in ("Downloading", "Extracting"):
-            with self.subTest(stage=stage):
+        def interrupt(*_):
+            raise KeyboardInterrupt
 
-                def interrupt(at, done, total, stage=stage):
-                    if at == stage:
-                        raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            download(self.mlds(), progress=interrupt)
+        self.assert_nothing_kept()
 
-                with self.assertRaises(KeyboardInterrupt):
-                    download(self.mlds(), progress=interrupt)
-                self.assert_nothing_kept()
+    def test_cancelling_stops_the_thread_that_extracts(self):
+        extracting = threading.Event()
+        ended = threading.Event()
+
+        def endless(archive, target, progress):
+            target.mkdir()
+            extracting.set()
+            try:
+                while True:
+                    progress("Extracting", 0, 1)
+                    time.sleep(0.001)
+            finally:
+                ended.set()
+
+        async def cancelled():
+            task = asyncio.create_task(providers.download(self.mlds()))
+            while not extracting.is_set():
+                await asyncio.sleep(0.001)
+            # Twice: the second must not leave the thread writing
+            task.cancel()
+            await asyncio.sleep(0)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+            self.assertTrue(ended.is_set())
+
+        with mock.patch.object(snomedctl, "extract", endless):
+            asyncio.run(cancelled())
+        self.assert_nothing_kept()
 
     def test_abandoned_downloads_are_removed(self):
-        releases.releases_dir().mkdir(parents=True)
-        dead = releases.releases_dir() / ".partial-999999999-abc"
-        alive = releases.releases_dir() / f".partial-{os.getpid()}-abc"
+        snomedctl.releases_dir().mkdir(parents=True)
+        dead = snomedctl.releases_dir() / ".partial-999999999-abc"
+        alive = snomedctl.releases_dir() / f".partial-{os.getpid()}-abc"
         dead.mkdir()
         alive.mkdir()
-        self.assertEqual(releases.cached(), [])
+        self.assertEqual(snomedctl.cached(), [])
         download(self.mlds())
         self.assertFalse(dead.exists())
         self.assertTrue(alive.exists())
@@ -175,9 +213,13 @@ class TestDownload(ReleaseCase):
             "20200101", "https://evil.test/file"
         )
         with self.assertRaisesRegex(ReleaseError, "evil.test"):
-            releases.install(
-                "20200101",
-                lambda file, report: provider.fetch(elsewhere, file, report),
+            asyncio.run(
+                snomedctl.install(
+                    "20200101",
+                    lambda file, report: provider.fetch(
+                        elsewhere, file, report
+                    ),
+                )
             )
         self.assertEqual(self.servers.requests, [])
 
@@ -193,14 +235,14 @@ class TestDownload(ReleaseCase):
             return httpx2.Response(200, content=b"data")
 
         provider = self.mlds()
-        provider.client = httpx2.Client(
+        provider.client = httpx2.AsyncClient(
             transport=httpx2.MockTransport(answer), follow_redirects=True
         )
         url = "https://mlds.ihtsdotools.org/api/file"
-        provider.fetch(
+        fetch(
+            provider,
             providers.AvailableRelease("20200101", url),
             self.directory / "file",
-            lambda *_: None,
         )
         self.assertIn("Authorization", seen[0].headers)
         self.assertNotIn("Authorization", seen[1].headers)
@@ -223,12 +265,14 @@ class TestDownload(ReleaseCase):
             raise httpx2.ConnectError(f"no route to {request.url}")
 
         provider = self.nlm()
-        provider.client = httpx2.Client(transport=httpx2.MockTransport(fail))
+        provider.client = httpx2.AsyncClient(
+            transport=httpx2.MockTransport(fail)
+        )
         with self.assertRaises(ReleaseError) as caught:
-            provider.fetch(
+            fetch(
+                provider,
                 providers.AvailableRelease("20200101", "https://x.test/a"),
                 self.directory / "file",
-                lambda *_: None,
             )
         self.assertNotIn(KEY, str(caught.exception))
         self.assertIsNone(caught.exception.__cause__)
@@ -241,7 +285,7 @@ class TestProgress(ReleaseCase):
 
     def reports(self, provider) -> list[tuple[int, int]]:
         seen: list[tuple[str, int, int]] = []
-        with mock.patch.object(releases, "CHUNK", 1000):
+        with mock.patch.object(snomedctl, "CHUNK", 1000):
             download(provider(), progress=lambda *report: seen.append(report))
         stages = [stage for stage, _, _ in seen]
         self.assertEqual(stages, sorted(stages))  # "Downloading" first
@@ -288,10 +332,10 @@ class TestProgress(ReleaseCase):
 
 class TestLists(ReleaseCase):
     def listed(self, provider_class, response: httpx2.Response):
-        client = httpx2.Client(
+        client = httpx2.AsyncClient(
             transport=httpx2.MockTransport(lambda request: response)
         )
-        return provider_class(client).list_releases()
+        return asyncio.run(provider_class(client).list_releases())
 
     def test_mlds_lists_the_international_edition_only(self):
         text = rf.feed(
@@ -341,7 +385,7 @@ class TestLists(ReleaseCase):
 
 class TestAthena(ReleaseCase):
     def ask(self) -> athena.AthenaVersion:
-        return athena.snomed_version(self.servers.client())
+        return asyncio.run(athena.snomed_version(self.servers.client()))
 
     def test_date_from_the_notes_of_the_release_athena_serves(self):
         # A newer release that Athena does not serve yet is passed over
@@ -420,7 +464,7 @@ class TestArchives(ReleaseCase):
             for name, content in members.items():
                 zipped.writestr(name, content)
         target = self.directory / "target" / "Snapshot"
-        releases.extract(file, target, lambda *_: None)
+        snomedctl.extract(file, target, lambda *_: None)
         return target
 
     def test_unsafe_names_are_refused(self):
@@ -442,7 +486,7 @@ class TestArchives(ReleaseCase):
             self.extract({concepts.format(1): "x", concepts.format(2): "x"})
 
     def test_too_large(self):
-        with mock.patch.object(releases, "MAX_EXTRACTED_BYTES", 10):
+        with mock.patch.object(snomedctl, "MAX_EXTRACTED_BYTES", 10):
             with self.assertRaisesRegex(ReleaseError, "too much"):
                 download(self.mlds())
         self.assert_nothing_kept()
@@ -454,7 +498,7 @@ class TestLoading(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             servers = rf.FakeServers({"20200101": rf.archive(Path(directory))})
             os.environ["UMLS_API_KEY"] = KEY
-            entry = download(NLM(servers.client()))
+            entry = await providers.download(NLM(servers.client()))
         api = await RF2API.init(str(entry.path), mock.Mock())
         self.assertIn(404684003, api.release.index)
 
@@ -473,7 +517,7 @@ class TestSnomedctl(ReleaseCase):
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
-            status = snomedctl.main(list(args))
+            status = cli.main(list(args))
         return status, out.getvalue(), err.getvalue()
 
     def json_of(self, *args: str, status: int = 0) -> tuple[dict, str]:
@@ -489,8 +533,8 @@ class TestSnomedctl(ReleaseCase):
         keys.write_text(f"UMLS_API_KEY={KEY}\n", encoding="utf-8")
 
         got, err = self.json_of("--env", str(keys), "download")
-        path = releases.releases_dir() / "20200101"
-        size = releases.cached()[0].size
+        path = snomedctl.releases_dir() / "20200101"
+        size = snomedctl.cached()[0].size
         release = {
             "release": "20200101",
             "date": "2020-01-01",
@@ -507,7 +551,7 @@ class TestSnomedctl(ReleaseCase):
 
         got, _ = self.json_of("--env", str(keys), "list")
         self.assertEqual(got["source"], "nlm")
-        self.assertEqual(got["directory"], str(releases.releases_dir()))
+        self.assertEqual(got["directory"], str(snomedctl.releases_dir()))
         self.assertEqual(
             got["releases"],
             [
@@ -529,7 +573,7 @@ class TestSnomedctl(ReleaseCase):
         )
         got, _ = self.json_of("delete", "20200101")
         self.assertEqual((got["downloaded"], got["path"]), (False, None))
-        self.assertEqual(releases.cached(), [])
+        self.assertEqual(snomedctl.cached(), [])
 
     def test_list_without_the_provider(self):
         rf.downloaded("20200101")

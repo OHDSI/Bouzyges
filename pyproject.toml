@@ -55,7 +55,7 @@ dependencies = [
 
 [project.scripts]
 bouzyges = "bouzyges.cli:main"
-snomedctl = "bouzyges.snomedctl:main"
+snomedctl = "bouzyges.snomedctl.cli:main"
 
 [project.optional-dependencies]
 # The graphical interface, for `pip install ".[gui]"`

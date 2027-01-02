@@ -19,6 +19,7 @@ try:
 
     from bouzyges.gui import BouzygesWindow
     from bouzyges.gui.environment import EnvironmentDialog
+    from bouzyges.gui.releases import ReleaseManager
     from bouzyges.gui.settings import remembered_env_files
 except ImportError:  # pragma: no cover
     QtWidgets = None
@@ -217,7 +218,9 @@ class GuiEnvironmentTest(EnvironmentTest):
             shown.append(dialog.names)
             return 0
 
-        self.window.open_releases()
+        # The window of releases asks a provider, which is not what is tested
+        with mock.patch.object(ReleaseManager, "refresh"):
+            self.window.open_releases()
         with mock.patch.object(EnvironmentDialog, "exec", record):
             self.window.model.environment_button.click()
             self.window.model.prompter_options.setCurrentIndex(1)

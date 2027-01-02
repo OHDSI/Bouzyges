@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PyQt6 import QtCore, QtWidgets
 
-from bouzyges import releases
+from bouzyges import snomedctl
 from bouzyges.parameters import PARAMS, repeated_message, repeated_sctids
 from bouzyges.parameters.defaults import (
     DEFAULT_ENTRY_DOMAINS,
@@ -217,16 +217,16 @@ class SnomedPage(StepPage):
     def show_releases(self) -> None:
         """List the downloaded releases, and the choice of PARAMS."""
         rf2 = PARAMS.snomed.rf2
-        downloaded = [r.release for r in releases.cached()]
-        newest = releases.iso_date(downloaded[0]) if downloaded else "none yet"
+        downloaded = [r.release for r in snomedctl.cached()]
+        newest = snomedctl.iso_date(downloaded[0]) if downloaded else "none yet"
         choices = [(f"Newest downloaded ({newest})", None)]
-        choices += [(releases.iso_date(r), int(r)) for r in downloaded]
+        choices += [(snomedctl.iso_date(r), int(r)) for r in downloaded]
         own = rf2.filepath is not None
         # With a folder in use, the list keeps what it showed
         current = self.release_options.currentData() if own else rf2.release
         if current is not None and str(current) not in downloaded:
             if current == rf2.release:
-                date = releases.iso_date(str(current))
+                date = snomedctl.iso_date(str(current))
                 choices.append((f"{date} (not downloaded)", current))
             else:
                 current = None
@@ -259,7 +259,7 @@ class SnomedPage(StepPage):
         """Say how the release of Athena stands with the choice made."""
         version = self.athena.version
         missing = version is not None and version.release not in {
-            r.release for r in releases.cached()
+            r.release for r in snomedctl.cached()
         }
         self.download_match_button.setVisible(missing)
         if version is None:
@@ -281,7 +281,7 @@ class SnomedPage(StepPage):
             index = self.release_options.findData(int(version.release))
             # Listed without being downloaded if the config names it
             if index >= 0 and version.release in {
-                r.release for r in releases.cached()
+                r.release for r in snomedctl.cached()
             }:
                 self.release_options.setCurrentIndex(index)
         self._show_match()
@@ -379,13 +379,13 @@ class SnomedPage(StepPage):
         rf2 = PARAMS.snomed.rf2
         if rf2.filepath is not None:
             return rf2.filepath
-        downloaded = [r.release for r in releases.cached()]
+        downloaded = [r.release for r in snomedctl.cached()]
         if rf2.release is None:
             if not downloaded:
                 return "newest downloaded release (none yet)"
-            newest = releases.iso_date(downloaded[0])
+            newest = snomedctl.iso_date(downloaded[0])
             return f"newest downloaded release ({newest})"
-        date = releases.iso_date(str(rf2.release))
+        date = snomedctl.iso_date(str(rf2.release))
         missing = "" if str(rf2.release) in downloaded else " (not downloaded)"
         return f"release {date}{missing}"
 

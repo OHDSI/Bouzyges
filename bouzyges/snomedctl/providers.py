@@ -8,18 +8,20 @@ The NLM key is part of the download URL, so no URL and no exception of the HTTP
 library may reach a message or a log as it is.
 """
 
+import contextlib
 import dataclasses
 import datetime
 import logging
 import os
 import re
 import xml.etree.ElementTree as ElementTree
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import httpx2
 
-from bouzyges import releases
-from bouzyges.releases import CachedRelease, Progress, ReleaseError
+from bouzyges import snomedctl
+from bouzyges.snomedctl import CachedRelease, Progress, ReleaseError
 from bouzyges.utils.constants.sctid import CORE_MODULE
 from bouzyges.utils.logger import LOGGER
 
@@ -53,6 +55,14 @@ def redact(text: str) -> str:
     return text
 
 
+def error_message(error: Exception) -> str:
+    """What to show of an error, with nothing secret in it."""
+    message = str(error)
+    if not isinstance(error, ReleaseError):
+        message = f"{type(error).__name__}: {message}"
+    return redact(message)
+
+
 class _Redact(logging.Filter):
     """The HTTP library logs the URL of every request."""
 
@@ -81,8 +91,22 @@ class AvailableRelease:
     size: int | None = None
 
 
-def _client() -> httpx2.Client:
-    return httpx2.Client(timeout=httpx2.Timeout(60.0), follow_redirects=True)
+def _client() -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(
+        timeout=httpx2.Timeout(60.0), follow_redirects=True
+    )
+
+
+@contextlib.asynccontextmanager
+async def session(
+    client: httpx2.AsyncClient | None = None,
+) -> AsyncIterator[httpx2.AsyncClient]:
+    """`client`, or one of its own for as long as it is needed."""
+    if client is not None:
+        yield client
+        return
+    async with _client() as made:
+        yield made
 
 
 class Provider:
@@ -91,9 +115,9 @@ class Provider:
     variables: tuple[str, ...]
     """The environment variables that hold the credentials"""
 
-    def __init__(self, client: httpx2.Client | None = None):
+    def __init__(self, client: httpx2.AsyncClient | None = None):
         _redact_library_logs()
-        self.client = client or _client()
+        self.client = client
 
     @classmethod
     def configured(cls) -> bool:
@@ -105,9 +129,10 @@ class Provider:
                 f"To download from {self.title}, set {' and '.join(missing)}"
             )
 
-    def _get(self, url: str) -> httpx2.Response:
+    async def _get(self, url: str) -> httpx2.Response:
         try:
-            response = self.client.get(url)
+            async with session(self.client) as client:
+                response = await client.get(url)
         except (httpx2.HTTPError, httpx2.InvalidURL) as e:
             raise self._failure(e) from None
         self._check(response)
@@ -130,7 +155,7 @@ class Provider:
         if status != 200:
             raise ReleaseError(f"{self.title} answered HTTP {status}")
 
-    def list_releases(self) -> list[AvailableRelease]:
+    async def list_releases(self) -> list[AvailableRelease]:
         """What can be downloaded, newest first. Takes no credentials."""
         raise NotImplementedError
 
@@ -138,25 +163,26 @@ class Provider:
         """The arguments of the request that downloads `release`."""
         raise NotImplementedError
 
-    def expected_size(self, release: AvailableRelease) -> int | None:
+    async def expected_size(self, release: AvailableRelease) -> int | None:
         """The size of the archive as published, for showing progress."""
         return release.size
 
-    def fetch(
+    async def fetch(
         self, release: AvailableRelease, file: Path, progress: Progress
     ) -> str | None:
         """Download the archive to `file` and return its checksum."""
         self.require_credentials()
-        expected = self.expected_size(release) or 0
+        expected = await self.expected_size(release) or 0
         try:
-            with self.client.stream(
-                "GET", **self._request(release)
-            ) as response:
+            async with (
+                session(self.client) as client,
+                client.stream("GET", **self._request(release)) as response,
+            ):
                 self._check(response)
                 length = int(response.headers.get("content-length") or 0)
                 done = 0
                 with open(file, "wb") as sink:
-                    for chunk in response.iter_bytes(releases.CHUNK):
+                    async for chunk in response.aiter_bytes(snomedctl.CHUNK):
                         sink.write(chunk)
                         done += len(chunk)
                         if length:
@@ -178,9 +204,10 @@ class MLDS(Provider):
     title = "MLDS"
     variables = ("MLDS_USERNAME", "MLDS_PASSWORD")
 
-    def list_releases(self) -> list[AvailableRelease]:
+    async def list_releases(self) -> list[AvailableRelease]:
+        response = await self._get(MLDS_FEED)
         try:
-            feed = ElementTree.fromstring(self._get(MLDS_FEED).content)
+            feed = ElementTree.fromstring(response.content)
         except ElementTree.ParseError as e:
             raise ReleaseError(f"MLDS sent a broken release feed: {e}") from e
 
@@ -235,11 +262,12 @@ class NLM(Provider):
     title = "NLM"
     variables = ("UMLS_API_KEY",)
 
-    def list_releases(self) -> list[AvailableRelease]:
+    async def list_releases(self) -> list[AvailableRelease]:
         url = f"{NLM_RELEASES}?releaseType=snomed-ct-international-edition"
+        response = await self._get(url)
         found = {}
         try:
-            for item in self._get(url).json():
+            for item in response.json():
                 # Older releases are not in RF2
                 if "RF2" not in item["fileName"]:
                     continue
@@ -250,13 +278,13 @@ class NLM(Provider):
             raise ReleaseError(f"NLM sent a broken release list: {e!r}") from e
         return [found[r] for r in sorted(found, reverse=True)]
 
-    def expected_size(self, release: AvailableRelease) -> int | None:
+    async def expected_size(self, release: AvailableRelease) -> int | None:
         """\
 NLM publishes no size and sends none with the file. The MLDS feed, which is
 public, gives that of the same release.
 """
         try:
-            published = MLDS(self.client).list_releases()
+            published = await MLDS(self.client).list_releases()
         except ReleaseError as e:
             LOGGER.info(f"The size of the download is not known: {e}")
             return None
@@ -279,7 +307,7 @@ PROVIDERS: dict[str, type[Provider]] = {"mlds": MLDS, "nlm": NLM}
 
 
 def provider_for(
-    source: str | None = None, client: httpx2.Client | None = None
+    source: str | None = None, client: httpx2.AsyncClient | None = None
 ) -> Provider:
     """\
 The provider asked for, else the first whose credentials are set, else MLDS,
@@ -292,7 +320,7 @@ whose list can be read without them.
     return PROVIDERS[source](client)
 
 
-def download(
+async def download(
     provider: Provider,
     release: str | None = None,
     progress: Progress = lambda stage, done, total: None,
@@ -301,10 +329,10 @@ def download(
 Download a release, by default the newest one, unless it is downloaded already.
 """
     if release is not None:
-        releases.parse_release(release)
-        if (releases.releases_dir() / release).is_dir():
-            return releases.find(release)
-    available = provider.list_releases()
+        snomedctl.parse_release(release)
+        if (snomedctl.releases_dir() / release).is_dir():
+            return snomedctl.find(release)
+    available = await provider.list_releases()
     if not available:
         raise ReleaseError(f"{provider.title} lists no releases")
     if release is None:
@@ -313,10 +341,10 @@ Download a release, by default the newest one, unless it is downloaded already.
         chosen = next((a for a in available if a.release == release), None)
         if chosen is None:
             raise ReleaseError(
-                f"{provider.title} has no release {releases.iso_date(release)}. "
+                f"{provider.title} has no release {snomedctl.iso_date(release)}. "
                 "`snomedctl list` shows those it has"
             )
-    return releases.install(
+    return await snomedctl.install(
         chosen.release,
         lambda file, report: provider.fetch(chosen, file, report),
         progress,

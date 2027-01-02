@@ -7,14 +7,15 @@ logs and errors go to stderr.
 """
 
 import argparse
+import asyncio
 import json
 import logging
 import sys
 import traceback
 
-from bouzyges import releases
-from bouzyges.releases import ReleaseError, format_size, iso_date
-from bouzyges.releases.providers import (
+from bouzyges import snomedctl
+from bouzyges.snomedctl import ReleaseError, format_size, iso_date
+from bouzyges.snomedctl.providers import (
     PROVIDERS,
     download,
     provider_for,
@@ -112,7 +113,7 @@ class Failed(Exception):
 
 def describe(release: str) -> dict:
     """A release as it is reported, whether downloaded or not."""
-    entry = next((r for r in releases.cached() if r.release == release), None)
+    entry = next((r for r in snomedctl.cached() if r.release == release), None)
     return {
         "release": release,
         "date": iso_date(release),
@@ -122,17 +123,17 @@ def describe(release: str) -> dict:
     }
 
 
-def list_releases(args: argparse.Namespace) -> dict:
+async def list_releases(args: argparse.Namespace) -> dict:
     provider = provider_for(args.source)
     available, problem = None, None
     try:
-        available = {a.release for a in provider.list_releases()}
+        available = {a.release for a in await provider.list_releases()}
     except ReleaseError as e:
         problem = str(e)
-    known = {r.release for r in releases.cached()} | (available or set())
+    known = {r.release for r in snomedctl.cached()} | (available or set())
     result = {
         "source": provider.name,
-        "directory": str(releases.releases_dir()),
+        "directory": str(snomedctl.releases_dir()),
         "releases": [
             describe(release)
             # None if the provider could not be asked
@@ -145,12 +146,12 @@ def list_releases(args: argparse.Namespace) -> dict:
     return result
 
 
-def download_release(args: argparse.Namespace) -> dict:
-    before = {r.release for r in releases.cached()}
+async def download_release(args: argparse.Namespace) -> dict:
+    before = {r.release for r in snomedctl.cached()}
     provider = provider_for(args.source)
     report = Report()
     try:
-        entry = download(provider, args.release, report)
+        entry = await download(provider, args.release, report)
     finally:
         report.finish()
     already = entry.release in before
@@ -161,8 +162,8 @@ def download_release(args: argparse.Namespace) -> dict:
     }
 
 
-def delete_release(args: argparse.Namespace) -> dict:
-    releases.delete(args.release)
+async def delete_release(args: argparse.Namespace) -> dict:
+    snomedctl.delete(args.release)
     return describe(args.release)
 
 
@@ -189,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         _, problems = env.apply_files([])
         if problems:
             raise Failed(" ".join(problems), status=2)
-        result = COMMANDS[args.command](args)
+        result = asyncio.run(COMMANDS[args.command](args))
     except Failed as e:
         status, message, result = e.status, str(e), e.result
     except ReleaseError as e:

@@ -13,7 +13,7 @@ from collections.abc import Callable
 
 import httpx2
 
-from bouzyges.releases import ReleaseError, providers
+from bouzyges.snomedctl import ReleaseError, providers
 
 ATHENA = "https://athena.ohdsi.org/api/v1/vocabularies/release-version"
 NOTES = "https://api.github.com/repos/OHDSI/Vocabulary-v5.0/releases"
@@ -33,9 +33,9 @@ class AthenaVersion:
     """The vocabulary release whose notes give that date"""
 
 
-def _get(client: httpx2.Client, url: str, site: str) -> object:
+async def _get(client: httpx2.AsyncClient, url: str, site: str) -> object:
     try:
-        response = client.get(url)
+        response = await client.get(url)
     except (httpx2.HTTPError, httpx2.InvalidURL) as e:
         raise ReleaseError(
             f"Could not reach {site}: {type(e).__name__}: {e}"
@@ -48,8 +48,8 @@ def _get(client: httpx2.Client, url: str, site: str) -> object:
         raise ReleaseError(f"{site} did not answer with JSON") from e
 
 
-def _athena_release(client: httpx2.Client) -> str:
-    answer = _get(client, ATHENA, "OHDSI Athena")
+async def _athena_release(client: httpx2.AsyncClient) -> str:
+    answer = await _get(client, ATHENA, "OHDSI Athena")
     version = (
         answer.get("vocabularyVersion") if isinstance(answer, dict) else None
     )
@@ -58,9 +58,11 @@ def _athena_release(client: httpx2.Client) -> str:
     return version
 
 
-def _release_notes(client: httpx2.Client) -> list[tuple[str, str]]:
+async def _release_notes(
+    client: httpx2.AsyncClient,
+) -> list[tuple[str, str]]:
     """Vocabulary releases and their notes, the latest first."""
-    answer = _get(client, f"{NOTES}?per_page=10", "GitHub")
+    answer = await _get(client, f"{NOTES}?per_page=10", "GitHub")
     try:
         notes = [
             (str(r["tag_name"]).partition("_")[0], str(r["body"] or ""))
@@ -93,18 +95,18 @@ rather than choose between dates or pass over an update it can not read.
     )
 
 
-def snomed_version(
-    client: httpx2.Client | None = None,
+async def snomed_version(
+    client: httpx2.AsyncClient | None = None,
     asking_github: Callable[[str], None] = lambda vocabulary_release: None,
 ) -> AthenaVersion:
     """\
 The International Edition release in the vocabulary release that Athena serves.
 A vocabulary release that does not update SNOMED CT keeps that of the one before.
 """
-    with client or providers._client() as used:
-        current = _athena_release(used)
+    async with providers.session(client) as used:
+        current = await _athena_release(used)
         asking_github(current)
-        notes = [n for n in _release_notes(used) if n[0] <= current]
+        notes = [n for n in await _release_notes(used) if n[0] <= current]
     if not notes or notes[0][0] != current:
         raise ReleaseError(
             f"OHDSI Athena has vocabulary release {current}, which has no "
