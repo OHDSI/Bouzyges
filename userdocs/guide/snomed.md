@@ -54,7 +54,7 @@ uv run snomedctl delete 20261201
 
 `list` and `download` take `--source mlds` or `--source nlm`. To read the variables from a file, put `--env PATH` before the command: `uv run snomedctl --env keys.env download`. `snomedctl` does not read the `env_files` of a config file.
 
-A new release appears every month. OHDSI Vocabularies are not built on every one of them, so you may want an older release than the latest.
+A new release appears every month. OHDSI Vocabularies are not built on every one of them, so you may want an older release than the latest. In the release window, "What OHDSI Atlas has today?" shows the International Edition date in the vocabularies of the [public OHDSI demo Atlas](https://atlas-demo.ohdsi.org/) and marks that release in the list. Your own ATLAS may be built on another one. The button sends two anonymous requests to that site, and nothing is sent unless you press it. The window shows dates as `YYYY-MM-DD`; the config file and `snomedctl` take `YYYYMMDD`.
 
 A download is about 600 MB. Of it, Bouzyges keeps the files it reads, about 1 GB per release, so have 2 GB free while it downloads. Releases are kept in the `rf2_releases` folder of your cache directory, which `snomedctl list` shows. Nothing removes them but you. A download that fails or is interrupted keeps nothing, and the next one starts from the beginning. MLDS publishes a checksum, which is verified. NLM publishes none.
 

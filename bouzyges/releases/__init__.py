@@ -46,7 +46,8 @@ class ReleaseNotAvailable(ReleaseError):
         self.release = release
         if release:
             message = (
-                f"SNOMED CT release {release} is not downloaded. Download it "
+                f"SNOMED CT release {iso_date(release)} is not downloaded. "
+                "Download it "
                 f"with `snomedctl download {release}`"
             )
         else:
@@ -137,7 +138,7 @@ def delete(release: str) -> None:
     parse_release(release)
     path = releases_dir() / release
     if not path.is_dir():
-        raise ReleaseError(f"Release {release} is not downloaded")
+        raise ReleaseError(f"Release {iso_date(release)} is not downloaded")
     # Out of the way first, so that no half of a release is left under its name
     trash = Path(_temporary_directory())
     try:
@@ -285,7 +286,9 @@ there already is left as it is. Failure leaves nothing behind.
             if not target.is_dir():
                 raise
     except OSError as e:
-        raise ReleaseError(f"Could not store release {release}: {e}") from e
+        raise ReleaseError(
+            f"Could not store release {iso_date(release)}: {e}"
+        ) from e
     finally:
         shutil.rmtree(partial, ignore_errors=True)
     return CachedRelease(release, target)

@@ -9,7 +9,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 
 from bouzyges.history import HISTORY_FILE
 from bouzyges.parameters import PARAMS, read_config
-from bouzyges.releases import ReleaseNotAvailable
+from bouzyges.releases import ReleaseNotAvailable, iso_date
 from bouzyges.resume import Resume, ResumeError, load_resume
 from bouzyges.utils import env
 from bouzyges.utils.logger import LOGGER
@@ -392,7 +392,7 @@ on that screen, to review or resume it.
         """Ask to download the release that a run needs."""
         buttons = QtWidgets.QMessageBox.StandardButton
         needed = (
-            f"The release {missing.release} is"
+            f"The release {iso_date(missing.release)} is"
             if missing.release
             else "A release is"
         )

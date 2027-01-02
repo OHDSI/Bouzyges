@@ -287,8 +287,8 @@ Download a release, by default the newest one, unless it is downloaded already.
         chosen = next((a for a in available if a.release == release), None)
         if chosen is None:
             raise ReleaseError(
-                f"{provider.title} has no release {release}. `snomedctl list` "
-                "shows those it has"
+                f"{provider.title} has no release {releases.iso_date(release)}. "
+                "`snomedctl list` shows those it has"
             )
     return releases.install(
         chosen.release,

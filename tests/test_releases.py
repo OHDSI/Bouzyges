@@ -18,7 +18,12 @@ import httpx2
 from env_support import isolate_environment
 
 from bouzyges import releases, snomedctl
-from bouzyges.releases import ReleaseError, ReleaseNotAvailable, providers
+from bouzyges.releases import (
+    ReleaseError,
+    ReleaseNotAvailable,
+    atlas,
+    providers,
+)
 from bouzyges.releases.providers import MLDS, NLM, download, provider_for
 from bouzyges.snomed import RF2API
 from bouzyges.utils.constants import rf2_files
@@ -284,6 +289,55 @@ class TestLists(ReleaseCase):
         self.assertEqual(provider_for("nlm").name, "nlm")
 
 
+class TestAtlas(ReleaseCase):
+    def test_version_of_the_priority_source(self):
+        found = atlas.snomed_version(self.servers.client())
+        self.assertEqual(
+            found, atlas.AtlasVersion("DEMO", "Demo counts", "20200101")
+        )
+        self.assertEqual(
+            [r.url.path for r in self.servers.requests],
+            [
+                "/WebAPI/source/priorityVocabulary",
+                "/WebAPI/vocabulary/DEMO/vocabularies",
+            ],
+        )
+        # Nothing about the user
+        for request in self.servers.requests:
+            self.assertNotIn("Authorization", request.headers)
+            self.assertNotIn("Cookie", request.headers)
+
+    def test_the_date_is_never_guessed(self):
+        for version in (
+            "2024-09-01 SNOMED CT US Edition",
+            "SNOMED CT International Edition",
+            "2024-13-01 SNOMED CT International Edition",
+            "v2024-08-01",
+        ):
+            with self.subTest(version=version):
+                self.servers.atlas_version = version
+                with self.assertRaisesRegex(ReleaseError, "no International"):
+                    atlas.snomed_version(self.servers.client())
+
+    def test_failures(self):
+        self.servers.atlas_status = 401
+        with self.assertRaisesRegex(ReleaseError, "HTTP 401"):
+            atlas.snomed_version(self.servers.client())
+
+        def offline(request):
+            raise httpx2.ConnectError("offline")
+
+        for answer, message in (
+            (offline, "Could not reach"),
+            (lambda r: httpx2.Response(200, text="<html>"), "JSON"),
+            (lambda r: httpx2.Response(200, json=[]), "no vocabulary source"),
+        ):
+            with self.subTest(message=message):
+                self.servers.answer = answer
+                with self.assertRaisesRegex(ReleaseError, message):
+                    atlas.snomed_version(self.servers.client())
+
+
 class TestArchives(ReleaseCase):
     def extract(self, members: dict[str, str]) -> Path:
         file = self.directory / "archive.zip"
@@ -417,7 +471,7 @@ class TestSnomedctl(ReleaseCase):
             (("download",), "MLDS_USERNAME"),
             (("download", "--source", "nlm"), "UMLS_API_KEY"),
             (("download", "2020"), "YYYYMMDD"),
-            (("download", "20180101"), "no release 20180101"),
+            (("download", "20180101"), "no release 2018-01-01"),
             (("delete", "20180101"), "not downloaded"),
             (("delete", "../x"), "YYYYMMDD"),
         ):
