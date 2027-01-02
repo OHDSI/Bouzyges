@@ -13,7 +13,7 @@ from bouzyges.parameters import PARAMS, read_config
 from bouzyges.parameters.template import config_template
 from bouzyges.releases import ReleaseError
 from bouzyges.utils import env
-from bouzyges.utils.logger import LOGGER
+from bouzyges.utils.logger import LOGGER, configure_logging
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -53,6 +53,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    # For the window and headless runs alike
+    configure_logging()
     parser = build_parser()
     args = parser.parse_args(argv)
 

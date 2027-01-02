@@ -19,6 +19,7 @@ from bouzyges.releases import ReleaseError, ReleaseNotAvailable, providers
 from bouzyges.releases.providers import MLDS, NLM, download, provider_for
 from bouzyges.snomed import RF2API
 from bouzyges.utils.constants import rf2_files
+from bouzyges.utils.logger import LOGGER
 
 from tests import release_fixture as rf
 
@@ -329,8 +330,9 @@ class TestLoading(unittest.IsolatedAsyncioTestCase):
 class TestSnomedctl(ReleaseCase):
     def setUp(self) -> None:
         super().setUp()
-        logger = logging.getLogger("httpx2")
-        self.addCleanup(logger.setLevel, logger.level)
+        self.addCleanup(LOGGER.setLevel, LOGGER.level)
+        # It attaches one to the stream of the test
+        self.addCleanup(setattr, LOGGER, "handlers", list(LOGGER.handlers))
 
     def run_command(self, *args: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()

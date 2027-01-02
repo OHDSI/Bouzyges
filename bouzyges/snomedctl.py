@@ -11,6 +11,7 @@ from bouzyges import releases
 from bouzyges.releases import ReleaseError, format_size, iso_date
 from bouzyges.releases.providers import PROVIDERS, download, provider_for
 from bouzyges.utils import env
+from bouzyges.utils.logger import LOGGER, configure_logging
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -134,8 +135,9 @@ def run(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    # Its line for every request is noise here
-    logging.getLogger("httpx2").setLevel(logging.WARNING)
+    # stdout is for the result, and what libraries log of requests is noise
+    configure_logging(sys.stderr, libraries=False)
+    LOGGER.setLevel(logging.INFO)
     env.set_overrides(args.env)
     _, problems = env.apply_files([])
     if problems:

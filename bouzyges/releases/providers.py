@@ -62,8 +62,13 @@ class _Redact(logging.Filter):
         return True
 
 
-for _name in ("httpx2", "httpcore.http11", "httpcore.http2"):
-    logging.getLogger(_name).addFilter(_Redact())
+_REDACT = _Redact()
+
+
+def _redact_library_logs() -> None:
+    # Adding the same filter again does nothing
+    for name in ("httpx2", "httpcore.http11", "httpcore.http2"):
+        logging.getLogger(name).addFilter(_REDACT)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -86,6 +91,7 @@ class Provider:
     """The environment variables that hold the credentials"""
 
     def __init__(self, client: httpx2.Client | None = None):
+        _redact_library_logs()
         self.client = client or _client()
 
     @classmethod
