@@ -9,6 +9,7 @@ nothing about the user.
 import dataclasses
 import datetime
 import re
+from collections.abc import Callable
 
 import httpx2
 
@@ -92,13 +93,17 @@ rather than choose between dates or pass over an update it can not read.
     )
 
 
-def snomed_version(client: httpx2.Client | None = None) -> AthenaVersion:
+def snomed_version(
+    client: httpx2.Client | None = None,
+    asking_github: Callable[[str], None] = lambda vocabulary_release: None,
+) -> AthenaVersion:
     """\
 The International Edition release in the vocabulary release that Athena serves.
 A vocabulary release that does not update SNOMED CT keeps that of the one before.
 """
     with client or providers._client() as used:
         current = _athena_release(used)
+        asking_github(current)
         notes = [n for n in _release_notes(used) if n[0] <= current]
     if not notes or notes[0][0] != current:
         raise ReleaseError(

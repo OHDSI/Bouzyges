@@ -114,7 +114,12 @@ class ReleaseWindowTest(WindowTest):
         self.servers.notes = [rf.notes("v20200301", "2019-07-31")]
         text = ask()
         self.assertIn("Athena has vocabulary release v20200301", text)
-        self.assertIn("International 2019-07-31.", text)
+        self.assertIn(
+            "International 2019-07-31. The date is from the OHDSI release "
+            "notes on GitHub.",
+            text,
+        )
+        self.assertNotIn("Asking", text)
         self.assertEqual(marked(), ["2019-07-31"])
         self.assertEqual(manager.selected(), "20190731")
 
@@ -125,6 +130,25 @@ class ReleaseWindowTest(WindowTest):
         self.servers.athena_status = 403
         self.assertIn("HTTP 403", ask())
         self.assertEqual(marked(), [])
+
+    def test_athena_status_names_github_while_it_is_asked(self):
+        manager = self.open_manager()
+        go_on = threading.Event()
+        self.addCleanup(go_on.set)
+        answer = self.servers.answer
+
+        def slow(request):
+            if request.url.host == "api.github.com":
+                go_on.wait(10)
+            return answer(request)
+
+        self.servers.answer = slow
+        manager.athena_button.click()
+        self.wait(lambda: "GitHub" in manager.athena_text.text())
+        self.assertIn("v20200301. Asking GitHub", manager.athena_text.text())
+        go_on.set()
+        self.wait(lambda: manager.athena_button.isEnabled())
+        self.assertNotIn("Asking", manager.athena_text.text())
 
     def test_cancelled_download_keeps_nothing(self):
         os.environ["UMLS_API_KEY"] = "secret"

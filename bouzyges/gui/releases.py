@@ -310,7 +310,19 @@ are made on a thread of their own, which reports through the signals.
                     QtWidgets.QAbstractItemView.ScrollHint.PositionAtCenter,
                 )
 
-        self._in_background(snomed_version, answered)
+        def asking_github(vocabulary_release: str) -> None:
+            text = (
+                f"OHDSI Athena has vocabulary release {vocabulary_release}. "
+                "Asking GitHub for the SNOMED CT date in its release notes..."
+            )
+            # From the thread that asks, and queued ahead of the answer
+            self._returned.emit(
+                lambda *_: self.athena_text.setText(text), None, None
+            )
+
+        self._in_background(
+            lambda: snomed_version(asking_github=asking_github), answered
+        )
 
     def _athena_item(self) -> QtWidgets.QTableWidgetItem | None:
         for row in range(self.table.rowCount()):
@@ -331,12 +343,13 @@ are made on a thread of their own, which reports through the signals.
         earlier = (
             ""
             if athena.noted_in == athena.vocabulary_release
-            else f" (unchanged since {athena.noted_in})"
+            else f" for {athena.noted_in}, the last to change SNOMED CT"
         )
         self.athena_text.setText(
             f"OHDSI Athena has vocabulary release {athena.vocabulary_release}, "
             "with SNOMED CT International "
-            f"{iso_date(athena.release)}{earlier}.{absent}"
+            f"{iso_date(athena.release)}. The date is from the OHDSI release "
+            f"notes on GitHub{earlier}.{absent}"
         )
         if athena.release not in listed:
             return
